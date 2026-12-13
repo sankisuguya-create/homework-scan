@@ -533,4 +533,33 @@ console.log("■ 今日と明日を1回で（apiTeacherHome）");
   ok("2回目以降は開いた記録を書かない", s.P.rows("操作記録").length === n);
 }
 
+console.log("■ 係の端末が校外として閉じたときの IP（apiNetSeen）");
+{
+  const s = load({gate:true});
+  s.P._reset(); s.P._setNow(JST("2026-09-25", "08:30"));
+  s.P.replace("名簿", [["12345678@kyoiku.edu.nishi.or.jp", 3, 1, 1, "あお"], [2, "いし"]]);
+  const SEN = "tanaka@edu.nishi.or.jp", KID = "12345678@kyoiku.edu.nishi.or.jp";
+  s.EMAIL = SEN; s.apiSaveHelpers([1]);
+  s.apiSaveSettings({ratePct:80, streakMin:3, showNames:true, from:"", netIps:"203.0.113.5"});
+  s.EMAIL = KID;
+  s.apiNetSeen("198.51.100.7");
+  s.apiNetSeen("198.51.100.7");
+  ok("同じ結果は10分に1行まで", s.P.rows("操作記録").filter(r => r[1] === s.NET_SEEN).length === 1);
+  s.apiNetSeen("");
+  s.apiNetSeen("<script>");
+  ok("IPでないものは「調べられなかった」にまとめる",
+     s.P.rows("操作記録").filter(r => r[1] === s.NET_SEEN && r[2] === "IPを調べられなかった").length === 1);
+  s.EMAIL = "sensei@gmail.com";
+  ok("よそのアカウントは記録できない", !!throws(() => s.apiNetSeen("1.2.3.4")));
+  s.EMAIL = SEN;
+  const seen = s.apiSetup().netSeen;
+  ok("先生の設定に IP ごとにまとめて出る", seen.length === 2 && seen.some(x => x.ip === "198.51.100.7" && x.n === 1)
+     && seen.some(x => x.ip === "" && x.n === 1), seen);
+  ok("設定タブ用の軽い取り直しも同じ一覧", JSON.stringify(s.apiNetSeenList().list) === JSON.stringify(seen));
+  s.EMAIL = KID;
+  ok("係の児童は一覧を読めない", /先生のアカウント/.test(throws(() => s.apiNetSeenList()) || ""));
+  s.EMAIL = SEN;
+  ok("最後の時刻を持つ", seen.every(x => /^2026-09-25 08:30/.test(x.last)), seen);
+}
+
 done();
