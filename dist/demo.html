@@ -26,6 +26,7 @@
   --on-done:#fff;
   --warn:#FFC20E;      /* 注意（黒文字 13:1） */
   --sub:#333;          /* 補足の文字（白地 12.6:1） */
+  --rest:#BDBDBD;      /* 休んだ（黒文字 9.3:1。列の薄い色と明度比1.3以上） */
   --tb:#CFE2F3;        /* 品目列の薄青（黒文字 12:1） */
   --tr:#F4CCCC;        /* 品目列の薄赤（黒文字 12:1） */
   --tg:#D9EAD3;        /* 品目列の薄緑（黒文字 12:1） */
@@ -92,15 +93,18 @@ button{cursor:pointer;touch-action:manipulation}
 .pane .head > div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;font-weight:700;font-size:14px;padding:4px 2px;text-align:center;line-height:1.15;overflow-wrap:anywhere}
 .pane .head .ic{width:1.5em;height:1.5em}
 .pane .head > div:first-child{font-size:12px;white-space:nowrap}
-/* 品目の色は小さな面積にだけ載せる（大きな面を薄い色で塗り分けると、
-   まだ何も押していない面と区別がつきにくい）。
-   列の見出しは下の細い帯、集計チップは左の筋。どちらもアイコン＋名前と一緒に出る */
-.head .t-blue{box-shadow:inset 0 -7px 0 var(--tb)}
-.head .t-red{box-shadow:inset 0 -7px 0 var(--tr)}
-.head .t-green{box-shadow:inset 0 -7px 0 var(--tg)}
-.chip.t-blue{box-shadow:inset 6px 0 0 var(--tb)}
-.chip.t-red{box-shadow:inset 6px 0 0 var(--tr)}
-.chip.t-green{box-shadow:inset 6px 0 0 var(--tg)}
+/* 品目の列の色。見出し・まだのマス・△のマス・集計チップを列の色で塗る
+   （列の場所と見出しのアイコン＋名前が品目を示し、色はそれを二重にするだけ）。
+   ○・休・忘は状態の色を優先する。休は列の薄い色と明るさで見分けられる灰（--rest） */
+.pane .head .t-blue{background:var(--tb);color:var(--ink)}
+.pane .head .t-red{background:var(--tr);color:var(--ink)}
+.pane .head .t-green{background:var(--tg);color:var(--ink)}
+.cell.t-blue,.row.empty .cell.t-blue{background:var(--tb)}
+.cell.t-red,.row.empty .cell.t-red{background:var(--tr)}
+.cell.t-green,.row.empty .cell.t-green{background:var(--tg)}
+.chip.t-blue{background:var(--tb)}
+.chip.t-red{background:var(--tr)}
+.chip.t-green{background:var(--tg)}
 .pick.t-blue{background:var(--tb)}
 .pick.t-red{background:var(--tr)}
 .pick.t-green{background:var(--tg)}
@@ -125,9 +129,12 @@ button{cursor:pointer;touch-action:manipulation}
   padding:0;min-height:0;font-weight:800;color:var(--ink);font-size:clamp(14px,calc(var(--rh) * .72),40px);line-height:1;overflow:hidden}
 .cell .g{display:block}
 .s-on{background:var(--done);color:var(--on-done)}
-.s-rest{background:var(--soft);color:var(--ink)}
+.s-rest{background:var(--rest);color:var(--ink)}
 .s-forgot{background:var(--warn);color:var(--ink)}
 .s-doing{background:var(--paper);color:var(--ink);box-shadow:inset 0 0 0 4px var(--ink)}
+.cell.s-doing.t-blue{background:var(--tb)}
+.cell.s-doing.t-red{background:var(--tr)}
+.cell.s-doing.t-green{background:var(--tg)}
 .legend .s-doing{box-shadow:none;border-width:3px}
 .cell.flash{animation:flash .45s}
 @keyframes flash{0%{outline:6px solid var(--ink);outline-offset:-8px}100%{outline:0 solid var(--ink);outline-offset:-8px}}
@@ -254,6 +261,11 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 /* 欄の中の品目は3列にして縦幅を稼ぐ */
 .teacher .twins .slots{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
 .teacher .twins .slots .slot input[type="text"]{min-width:0}
+/* 2欄並びの枠は幅が狭い（1366pxで約200px）。間・アイコン・内側の余白を詰めて、
+   名前の欄に「漢字ドリル」など5字が切れずに入る幅を残す（詰める前は72pxで切れていた） */
+.teacher .twins .slots .slot{gap:6px;padding:8px 4px}
+.teacher .twins .slots .slot .ic{width:26px;height:26px;flex:none}
+.teacher .twins .slots .slot input[type="text"]{padding:6px 4px}
 .teacher .sec h2{border-bottom:0;padding-bottom:0}
 .teacher .btn{border-radius:999px;border:2px solid rgba(22,33,61,.35);background:rgba(255,255,255,.6)}
 .teacher .btn.primary{background:#1D4ED8;border-color:#1D4ED8;color:#fff}
@@ -2017,9 +2029,11 @@ var Helper = (function(){
   function cellInner(state){
     return '<span class="g" aria-hidden="true">' + markGlyph(state) + '</span>';
   }
+  /* 品目の列の色。空白と △ のマスは列の色のまま、○・休・忘 は状態の色を優先する */
+  function tintCls(it, s){ return it && it.color && (s === "" || s === "doing") ? " t-" + it.color : ""; }
   function cellHtml(no, it, state, excused){
     var s = excused ? "on" : (state || "");
-    return '<button class="cell s-' + (s || "none") + '" data-k="' + no + ':' + it.slot + '" '
+    return '<button class="cell s-' + (s || "none") + tintCls(it, s) + '" data-k="' + no + ':' + it.slot + '" '
          + 'aria-label="' + no + 'ばん ' + esc(it.name) + ' ' + MARK[s].label + '">' + cellInner(s) + '</button>';
   }
   function paintCell(k, state){
@@ -2027,7 +2041,7 @@ var Helper = (function(){
     if(!c) return render();
     var p = k.split(":"), it = itemOf(Number(p[1]));
     var s = state || "";
-    c.className = "cell s-" + (s || "none");
+    c.className = "cell s-" + (s || "none") + tintCls(it, s);
     c.setAttribute("aria-label", p[0] + "ばん " + it.name + " " + MARK[s].label);
     c.innerHTML = cellInner(s);
     flash(c);
@@ -2087,7 +2101,7 @@ var Helper = (function(){
       var st = list[i];
       if(!st){
         h += '<div class="row empty"><div class="who"></div><div class="who"></div>'
-           + S.items.map(function(it){ return '<div class="cell"></div>'; }).join("") + '</div>';
+           + S.items.map(function(it){ return '<div class="cell' + tintCls(it, "") + '"></div>'; }).join("") + '</div>';
         continue;
       }
       var ab = !!abs[st.no], lab = st.no + 'ばん 休みの切り替え';
@@ -2174,7 +2188,7 @@ var Helper = (function(){
           last.cells[k] = want;
           var c = root.querySelector('.cell[data-k="' + k + '"]');
           if(c){
-            c.className = "cell s-" + (want || "none");
+            c.className = "cell s-" + (want || "none") + tintCls(it, want);
             c.setAttribute("aria-label", no + "ばん " + it.name + " " + MARK[want].label);
             c.innerHTML = cellInner(want);
           }
