@@ -220,8 +220,9 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
    geo=幾何学、white=白。文字色はどの背景でも濃い紺（7:1 以上）。
    ガラス感は半透明の白で表し backdrop-filter は使わない
    — 面積の大きい .sec に blur をかけると低スペック端末で描画が重い */
-.teacher{--ink:#16213D;--done:#1D4ED8;--warn:#F59E0B;--soft:rgba(255,255,255,.5);--r:999px}
-.teacher[data-bg="grad"]{background:linear-gradient(135deg,#FDEEDD 0%,#EEF6F0 55%,#E8EEFB 100%);background-attachment:fixed}
+.teacher{--ink:#16213D;--done:#1D4ED8;--warn:#F59E0B;--soft:rgba(255,255,255,.5);--r:999px;position:relative;z-index:0}
+.teacher[data-bg="grad"]{background:transparent}
+.teacher[data-bg="grad"]::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(135deg,#FDEEDD 0%,#EEF6F0 55%,#E8EEFB 100%)}
 .teacher[data-bg="geo"]{background-color:#D9E4F5;
   background-image:
     linear-gradient(30deg,rgba(255,255,255,.45) 12%,transparent 12.5%,transparent 87%,rgba(255,255,255,.45) 87.5%),

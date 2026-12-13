@@ -54,17 +54,21 @@ var P = (function(){
   }
 
   /* Platform.gs の CACHED と同じ表。書き込み時にキャッシュを消す */
-  var CACHED = {"名簿":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1};
+  var CACHED = {"名簿":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1};
   var cacheOn = true;
-  function dropCache(n){ if(CACHED[n]) delete db.cache["t:" + n]; }
+  function dropCache(n){
+    if(CACHED[n]) delete db.cache["t:" + n];
+    if(CACHED[n] || n === "記録") delete db.cache["hstate"];
+  }
 
   var api = {
+    preload: function(){},
     cachedRows: function(n, reader, raw){
       if(raw || !cacheOn) return reader();
       var key = "t:" + n, hit = api.cacheGet(key);
       if(hit != null){ try{ return JSON.parse(hit); }catch(e){} }
       var r = reader();
-      api.cachePut(key, JSON.stringify(r), 90);
+      api.cachePut(key, JSON.stringify(r), 180);
       return r;
     },
     rows: function(n){ return rmemo(n, Domain.SCHEMA[n].length); },

@@ -325,6 +325,19 @@ var Domain = (function(){
     var s = a.slice().sort(function(x, y){ return x - y; }), i = Math.floor(s.length / 2);
     return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2;
   }
+  function assignRank(list, getVal, desc, setRank){
+    var valid = [];
+    for(var i = 0; i < list.length; i++){
+      var v = getVal(list[i]);
+      if(v != null) valid.push({item:list[i], val:v});
+    }
+    valid.sort(function(a, b){ return desc ? b.val - a.val : a.val - b.val; });
+    for(var j = 0; j < valid.length; j++){
+      var rk = (j > 0 && valid[j].val === valid[j - 1].val) ? valid[j - 1].rk : j + 1;
+      valid[j].rk = rk;
+      setRank(valid[j].item, rk);
+    }
+  }
   function stats(opts){
     var from = opts.from || "", to = opts.to || "9999-99-99";
     function selected(it){ return !opts.item || it.name === opts.item; }
@@ -339,27 +352,40 @@ var Domain = (function(){
       if(!byDate[e.date]) byDate[e.date] = [];
       byDate[e.date].push(e);
     });
-    var marksByDate = {}, absByDate = {};
+    var absByDate = {};
+    opts.absences.forEach(function(a){
+      if(a.date < from || a.date > to) return;
+      if(!absByDate[a.date]) absByDate[a.date] = {};
+      absByDate[a.date][a.no] = true;
+    });
+    var exByNo = {};
+    opts.exemptions.forEach(function(x){
+      if(!exByNo[x.no]) exByNo[x.no] = [];
+      exByNo[x.no].push(x);
+    });
+    var marksByDate = {};
     dates.forEach(function(d){
       marksByDate[d] = finalMarks(byDate[d] || [], d);
-      absByDate[d] = absentSet(opts.absences, d);
+      if(!absByDate[d]) absByDate[d] = {};
     });
 
-    var itemNames = [];
+    var itemNames = [], itemNameSet = {};
     var students = opts.roster.map(function(st){
       var req = 0, sub = 0, mins = [], perItem = {}, dayMiss = [];
       var n = {rest:0, forgot:0, doing:0};
+      var stEx = exByNo[st.no] || null;
       dates.forEach(function(d){
         var dayReq = 0, daySub = 0;
+        var dMarks = marksByDate[d], dAbs = absByDate[d];
         opts.days[d].forEach(function(it){
           if(!selected(it)) return;
-          if(isExempt(opts.exemptions, d, st.no, it.slot)) return;
-          var m = cellState(marksByDate[d], absByDate[d], st.no, it.slot);
+          if(stEx && isExempt(stEx, d, st.no, it.slot)) return;
+          var m = cellState(dMarks, dAbs, st.no, it.slot);
           if(m && m.via === "absent") return;   /* 欠席の日は出すべき数に入れない */
           var s = m ? m.state : "";
           dayReq++; req++;
           if(!perItem[it.name]){ perItem[it.name] = {req:0, sub:0, rest:0, forgot:0, doing:0, mins:[]};
-            if(itemNames.indexOf(it.name) < 0) itemNames.push(it.name); }
+            if(!itemNameSet[it.name]){ itemNameSet[it.name] = true; itemNames.push(it.name); } }
           perItem[it.name].req++;
           if(s in n){ n[s]++; perItem[it.name][s]++; }
           if(counts(s)){
@@ -394,18 +420,12 @@ var Domain = (function(){
     /* クラスとの比較・クラス内の順位。出すべき数 0 の子は順位を付けない */
     var ranked = students.filter(function(s){ return s.rate != null; });
     var timed = students.filter(function(s){ return s.avgMin != null; });
-    students.forEach(function(s){
-      if(s.rate != null){
-        s.rank = 1 + ranked.filter(function(o){ return o.rate > s.rate; }).length;
-        s.rankForgot = 1 + ranked.filter(function(o){ return o.forgot < s.forgot; }).length;
-        if(s.avgMin != null)
-          s.rankTime = 1 + timed.filter(function(o){ return o.avgMin < s.avgMin; }).length;
-      }
-      Object.keys(s.perItem).forEach(function(nm){
-        s.perItem[nm].rank = 1 + students.filter(function(o){
-          var q = o.perItem[nm]; return q && q.rate != null && q.rate > s.perItem[nm].rate;
-        }).length;
-      });
+    assignRank(ranked, function(s){ return s.rate; }, true, function(s, r){ s.rank = r; });
+    assignRank(ranked, function(s){ return s.forgot; }, false, function(s, r){ s.rankForgot = r; });
+    assignRank(timed, function(s){ return s.avgMin; }, false, function(s, r){ if(s.rate != null) s.rankTime = r; });
+    itemNames.forEach(function(nm){
+      assignRank(students, function(s){ return s.perItem[nm] ? s.perItem[nm].rate : null; }, true,
+        function(s, r){ if(s.perItem[nm]) s.perItem[nm].rank = r; });
     });
     var itemClass = {};
     itemNames.forEach(function(nm){
