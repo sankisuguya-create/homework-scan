@@ -237,8 +237,9 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
    geo=幾何学、white=白。文字色はどの背景でも濃い紺（7:1 以上）。
    ガラス感は半透明の白で表し backdrop-filter は使わない
    — 面積の大きい .sec に blur をかけると低スペック端末で描画が重い */
-.teacher{--ink:#16213D;--done:#1D4ED8;--warn:#F59E0B;--soft:rgba(255,255,255,.5);--r:999px}
-.teacher[data-bg="grad"]{background:linear-gradient(135deg,#FDEEDD 0%,#EEF6F0 55%,#E8EEFB 100%);background-attachment:fixed}
+.teacher{--ink:#16213D;--done:#1D4ED8;--warn:#F59E0B;--soft:rgba(255,255,255,.5);--r:999px;position:relative;z-index:0}
+.teacher[data-bg="grad"]{background:transparent}
+.teacher[data-bg="grad"]::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(135deg,#FDEEDD 0%,#EEF6F0 55%,#E8EEFB 100%)}
 .teacher[data-bg="geo"]{background-color:#D9E4F5;
   background-image:
     linear-gradient(30deg,rgba(255,255,255,.45) 12%,transparent 12.5%,transparent 87%,rgba(255,255,255,.45) 87.5%),
@@ -697,6 +698,19 @@ var Domain = (function(){
     var s = a.slice().sort(function(x, y){ return x - y; }), i = Math.floor(s.length / 2);
     return s.length % 2 ? s[i] : (s[i - 1] + s[i]) / 2;
   }
+  function assignRank(list, getVal, desc, setRank){
+    var valid = [];
+    for(var i = 0; i < list.length; i++){
+      var v = getVal(list[i]);
+      if(v != null) valid.push({item:list[i], val:v});
+    }
+    valid.sort(function(a, b){ return desc ? b.val - a.val : a.val - b.val; });
+    for(var j = 0; j < valid.length; j++){
+      var rk = (j > 0 && valid[j].val === valid[j - 1].val) ? valid[j - 1].rk : j + 1;
+      valid[j].rk = rk;
+      setRank(valid[j].item, rk);
+    }
+  }
   function stats(opts){
     var from = opts.from || "", to = opts.to || "9999-99-99";
     function selected(it){ return !opts.item || it.name === opts.item; }
@@ -711,27 +725,40 @@ var Domain = (function(){
       if(!byDate[e.date]) byDate[e.date] = [];
       byDate[e.date].push(e);
     });
-    var marksByDate = {}, absByDate = {};
+    var absByDate = {};
+    opts.absences.forEach(function(a){
+      if(a.date < from || a.date > to) return;
+      if(!absByDate[a.date]) absByDate[a.date] = {};
+      absByDate[a.date][a.no] = true;
+    });
+    var exByNo = {};
+    opts.exemptions.forEach(function(x){
+      if(!exByNo[x.no]) exByNo[x.no] = [];
+      exByNo[x.no].push(x);
+    });
+    var marksByDate = {};
     dates.forEach(function(d){
       marksByDate[d] = finalMarks(byDate[d] || [], d);
-      absByDate[d] = absentSet(opts.absences, d);
+      if(!absByDate[d]) absByDate[d] = {};
     });
 
-    var itemNames = [];
+    var itemNames = [], itemNameSet = {};
     var students = opts.roster.map(function(st){
       var req = 0, sub = 0, mins = [], perItem = {}, dayMiss = [];
       var n = {rest:0, forgot:0, doing:0};
+      var stEx = exByNo[st.no] || null;
       dates.forEach(function(d){
         var dayReq = 0, daySub = 0;
+        var dMarks = marksByDate[d], dAbs = absByDate[d];
         opts.days[d].forEach(function(it){
           if(!selected(it)) return;
-          if(isExempt(opts.exemptions, d, st.no, it.slot)) return;
-          var m = cellState(marksByDate[d], absByDate[d], st.no, it.slot);
+          if(stEx && isExempt(stEx, d, st.no, it.slot)) return;
+          var m = cellState(dMarks, dAbs, st.no, it.slot);
           if(m && m.via === "absent") return;   /* 欠席の日は出すべき数に入れない */
           var s = m ? m.state : "";
           dayReq++; req++;
           if(!perItem[it.name]){ perItem[it.name] = {req:0, sub:0, rest:0, forgot:0, doing:0, mins:[]};
-            if(itemNames.indexOf(it.name) < 0) itemNames.push(it.name); }
+            if(!itemNameSet[it.name]){ itemNameSet[it.name] = true; itemNames.push(it.name); } }
           perItem[it.name].req++;
           if(s in n){ n[s]++; perItem[it.name][s]++; }
           if(counts(s)){
@@ -766,18 +793,12 @@ var Domain = (function(){
     /* クラスとの比較・クラス内の順位。出すべき数 0 の子は順位を付けない */
     var ranked = students.filter(function(s){ return s.rate != null; });
     var timed = students.filter(function(s){ return s.avgMin != null; });
-    students.forEach(function(s){
-      if(s.rate != null){
-        s.rank = 1 + ranked.filter(function(o){ return o.rate > s.rate; }).length;
-        s.rankForgot = 1 + ranked.filter(function(o){ return o.forgot < s.forgot; }).length;
-        if(s.avgMin != null)
-          s.rankTime = 1 + timed.filter(function(o){ return o.avgMin < s.avgMin; }).length;
-      }
-      Object.keys(s.perItem).forEach(function(nm){
-        s.perItem[nm].rank = 1 + students.filter(function(o){
-          var q = o.perItem[nm]; return q && q.rate != null && q.rate > s.perItem[nm].rate;
-        }).length;
-      });
+    assignRank(ranked, function(s){ return s.rate; }, true, function(s, r){ s.rank = r; });
+    assignRank(ranked, function(s){ return s.forgot; }, false, function(s, r){ s.rankForgot = r; });
+    assignRank(timed, function(s){ return s.avgMin; }, false, function(s, r){ if(s.rate != null) s.rankTime = r; });
+    itemNames.forEach(function(nm){
+      assignRank(students, function(s){ return s.perItem[nm] ? s.perItem[nm].rate : null; }, true,
+        function(s, r){ if(s.perItem[nm]) s.perItem[nm].rank = r; });
     });
     var itemClass = {};
     itemNames.forEach(function(nm){
@@ -969,7 +990,10 @@ function eventsOf(entries){
 function readEvents(from, to){
   return eventsOf(recEntries(recIndex(from, to)));
 }
-function readAbsences(){
+function readAbsences(raw){
+  return P.cachedRows("欠席", readAbsenceRows, raw);
+}
+function readAbsenceRows(){
   return P.rows("欠席").map(function(r){ return {date:Domain.asDate(r[0]), no:Domain.toInt(r[1])}; })
     .filter(function(a){ return a.date && a.no; });
 }
@@ -1030,10 +1054,22 @@ function ensureDay(date, days, slots){
   return list;
 }
 
+/* 決定論的な軽量ハッシュ（キャッシュ有無に依存せず同じ内容なら同じ rev になる） */
+function stateRev(obj){
+  var s = JSON.stringify(obj), h = 5381;
+  for(var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return "r" + (h >>> 0).toString(36);
+}
+var MASTER_TABLES = ["名簿", "品目", "設定", "免除", "日の品目", "欠席"];
+function preloadAll(extra){
+  if(P.preload) P.preload(extra ? MASTER_TABLES.concat(extra) : MASTER_TABLES);
+}
+
 /* ── 係の画面 ─────────────────────────────── */
 /* ctx に読み込み済みの表を渡すと、読み直さない（apiMark から） */
 function helperState(ctx){
   ctx = ctx || {};
+  if(!ctx.days) preloadAll();
   var date = today();
   var days = ctx.days || readDays(), slots = ctx.slots || readSlots();
   var items = itemsFor(date, days, slots).items;
@@ -1043,22 +1079,49 @@ function helperState(ctx){
   var dv = Domain.dayView({date:date, items:items, roster:roster, events:events,
                           absences:absences, exemptions:ctx.exemptions || readExemptions()});
   var st = ctx.settings || readSettings();
-  return {v:API_VER, date:date, wd:Domain.weekday(date), items:items,
+  var out = {v:API_VER, date:date, wd:Domain.weekday(date), items:items,
           roster: roster.map(function(s){ return {no:s.no, name: st.showNames ? s.name : ""}; }),
           cells:dv.cells, excused:dv.excused,
           absent: absences.filter(function(a){ return a.date === date; }).map(function(a){ return a.no; }),
           net:st.netIps || ""};
+  out.rev = stateRev(out);
+  return out;
 }
 /* 係の画面を使えるのは 8:00〜14:00（日本時間）。閉じている間は closed を返す。
    先生（staff）はいつでも見られる。端末側でも同じ時刻で閉じるので、
-   オフラインでも「閉室中」にかわる。 */ 
-function apiToday(opened){
+   オフラインでも「閉室中」にかわる。
+   lastRev が一致し変更が無ければ {unchanged:true} のみ返す（0 RPC・最小転送）。 */
+function apiToday(opened, lastRev){
   var who = guard();
   /* 画面を開いた記録は doGet でなく最初の1回の呼び出しで書く
      （doGet がシートを開かずに画面を返せるので、表示が早くなる） */
   if(opened) try{ log("係の画面を開いた", "", who.email); }catch(err){}
   if(who.role === "helper" && !Domain.openAt(P.now())) return {closed:true, v:API_VER};
-  return helperState();
+  var date = today(), st = null;
+  try{
+    var hit = P.cacheGet("hstate");
+    if(hit){
+      var parsed = JSON.parse(hit);
+      if(parsed && parsed.date === date && parsed.v === API_VER) st = parsed;
+    }
+  }catch(err){}
+  if(!st){
+    st = helperState();
+    try{ P.cachePut("hstate", JSON.stringify(st), 120); }catch(err){}
+  }
+  if(lastRev && st.rev === lastRev) return {v:API_VER, unchanged:true, rev:st.rev};
+  return st;
+}
+/* 画面を開いた記録を初回描画後に非同期で残すための軽量口 */
+function apiLogOpen(kind){
+  var who = guard();
+  if(kind === "teacher"){
+    if(who.role !== "staff") throw new Error("先生のアカウントで開いてください。");
+    try{ log("先生の画面を開いた", "", who.email); }catch(err){}
+  }else{
+    try{ log("係の画面を開いた", "", who.email); }catch(err){}
+  }
+  return {v:API_VER, ok:true};
 }
 
 /* マスの状態を変える。events は端末に貯めた分をまとめて送ってくる。
@@ -1072,42 +1135,46 @@ function apiToday(opened){
    （端末の時計がずれていても、押した時刻が大きくずれて残らない）。
    係が書けるのは開いている時間（8:00〜14:00＋10分の猶予）できょうの分だけ。
    きょう以外の日を直すのは先生（教職員のアカウント）だけで、今年度（4/1〜）の日に限る。 */
-function apiMark(events, sentAt){
+function apiMark(events, sentAt, opts){
   var who = guard();
   var isTeacher = who.role === "staff";
   var now = P.now(), date0 = today();
   var list = Array.isArray(events) ? events.slice(0, 500) : [];
   var processed = [];
+  var hasAbsEv = false;
   list.forEach(function(e){
-    if(e && typeof e === "object" && /^[\w-]{6,40}$/.test(String(e.id || "")))
-      processed.push(String(e.id));
+    if(e && typeof e === "object"){
+      if(/^[\w-]{6,40}$/.test(String(e.id || ""))) processed.push(String(e.id));
+      if(e.abs === true || e.abs === false) hasAbsEv = true;
+    }
   });
   if(!isTeacher && !Domain.openAt(now, MARK_GRACE)) return {closed:true, v:API_VER, processed:processed};
   var skew = Number(sentAt);
   skew = isFinite(skew) && sentAt !== null && sentAt !== "" ? now - skew : 0;
   if(Math.abs(skew) > 8 * 86400000) skew = 0;
+  preloadAll();
   var rosterList = readRoster(), roster = {};
   rosterList.forEach(function(s){ roster[s.no] = true; });
   var slots = readSlots(), settings = readSettings();
-  var days = null, absRows = [], events = [], markDate = null, dayEvents = null;
+  var days = null, absList = null, events = [], markDate = null, dayEvents = null;
   P.lock(function(){
     days = readDays();
     /* 「記録」は日付・番号の2列だけ読んで行番号の地図を作り、
-       きょうとその1週間前まで、それと先生が直す日の行だけ取る。
+       きょうと今回変更する日の行だけ取る（過去7日分の不要な読み込みをしない）。
        先生は今年度（4/1〜）のどの日でも直せる。前の年度の行には二度と触らない */
     var head = P.cols("記録", 2), recIdx = {}, want = [];
-    var lo = isTeacher ? Domain.yearStart(date0) : date0, near = Domain.addDays(date0, -7), asked = {};
+    var lo = isTeacher ? Domain.yearStart(date0) : date0, asked = {};
     list.forEach(function(e){ var d = e && typeof e === "object" && Domain.asDate(e.date); if(d) asked[d] = true; });
     for(var hi = 0; hi < head.length; hi++){
       var hd = Domain.asDate(head[hi][0]);
       if(!hd) continue;
       recIdx[hd + "|" + Domain.toInt(head[hi][1])] = hi;
-      if(hd <= date0 && hd >= lo && (hd >= near || asked[hd])) want.push(hi);
+      if(hd <= date0 && hd >= lo && (hd === date0 || asked[hd])) want.push(hi);
     }
     var recs = P.rowsAt("記録", want), nextIdx = head.length;
     var dirty = {}, fresh = [], isFresh = {};
-    var absDirty = false;
-    absRows = P.rows("欠席");
+    var absDirty = false, absRows = null;
+    if(hasAbsEv) absRows = P.rows("欠席");
     list.forEach(function(e){
       if(!e || typeof e !== "object") return;
       var id = String(e.id || "");
@@ -1164,6 +1231,11 @@ function apiMark(events, sentAt){
     }
     P.append("記録", fresh.map(function(i){ return recs[i]; }));
     if(absDirty) P.replace("欠席", absRows);
+    if(absRows){
+      absList = absRows.map(function(r){
+        return {date:Domain.asDate(r[0]), no:Domain.toInt(r[1])};
+      }).filter(function(a){ return a.date && a.no; });
+    }
     /* 応答用の events はロック内で読んだ・足した行から作る（再読しない）。
        recs には want の行と今回新しく足した行が入っている */
     var evEnt = [];
@@ -1180,12 +1252,15 @@ function apiMark(events, sentAt){
         }).map(function(i){ return {i:i, row:recs[i]}; }));
     }
   });
-  var absList = absRows.map(function(r){
-    return {date:Domain.asDate(r[0]), no:Domain.toInt(r[1])};
-  }).filter(function(a){ return a.date && a.no; });
-  var out = {v:API_VER, processed:processed,
-             state:helperState({days:days, slots:slots, roster:rosterList, settings:settings,
-                                events:events, absences:absList})};
+  if(!absList) absList = readAbsences();
+  var onlyDay = !!(opts && opts.onlyDay && isTeacher);
+  var out = {v:API_VER, processed:processed};
+  if(!onlyDay){
+    var hst = helperState({days:days, slots:slots, roster:rosterList, settings:settings,
+                           events:events, absences:absList});
+    out.state = hst;
+    try{ P.cachePut("hstate", JSON.stringify(hst), 120); }catch(err){}
+  }
   /* 先生が「今日の表」から直したときは、直した日の表も一緒に返す
      （返さないと先生側は apiTeacherDay をもう1往復していた） */
   if(isTeacher && markDate)
@@ -1201,40 +1276,46 @@ function log(kind, detail, email){
 }
 
 /* ── 先生の画面 ───────────────────────────── */
-/* 先生の画面と設定系は、いじった直後の新しい値を見せるため常に直読み（raw）。
+/* マスター表はキャッシュを使う（アプリ経由の書き込み時は dropCache で即時消去される）。
+   手動更新などシート直編集を取り込みたいときだけ raw=1 を渡す。
    ctx に読み込み済みの表を渡すと、読み直さない（apiMark から） */
-function teacherDay(date, ctx){
+function teacherDay(date, ctx, raw){
   ctx = ctx || {};
+  if(!raw && !ctx.days) preloadAll();
   var d0 = today();
-  var days = ctx.days || readDays(1), slots = ctx.slots || readSlots(1);
+  var days = ctx.days || readDays(raw), slots = ctx.slots || readSlots(raw);
   var f = itemsFor(date, days, slots);
   var items = f.draft && date !== d0 ? [] : f.items;
-  var roster = ctx.roster || readRoster(1), absences = ctx.absences || readAbsences();
+  var roster = ctx.roster || readRoster(raw), absences = ctx.absences || readAbsences(raw);
   var cells = Domain.dayDetail({date:date, items:items, roster:roster,
                                 events:ctx.events || readEvents(date, date),
-                                absences:absences, exemptions:ctx.exemptions || readExemptions(1)});
-  return {v:API_VER, date:date, wd:Domain.weekday(date), today:d0, hasDay: !f.draft,
+                                absences:absences, exemptions:ctx.exemptions || readExemptions(raw)});
+  var out = {v:API_VER, date:date, wd:Domain.weekday(date), today:d0, hasDay: !f.draft,
           items:items, slots:slots, roster:roster, cells:cells,
           absent: absences.filter(function(a){ return a.date === date; }).map(function(a){ return a.no; })};
+  out.rev = stateRev(out);
+  return out;
 }
-function apiTeacherDay(date){
+function apiTeacherDay(date, raw, lastRev){
   teacher();
-  return teacherDay(Domain.asDate(date) || today());
+  var d = teacherDay(Domain.asDate(date) || today(), null, raw);
+  if(lastRev && d.rev === lastRev) return {v:API_VER, unchanged:true, rev:d.rev};
+  return d;
 }
-/* 「今日と明日」を1回で返す。以前は apiTeacherDay を2〜3回続けて呼び、
-   往復ごとに名簿・品目などを読み直していた。表は1回だけ読み、記録も2日分を1回で読む */
-function apiTeacherHome(opened){
+/* 「今日と明日」を1回で返す。表は1回だけ読み、記録も2日分を1回で読む */
+function apiTeacherHome(opened, raw){
   var who = teacher();
   if(opened) try{ log("先生の画面を開いた", "", who.email); }catch(err){}
+  if(!raw) preloadAll();
   var d1 = Domain.schoolDay(today()), d2 = Domain.nextSchoolDay(d1);
-  var ctx = {days:readDays(1), slots:readSlots(1), roster:readRoster(1),
-             absences:readAbsences(), exemptions:readExemptions(1)};
+  var ctx = {days:readDays(raw), slots:readSlots(raw), roster:readRoster(raw),
+             absences:readAbsences(raw), exemptions:readExemptions(raw)};
   var evs = readEvents(d1, d2);
   function on(d){
     var c = {};
     Object.keys(ctx).forEach(function(k){ c[k] = ctx[k]; });
     c.events = evs.filter(function(e){ return e.date === d; });
-    return teacherDay(d, c);
+    return teacherDay(d, c, raw);
   }
   return {v:API_VER, h1:on(d1), h2:on(d2)};
 }
@@ -1271,24 +1352,25 @@ function apiSetAbsent(date, nos){
   return apiTeacherDay(date);
 }
 /* 係の画面を開ける児童。いつまでは学期末（3/31・8/31・12/31）が上限。
-   空のまま保存すると学期末の日付が入る（Gate.who と同じ決まり） */
+   空のまま保存すると学期末の日付が入る（Gate.who と同じ決まり）。
+   Gate.who も同じ "t:係" キャッシュを生配列形式で読むので、キャッシュには生配列を入れ、
+   active 判定は毎回 today() で計算する。 */
 function readHelpers(raw){
-  return P.cachedRows("係", readHelperRows, raw);
-}
-function readHelperRows(){
   var t = today();
-  return P.rows("係").map(function(r){
+  var rows = P.cachedRows("係", function(){ return P.rows("係"); }, raw);
+  return rows.map(function(r){
     var e = Gate.norm(r[0]);
     if(!e || e.indexOf("@") < 0) return null;
     var until = Domain.asDate(r[1]);
     return {email:e, until:until, memo:String(r[2] || ""), active: !!(until && t <= until)};
   }).filter(function(x){ return !!x; });
 }
-function apiSetup(){
+function apiSetup(raw){
   teacher();
-  return {v:API_VER, roster:readRoster(1), slots:readSlots(1), exemptions:readExemptions(1),
-          helpers:readHelpers(1),
-          settings:readSettings(1), icons:Domain.ITEM_ICONS, sheetUrl:P.sheetUrl(), today:today()};
+  if(!raw) preloadAll(["係"]);
+  return {v:API_VER, roster:readRoster(raw), slots:readSlots(raw), exemptions:readExemptions(raw),
+          helpers:readHelpers(raw),
+          settings:readSettings(raw), icons:Domain.ITEM_ICONS, sheetUrl:P.sheetUrl(), today:today()};
 }
 
 function apiSaveSlots(slots){
@@ -1364,27 +1446,44 @@ function apiSaveSettings(s){
   return apiSetup();
 }
 
-/* 分析。既定は「集計の開始日」から、きのうまで（きょうはまだ途中なので入れない） */
-function apiStats(from, to, item){
+/* 分析。既定は「集計の開始日」から、きのうまで（きょうはまだ途中なので入れない）。
+   bundle=true のときは期間内の全品目＋個別品目の集計をまとめて返し、
+   画面側の品目切替と「児童」タブ遷移を再通信ゼロにする。 */
+function apiStats(from, to, item, bundle){
   teacher();
-  var st = readSettings(1), d0 = today();
+  preloadAll();
+  var st = readSettings(), d0 = today();
   from = Domain.asDate(from) || st.from || "";
   to = Domain.asDate(to) || Domain.addDays(d0, -1);
-  var days = readDays(1), availableItems = [];
+  var days = readDays(), availableItems = [];
   Object.keys(days).sort().forEach(function(d){
     if(d < from || d > to) return;
     days[d].forEach(function(it){
       if(availableItems.indexOf(it.name) < 0) availableItems.push(it.name);
     });
   });
+  var roster = readRoster(), events = readEvents(from, to),
+      absences = readAbsences(), exemptions = readExemptions();
+  function calc(nm){
+    var r = Domain.stats({days:days, roster:roster, events:events, item:nm,
+                          absences:absences, exemptions:exemptions,
+                          from:from, to:to, rateMin: st.ratePct / 100, streakMin: st.streakMin});
+    r.from = from; r.to = to;
+    r.item = nm; r.availableItems = availableItems; r.v = API_VER;
+    return r;
+  }
   /* 画面の初回は null で最初の品目を選ぶ。旧呼び出しと空文字は全品目。 */
   item = item === null ? (availableItems[0] || "") : String(item || "");
-  var r = Domain.stats({days:days, roster:readRoster(1), events:readEvents(from, to), item:item,
-                        absences:readAbsences(), exemptions:readExemptions(1),
-                        from:from, to:to, rateMin: st.ratePct / 100, streakMin: st.streakMin});
-  r.from = from; r.to = to;
-  r.item = item; r.availableItems = availableItems; r.v = API_VER;
-  return r;
+  var main = calc(item);
+  if(bundle){
+    var byItem = {};
+    if(item !== "") byItem[""] = calc("");
+    availableItems.forEach(function(nm){
+      if(nm !== item && !byItem[nm]) byItem[nm] = calc(nm);
+    });
+    main.bundle = byItem;
+  }
+  return main;
 }
 function apiLogs(){
   teacher();
@@ -1450,17 +1549,21 @@ var P = (function(){
   }
 
   /* Platform.gs の CACHED と同じ表。書き込み時にキャッシュを消す */
-  var CACHED = {"名簿":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1};
+  var CACHED = {"名簿":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1};
   var cacheOn = true;
-  function dropCache(n){ if(CACHED[n]) delete db.cache["t:" + n]; }
+  function dropCache(n){
+    if(CACHED[n]) delete db.cache["t:" + n];
+    if(CACHED[n] || n === "記録") delete db.cache["hstate"];
+  }
 
   var api = {
+    preload: function(){},
     cachedRows: function(n, reader, raw){
       if(raw || !cacheOn) return reader();
       var key = "t:" + n, hit = api.cacheGet(key);
       if(hit != null){ try{ return JSON.parse(hit); }catch(e){} }
       var r = reader();
-      api.cachePut(key, JSON.stringify(r), 90);
+      api.cachePut(key, JSON.stringify(r), 180);
       return r;
     },
     rows: function(n){ return rmemo(n, Domain.SCHEMA[n].length); },
@@ -1603,7 +1706,7 @@ var google = {script: {run: (function(){
       withSuccessHandler: function(f){ return runner(f, ng); },
       withFailureHandler: function(f){ return runner(ok, f); }
     };
-    ["apiToday", "apiMark", "apiTeacherDay", "apiTeacherHome",
+    ["apiToday", "apiLogOpen", "apiMark", "apiTeacherDay", "apiTeacherHome",
      "apiSaveDay", "apiSetAbsent", "apiSetup", "apiSaveSlots",
      "apiSaveExemptions", "apiSaveSettings", "apiStats", "apiLogs", "apiSaveHelpers"].forEach(function(name){
       r[name] = function(){
@@ -1857,14 +1960,29 @@ var MARK_SVG = {
 function markGlyph(s){ return MARK_SVG[s] || esc(MARK[s || ""].ch); }
 
 var Helper = (function(){
-  var QKEY = "homework-scan/queue-v1", DKEY = "homework-scan/device";
+  var QKEY = "homework-scan/queue-v1", DKEY = "homework-scan/device", SKEY = "homework-scan/state-v1";
   var S = null;          /* サーバから来た当日の状態 */
   var queue = loadQueue();
-  var online = true, busy = false, reqNo = 0, applied = 0, timer = null, backoff = 0;
+  var online = true, busy = false, reqNo = 0, applied = 0, timer = null, backoff = 0, kickT = null;
   var root = null, active = false, n = 0, opts = {};
   var gateT = null, closedServer = false;
   var netOk = null, netT = null;
+  var cellEls = {}, whoEls = {};
   var NET_PROBE = ["https://api.ipify.org?format=json", "https://icanhazip.com/"];
+  var TAP_DEBOUNCE = 450;
+
+  function loadSavedState(){
+    try{
+      var raw = localStorage.getItem(SKEY);
+      if(!raw) return null;
+      var st = JSON.parse(raw);
+      return (st && st.date === Domain.jstDate(Date.now()) && st.v === WANT_VER) ? st : null;
+    }catch(e){ return null; }
+  }
+  function saveState(st){
+    if(!st || !st.date) return;
+    try{ localStorage.setItem(SKEY, JSON.stringify(st)); }catch(e){}
+  }
 
   /* 開いているか＝係の役でなければ常に開放。係なら端末の時計（日本時間）で判断 */
   function openNow(){ return !!opts.staff || Domain.openAt(Date.now()); }
@@ -1920,15 +2038,20 @@ var Helper = (function(){
   function request(name, args){
     var my = ++reqNo;
     return call.apply(null, [name].concat(args || [])).then(function(r){
+      var wasOnline = online;
       online = true; backoff = 0;
       if(r && r.closed) closedServer = true;
+      if(r && r.unchanged){
+        if(!wasOnline) render();
+        return r;
+      }
       var st = r && r.state ? r.state : r;
       if(r && r.processed){
         var p = {}; r.processed.forEach(function(id){ p[id] = true; });
         queue = queue.filter(function(e){ return !p[e.id]; });
         saveQueue();
       }
-      if(my > applied){ applied = my; S = st; }
+      if(my > applied && st && st.date){ applied = my; S = st; saveState(st); }
       if(netRequired() && netOk === null) netCheck();   /* 「校内のIP」が入っていたら確かめる */
       render();
       return r;
@@ -1941,12 +2064,19 @@ var Helper = (function(){
   }
 
   var openedSent = false;
+  function sendOpenLog(){
+    if(openedSent) return;
+    openedSent = true;
+    setTimeout(function(){
+      if(active) call("apiLogOpen", "helper").catch(function(){});
+    }, 1500);
+  }
   function sync(){
     if(busy) return Promise.resolve();
     busy = true;
     var p;
     if(queue.length) p = request("apiMark", [queue.slice(0, 200), Date.now()]);
-    else { p = request("apiToday", [!openedSent]); openedSent = true; }   /* 開いた記録は最初の1回だけ */
+    else { p = request("apiToday", [false, S ? S.rev : ""]); }
     return p.then(function(){ busy = false; if(queue.length) return sync(); },
                   function(){ busy = false; });
   }
@@ -1957,7 +2087,12 @@ var Helper = (function(){
     if(!active || closedNow() || netBlocked() || document.hidden) return;
     timer = setTimeout(function(){ sync().then(schedule, schedule); }, backoff || (queue.length ? 1500 : 15000));
   }
-  function kick(){ sync().then(schedule, schedule); }
+  function kick(){ clearTimeout(kickT); kickT = null; sync().then(schedule, schedule); }
+  function debounceKick(){
+    clearTimeout(kickT);
+    if(queue.length >= 20){ kick(); return; }
+    kickT = setTimeout(kick, TAP_DEBOUNCE);
+  }
 
   /* ── 校内ネットワークの確認（係のみ。「校内のIP」が空なら制限なし） ── */
   function netRequired(){ return !opts.staff && !!(S && S.net); }
@@ -1992,12 +2127,15 @@ var Helper = (function(){
   }
 
   function mark(no, slot, state){
-    queue.push({id: device() + "-" + Date.now().toString(36) + "-" + (++n), date:S.date, no:no, slot:slot,
-                op: state || "off", at:Date.now(), via:"tap", dev:device()});
+    var ev = {id: device() + "-" + Date.now().toString(36) + "-" + (++n), date:S.date, no:no, slot:slot,
+              op: state || "off", at:Date.now(), via:"tap", dev:device()};
+    /* 同じマスへの未送信操作は最新で上書き圧縮し、連打時の無駄な送信を省く */
+    queue = queue.filter(function(x){ return !(x.date === ev.date && x.no === ev.no && x.slot === ev.slot && typeof x.abs !== "boolean"); });
+    queue.push(ev);
     saveQueue();
     paintCell(no + ":" + slot, state);
     paintSummary();
-    kick();
+    debounceKick();
   }
 
   /* 名前（番号）のところをタップすると、その子の 休み⇄出席 を切り替える。
@@ -2007,12 +2145,14 @@ var Helper = (function(){
     if(!w) return;
     var no = Number(w.getAttribute("data-abs"));
     var on = !absView()[no];
-    queue.push({id: device() + "-" + Date.now().toString(36) + "-" + (++n), date:S.date, no:no,
-                abs:on, at:Date.now(), via:"tap", dev:device()});
+    var ev = {id: device() + "-" + Date.now().toString(36) + "-" + (++n), date:S.date, no:no,
+              abs:on, at:Date.now(), via:"tap", dev:device()};
+    queue = queue.filter(function(x){ return !(x.date === ev.date && x.no === ev.no && typeof x.abs === "boolean"); });
+    queue.push(ev);
     saveQueue();
     if(on) Sound.tick(); else Sound.undo();
     render();
-    kick();
+    debounceKick();
   }
 
   function onTap(e){
@@ -2037,16 +2177,25 @@ var Helper = (function(){
          + 'aria-label="' + no + 'ばん ' + esc(it.name) + ' ' + MARK[s].label + '">' + cellInner(s) + '</button>';
   }
   function paintCell(k, state){
-    var c = root && root.querySelector('.cell[data-k="' + k + '"]');
+    var c = cellEls[k] || (root && root.querySelector('.cell[data-k="' + k + '"]'));
     if(!c) return render();
     var p = k.split(":"), it = itemOf(Number(p[1]));
     var s = state || "";
     c.className = "cell s-" + (s || "none") + tintCls(it, s);
     c.setAttribute("aria-label", p[0] + "ばん " + it.name + " " + MARK[s].label);
     c.innerHTML = cellInner(s);
+    if(last && last.cells) last.cells[k] = s;
     flash(c);
   }
-  function flash(c){ c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); }
+  function flash(c){
+    if(c.animate){
+      c.animate([{outline:"6px solid var(--ink)", outlineOffset:"-8px"},
+                 {outline:"0 solid var(--ink)", outlineOffset:"-8px"}], {duration:450});
+      return;
+    }
+    c.classList.remove("flash");
+    requestAnimationFrame(function(){ c.classList.add("flash"); });
+  }
 
   function itemOf(slot){ return S.items.filter(function(i){ return i.slot === slot; })[0]; }
 
@@ -2069,7 +2218,13 @@ var Helper = (function(){
         : '<div class="chip all">' + icon(it.icon) + esc(it.name) + icon("check") + 'ぜんいん チェック' + f + '</div>';
     }).join("");
   }
-  function paintSummary(){ var s = root && root.querySelector(".sum"); if(s) s.innerHTML = summaryHtml(); }
+  function paintSummary(){
+    var sum = summaryHtml();
+    if(last && sum === last.sum) return;
+    if(last) last.sum = sum;
+    var s = root && root.querySelector(".sum");
+    if(s) s.innerHTML = sum;
+  }
 
   /* 表示する名前＝苗字。同じ苗字がいる子は「苗字＋名前の一文字目」にする */
   function dispMap(){
@@ -2162,23 +2317,36 @@ var Helper = (function(){
     });
     last = {fp:fp, cells:m, abs:a, sum:summaryHtml(), net:online};
   }
+  function indexDom(){
+    cellEls = {}; whoEls = {};
+    if(!root) return;
+    var cs = root.querySelectorAll(".cell[data-k]");
+    for(var i = 0; i < cs.length; i++) cellEls[cs[i].getAttribute("data-k")] = cs[i];
+    var wnos = root.querySelectorAll(".who.wno[data-abs]");
+    for(var j = 0; j < wnos.length; j++){
+      var no = wnos[j].getAttribute("data-abs");
+      whoEls[no] = {wno:wnos[j], wnm:wnos[j].nextElementSibling, row:wnos[j].parentElement};
+    }
+  }
   function diffApply(cells, abs){
-    var disp = dispMap(), absDirty = false;
+    var disp = null, dirtyPanes = [];
     S.roster.forEach(function(st){
       var no = st.no, ab = !!abs[no];
       if(last.abs[no] !== ab){
-        last.abs[no] = ab; absDirty = true;
-        var wno = root.querySelector('.who.wno[data-abs="' + no + '"]');
-        var wnm = root.querySelector('.who.wnm[data-abs="' + no + '"]');
-        if(wno && wnm){
-          wno.parentElement.classList.toggle("abs", ab);
+        if(!disp) disp = dispMap();
+        last.abs[no] = ab;
+        var we = whoEls[no];
+        if(we && we.wno && we.wnm){
+          we.row.classList.toggle("abs", ab);
           var lab = no + "ばん 休みの切り替え";
-          wno.setAttribute("aria-pressed", String(ab));
-          wnm.setAttribute("aria-pressed", String(ab));
-          wno.setAttribute("aria-label", lab);
-          wnm.setAttribute("aria-label", lab);
-          wnm.innerHTML = (disp[no] ? '<span class="nm">' + esc(disp[no]) + '</span>' : '')
-                        + (ab ? '<span class="ab">休</span>' : '');
+          we.wno.setAttribute("aria-pressed", String(ab));
+          we.wnm.setAttribute("aria-pressed", String(ab));
+          we.wno.setAttribute("aria-label", lab);
+          we.wnm.setAttribute("aria-label", lab);
+          we.wnm.innerHTML = (disp[no] ? '<span class="nm">' + esc(disp[no]) + '</span>' : '')
+                           + (ab ? '<span class="ab">休</span>' : '');
+          var pn = we.row.closest(".pane");
+          if(pn && dirtyPanes.indexOf(pn) < 0) dirtyPanes.push(pn);
         }
       }
       S.items.forEach(function(it){
@@ -2186,7 +2354,7 @@ var Helper = (function(){
         var want = ab ? "rest" : (S.excused[k] ? "on" : (cells[k] || ""));
         if(last.cells[k] !== want){
           last.cells[k] = want;
-          var c = root.querySelector('.cell[data-k="' + k + '"]');
+          var c = cellEls[k];
           if(c){
             c.className = "cell s-" + (want || "none") + tintCls(it, want);
             c.setAttribute("aria-label", no + "ばん " + it.name + " " + MARK[want].label);
@@ -2204,7 +2372,7 @@ var Helper = (function(){
       last.net = online;
       var nel = root.querySelector(".net"); if(nel) nel.outerHTML = netHtml();
     }
-    if(absDirty) fitWho();
+    for(var di = 0; di < dirtyPanes.length; di++) fitWho(dirtyPanes[di]);
   }
 
   function render(){
@@ -2247,15 +2415,19 @@ var Helper = (function(){
            + '<div class="panes">' + panes.join("") + '</div>';
     }
     root.innerHTML = '<div class="helper">' + head + body + '</div>';
+    indexDom();
     fitWho();
     rememberLast(fp, cells, abs);
   }
 
   /* 番号と名前のセルの字を、枠からはみ出さない一番大きな字にする。
-     列の幅は固定なので、一番長い行に合わせて列ごとの大きさを決める */
-  function fitWho(){
-    var ws = root.querySelectorAll(".pane .who[data-abs]");
-    var i, w, j, mins = [];
+     列の幅は固定なので、一番長い行に合わせて列ごとの大きさを決める。
+     pane を渡すとその1列だけ再計算する（欠席切替時のリフローを 1/3 に抑える） */
+  function fitWho(onlyPane){
+    var scope = onlyPane || root;
+    var ws = scope.querySelectorAll(".who[data-abs]");
+    if(!ws.length) return;
+    var i, w, j, mins = [], pIdx = [];
     for(i = 0; i < ws.length; i++) ws[i].style.fontSize = "10px";
     for(i = 0; i < ws.length; i++){
       w = ws[i];
@@ -2270,14 +2442,14 @@ var Helper = (function(){
       var have = w.clientWidth - pad;
       var rh = w.parentElement.clientHeight;
       var fs = Math.min(10 * have / Math.max(need, 1), rh * 0.58, 40);
-      var p = w.closest(".pane"), pi = Array.prototype.indexOf.call(p.parentElement.children, p);
+      var pi = onlyPane ? 0 : Array.prototype.indexOf.call(w.closest(".pane").parentElement.children, w.closest(".pane"));
       if(mins[pi] === undefined || fs < mins[pi]) mins[pi] = fs;
       w._fs = fs;
+      pIdx[i] = pi;
     }
     for(i = 0; i < ws.length; i++){
       w = ws[i];
-      var p2 = w.closest(".pane"), pi2 = Array.prototype.indexOf.call(p2.parentElement.children, p2);
-      w.style.fontSize = Math.max(9, Math.min(w._fs, mins[pi2])) + "px";
+      w.style.fontSize = Math.max(9, Math.min(w._fs, mins[pIdx[i]])) + "px";
       delete w._fs;
     }
   }
@@ -2288,8 +2460,27 @@ var Helper = (function(){
       + '<p class="sub">つかえるのは 校内（edu-net）からだけ</p></div></div>';
   }
 
-  function mount(el, o){ root = el; opts = o || {}; active = true; closedServer = false; netOk = null; last = null; render(); kick(); gate(); netCheck(); }
-  function unmount(){ active = false; clearTimeout(timer); clearTimeout(gateT); clearTimeout(netT); }
+  function mount(el, o){
+    root = el; opts = o || {}; active = true; closedServer = false; netOk = null; last = null;
+    if(!S){
+      var bootInit = (typeof BOOT !== "undefined" && BOOT.init && BOOT.init.date === Domain.jstDate(Date.now())) ? BOOT.init : null;
+      S = bootInit || loadSavedState();
+      if(bootInit) saveState(bootInit);
+    }
+    render();
+    sendOpenLog();
+    if(S && typeof BOOT !== "undefined" && BOOT.init && S === BOOT.init && !queue.length){
+      BOOT.init = null;
+      schedule();
+    }else{
+      kick();
+    }
+    gate(); netCheck();
+  }
+  function unmount(){
+    if(queue.length) kick();
+    active = false; clearTimeout(timer); clearTimeout(kickT); clearTimeout(gateT); clearTimeout(netT);
+  }
 
   document.addEventListener("click", function(e){
     if(!active || !root || !root.contains(e.target)) return;
@@ -2297,7 +2488,12 @@ var Helper = (function(){
     tapWho(e);
     onTap(e);
   });
-  document.addEventListener("visibilitychange", function(){ if(active && !document.hidden) kick(); });
+  document.addEventListener("visibilitychange", function(){
+    if(!active) return;
+    if(document.hidden){ if(queue.length) kick(); }
+    else kick();
+  });
+  window.addEventListener("pagehide", function(){ if(queue.length) kick(); });
   window.addEventListener("online", function(){ if(active){ kick(); netCheck(); } });
 
   return {mount:mount, unmount:unmount, refresh:kick, pending:function(){ return queue.length; }};
@@ -2317,7 +2513,9 @@ var Teacher = (function(){
   var root = null, opts = {}, tab = "home", active = false;
   var D = null, SU = null, ST = null, SD = null, sdNo = null, date = "", sortBy = "no", logs = null;
   var H1 = null, H2 = null;   /* きょうとあした：H1=きょう（休日なら次の登校日）、H2=その次の登校日 */
+  var statsCache = null;      /* {from, to, byItem:{itemName: statsObj}} 分析・児童タブ共有キャッシュ */
   var bgTheme = "grad";       /* 先生の画面の背景（この端末だけに効く） */
+  function dropStats(){ ST = null; SD = null; statsCache = null; }
   var TABS = [["home", "paper", "今日と明日"], ["day", "calendar", "今日の表"], ["stats", "chart", "分析"],
               ["student", "user", "児童"],
               ["exempt", "shield", "免除"], ["roster", "users", "名簿と品目"], ["settings", "gear", "設定"]];
@@ -2376,24 +2574,23 @@ var Teacher = (function(){
   }
   function homeTick(){
     if(!active || tab !== "home" || !H1 || !H2 || H1.date !== H1.today || document.hidden) return;
-    call("apiTeacherDay", "").then(function(r){
-      if(active && tab === "home"){
-        var itemsChanged = JSON.stringify(H1.items) !== JSON.stringify(r.items);
-        H1 = r;
-        var el = $("#missing", root);
-        if(el) el.innerHTML = missingHtml();
-        /* 別端末が今日の品目を変えていたら品目欄も静かに描き直す。
-           古い品目のまま「決定」を押すと向こうの変更を消してしまう。
-           名前欄にフォーカスがある（=書いている途中）は今回は見送り、
-           paneStale に覚えてフォーカスが外れた後の tick で改めて試す */
-        if(itemsChanged || paneStale){
-          var pane = $('[data-pane="today"]', root), ae = document.activeElement;
-          var editing = ae && ae.tagName === "INPUT" && pane && pane.contains(ae);
-          if(pane && !editing){
-            pane.outerHTML = dayPane(H1, "today", pane.getAttribute("data-label") || "今日");
-            paneStale = false;
-          }else if(pane) paneStale = true;
-        }
+    call("apiTeacherDay", "", false, H1.rev || "").then(function(r){
+      if(!active || tab !== "home" || !r || r.unchanged) return;
+      var itemsChanged = JSON.stringify(H1.items) !== JSON.stringify(r.items);
+      H1 = r;
+      var el = $("#missing", root);
+      if(el) el.innerHTML = missingHtml();
+      /* 別端末が今日の品目を変えていたら品目欄も静かに描き直す。
+         古い品目のまま「決定」を押すと向こうの変更を消してしまう。
+         名前欄にフォーカスがある（=書いている途中）は今回は見送り、
+         paneStale に覚えてフォーカスが外れた後の tick で改めて試す */
+      if(itemsChanged || paneStale){
+        var pane = $('[data-pane="today"]', root), ae = document.activeElement;
+        var editing = ae && ae.tagName === "INPUT" && pane && pane.contains(ae);
+        if(pane && !editing){
+          pane.outerHTML = dayPane(H1, "today", pane.getAttribute("data-label") || "今日");
+          paneStale = false;
+        }else if(pane) paneStale = true;
       }
     }).catch(function(){}).then(function(){ homeArm(); });
   }
@@ -2405,23 +2602,64 @@ var Teacher = (function(){
   /* 今日と明日：土日はとばして、登校日どうしが続く（金曜→月曜）。
      週末に開いたときは「今日」欄に次の登校日が出る。 */
   var homeOpened = false;
-  function loadHome(){
-    loading();
-    var first = !homeOpened; homeOpened = true;   /* 開いた記録は最初の1回だけ */
-    return tcall("apiTeacherHome", first).then(function(r){ H1 = r.h1; H2 = r.h2; show(); });
+  function sendOpenLog(){
+    if(homeOpened) return;
+    homeOpened = true;
+    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").catch(function(){}); }, 1200);
   }
-  function loadSetup(){
+  function loadHome(raw){
     loading();
-    return tcall("apiSetup").then(function(r){ SU = r; show(); });
+    return tcall("apiTeacherHome", false, !!raw).then(function(r){
+      H1 = r.h1; H2 = r.h2;
+      show();
+      sendOpenLog();
+    });
+  }
+  function loadSetup(raw){
+    loading();
+    return tcall("apiSetup", !!raw).then(function(r){ SU = r; show(); });
+  }
+  function storeStatsBundle(r, isDefault){
+    var by = {};
+    if(r.bundle){
+      Object.keys(r.bundle).forEach(function(k){ by[k] = r.bundle[k]; });
+      delete r.bundle;
+    }
+    by[r.item] = r;
+    statsCache = {from:r.from, to:r.to, isDefault:!!isDefault, byItem:by};
+    if(by[""]) SD = by[""];
+  }
+  function statsCacheHit(from, to, item){
+    if(!statsCache) return null;
+    var f = from || "", t = to || "";
+    var matchRange = (!f && !t) ? statsCache.isDefault : (f === statsCache.from && t === statsCache.to);
+    if(!matchRange) return null;
+    var base = statsCache.byItem[""] || statsCache.byItem[Object.keys(statsCache.byItem)[0]];
+    var key = (item === undefined || item === null) ? ((base && base.availableItems[0]) || "") : String(item);
+    return statsCache.byItem[key] || null;
   }
   function loadStats(from, to, item){
+    var hit = statsCacheHit(from, to, item);
+    if(hit){ ST = hit; show(); return Promise.resolve(hit); }
     loading();
-    return tcall("apiStats", from || "", to || "", item === undefined ? null : item).then(function(r){ ST = r; show(); });
+    var isDef = !(from || "") && !(to || "");
+    return tcall("apiStats", from || "", to || "", item === undefined ? null : item, true).then(function(r){
+      storeStatsBundle(r, isDef);
+      ST = r;
+      show();
+    });
   }
   /* 児童の画面は常に「全品目（合算）」で集計する（品目ごとの内訳は perItem が持つ） */
   function loadStudents(from, to){
+    var hit = statsCacheHit(from, to, "");
+    if(hit){ SD = hit; show(); return Promise.resolve(hit); }
     loading();
-    return tcall("apiStats", from || "", to || "", "").then(function(r){ SD = r; show(); });
+    var isDef = !(from || "") && !(to || "");
+    return tcall("apiStats", from || "", to || "", "", true).then(function(r){
+      storeStatsBundle(r, isDef);
+      SD = r;
+      show();
+    });
   }
 
   /* ────────── 今日と明日（最初に開く画面） ──────────
@@ -2502,7 +2740,7 @@ var Teacher = (function(){
     if(items.some(function(i){ return !i.name; })){ toast("名前の無い品目があります", true); return; }
     tcall("apiSaveDay", Dx.date, items).then(function(r){
       if(pane === "today") H1 = r; else H2 = r;
-      D = null; ST = null;
+      D = null; dropStats();
       show(); toast((box.getAttribute("data-label") || "この日") + "の宿題を決定しました");
     });
   }
@@ -2566,12 +2804,12 @@ var Teacher = (function(){
     });
     var noName = items.filter(function(i){ return !i.name; });
     if(noName.length){ toast("名前の無い品目があります", true); return; }
-    tcall("apiSaveDay", D.date, items).then(function(r){ D = r; ST = null; show(); toast("この日の提出物を決定しました"); });
+    tcall("apiSaveDay", D.date, items).then(function(r){ D = r; dropStats(); show(); toast("この日の提出物を決定しました"); });
   }
   function saveAbs(){
     var nos = $$("[data-abs]", root).filter(function(b){ return b.getAttribute("aria-pressed") === "true"; })
       .map(function(b){ return Number(b.getAttribute("data-abs")); });
-    tcall("apiSetAbsent", D.date, nos).then(function(r){ D = r; ST = null; show(); toast("欠席を保存しました"); });
+    tcall("apiSetAbsent", D.date, nos).then(function(r){ D = r; dropStats(); show(); toast("欠席を保存しました"); });
   }
   /* 先生のマス直しはすぐには送らない。最後のタップから2秒たつか「保存」で
      まとめて送る（1タップごとに通信・描き直しが走るのを避ける）。
@@ -2598,13 +2836,37 @@ var Teacher = (function(){
     if(!tapPending.length || tapBusy) return;
     tapBusy = true; sendTaps(); saveStUpdate();
   }
+  /* 押された1マスだけを DOM 差分更新する（画面全体の再構築を避ける） */
+  function paintMatCell(k, c){
+    var btn = root && root.querySelector('.mat [data-cell="' + k + '"]');
+    if(!btn) return false;
+    var p = k.split(":");
+    var s = (c && c.state) || "";
+    var sub = c && (c.via === "absent" ? "欠席" : c.via === "teacher" ? "先生" : c.at);
+    btn.className = "c s-" + (s || "none");
+    btn.setAttribute("aria-label", p[0] + "番 " + MARK[s].label);
+    btn.innerHTML = '<span>' + markGlyph(s) + '</span>' + (s && sub ? '<small>' + esc(sub) + '</small>' : '');
+    return true;
+  }
+  function diffMatCells(prevCells){
+    if(!D || !root) return;
+    D.roster.forEach(function(r){
+      D.items.forEach(function(it){
+        var k = r.no + ":" + it.slot;
+        var a = (prevCells && prevCells[k]) || {}, b = D.cells[k] || {};
+        if(a.state !== b.state || a.via !== b.via || a.at !== b.at || a.exempt !== b.exempt){
+          paintMatCell(k, b);
+        }
+      });
+    });
+  }
   function tapCell(k){
     var p = k.split(":"), c = D.cells[k] || {};
     var next = Domain.nextState(c.state || "");
     var ev = {id:"t-" + Date.now().toString(36) + "-" + (++seq), date:D.date, no:Number(p[0]), slot:Number(p[1]),
               op: next || "off", at:Date.now(), via:"teacher"};
     D.cells[k] = {state:next, via:"teacher", at:"", exempt:false};
-    show();
+    if(!paintMatCell(k, D.cells[k])) show();
     /* apiMark が直した日の表（day）を返すので、ここでは再取得しない（1往復で済む）。
        通信は1本ずつ直列に流す: 連続タップを並行して投げると、サーバの処理順や
        応答の到着順が逆転して、古い表が新しい表を上書きすることがある。
@@ -2618,16 +2880,24 @@ var Teacher = (function(){
   function sendTaps(){
     var list = tapPending; tapPending = [];
     /* tcall でなく call：送り直しのたびに知らせを出さない（知らせは1回目の失敗と復旧のときだけ） */
-    call("apiMark", list, Date.now()).then(function(r){
+    call("apiMark", list, Date.now(), {onlyDay:true}).then(function(r){
       if(tapFail) toast("保存できました");
       tapFail = 0;
-      ST = null;
+      dropStats();
       if(r && r.day){
         if(H1 && r.day.date === H1.date) H1 = r.day;   /* ホームの未提出も新しい表に */
         /* 返ってきた表が見ている日のもののときだけ反映（移動済みなら上書きしない） */
-        if(D.date === r.day.date){ D = r.day; keepPending(); if(tab === "day") show(); }
+        if(D && D.date === r.day.date){
+          var prevCells = D.cells, sameStruct = JSON.stringify(D.items) === JSON.stringify(r.day.items) && D.roster.length === r.day.roster.length;
+          D = r.day; keepPending();
+          if(tab === "day"){ if(sameStruct) diffMatCells(prevCells); else show(); }
+        }
       }else{
-        return tcall("apiTeacherDay", D.date).then(function(r2){ D = r2; keepPending(); if(tab === "day") show(); });
+        return tcall("apiTeacherDay", D.date).then(function(r2){
+          var prevCells = D.cells;
+          D = r2; keepPending();
+          if(tab === "day") diffMatCells(prevCells);
+        });
       }
     }, function(err){
       if(/アカウント/.test(String(err && err.message || err))){   /* 拒否：送り直しても通らない */
@@ -2657,11 +2927,27 @@ var Teacher = (function(){
   /* ────────── 分析 ────────── */
   function pct(x){ return x == null ? "―" : Math.round(x * 100) + "%"; }
   /* 平均・中央値は Domain.mean / Domain.median（集計の算出と同じ実装） */
-  function statsHtml(){
+  function statsRowsHtml(){
     var list = ST.students.slice();
     if(sortBy === "rate") list.sort(function(a, b){ return (a.rate == null ? 2 : a.rate) - (b.rate == null ? 2 : b.rate) || a.no - b.no; });
     if(sortBy === "late") list.sort(function(a, b){ return (b.avgMin || 0) - (a.avgMin || 0) || a.no - b.no; });
     if(sortBy === "forgot") list.sort(function(a, b){ return b.forgot - a.forgot || a.no - b.no; });
+    return list.map(function(s){
+      var bar = s.rate == null ? "―" : '<span class="bar"><i style="width:' + Math.round(s.rate * 100) + '%"></i>'
+        + '<b style="left:' + Math.round(ST.rateMin * 100) + '%"></b></span>' + pct(s.rate);
+      var per = ST.itemNames.filter(function(n){ return s.perItem[n]; }).map(function(n){
+        return esc(n) + ' ' + s.perItem[n].sub + '/' + s.perItem[n].req;
+      }).join("　");
+      return '<tr' + (s.flag ? ' class="flag"' : '') + '><td class="num">' + s.no + '</td><td>'
+        + (s.flag ? '<span class="mk flag">' + icon("flag") + '</span> ' : '')
+        + '<button class="linklike" data-t="open-student" data-no="' + s.no + '" title="この児童の詳細を開く">' + esc(s.name) + '</button></td>'
+        + '<td>' + bar + '</td><td class="num">' + s.submitted + '/' + s.required + '</td>'
+        + '<td class="num">' + s.rest + '</td><td class="num">' + s.forgot + (s.forgot ? '/' + s.required : '') + '</td><td class="num">' + s.doing + '</td>'
+        + '<td class="num">' + (s.avg || "―") + '</td><td class="num">' + (s.med || "―") + '</td>'
+        + '<td class="num">' + (s.streak ? s.streak + "日" : "0") + '</td><td>' + per + '</td></tr>';
+    }).join("");
+  }
+  function statsHtml(){
     var flagged = ST.students.filter(function(s){ return s.flag; });
     var choices = ST.availableItems.slice();
     if(ST.item && choices.indexOf(ST.item) < 0) choices.push(ST.item);
@@ -2712,21 +2998,8 @@ var Teacher = (function(){
         }).join("") + '</select></label></div>'
       + '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th class="num">番号</th><th>氏名</th><th>提出率</th>'
       + '<th class="num">提出/出す数</th><th class="num">休</th><th class="num">忘</th><th class="num">△</th>'
-      + '<th class="num">平均時刻</th><th class="num">中央値</th><th class="num">連続未提出</th><th>品目ごと</th></tr></thead><tbody>'
-      + list.map(function(s){
-          var bar = s.rate == null ? "―" : '<span class="bar"><i style="width:' + Math.round(s.rate * 100) + '%"></i>'
-            + '<b style="left:' + Math.round(ST.rateMin * 100) + '%"></b></span>' + pct(s.rate);
-          var per = ST.itemNames.filter(function(n){ return s.perItem[n]; }).map(function(n){
-            return esc(n) + ' ' + s.perItem[n].sub + '/' + s.perItem[n].req;
-          }).join("　");
-          return '<tr' + (s.flag ? ' class="flag"' : '') + '><td class="num">' + s.no + '</td><td>'
-            + (s.flag ? '<span class="mk flag">' + icon("flag") + '</span> ' : '')
-            + '<button class="linklike" data-t="open-student" data-no="' + s.no + '" title="この児童の詳細を開く">' + esc(s.name) + '</button></td>'
-            + '<td>' + bar + '</td><td class="num">' + s.submitted + '/' + s.required + '</td>'
-            + '<td class="num">' + s.rest + '</td><td class="num">' + s.forgot + (s.forgot ? '/' + s.required : '') + '</td><td class="num">' + s.doing + '</td>'
-            + '<td class="num">' + (s.avg || "―") + '</td><td class="num">' + (s.med || "―") + '</td>'
-            + '<td class="num">' + (s.streak ? s.streak + "日" : "0") + '</td><td>' + per + '</td></tr>';
-        }).join("") + '</tbody>'
+      + '<th class="num">平均時刻</th><th class="num">中央値</th><th class="num">連続未提出</th><th>品目ごと</th></tr></thead><tbody id="st-tbody">'
+      + statsRowsHtml() + '</tbody>'
       /* 合計行：絶対値の合計と、全体の提出率 */
       + '<tfoot><tr style="font-weight:700;border-top:2px solid var(--ink)"><td class="num">計</td><td>全員</td>'
       + '<td>' + (tot.req ? pct(tot.sub / tot.req) : "―") + '</td><td class="num">' + tot.sub + '/' + tot.req + '</td>'
@@ -2812,8 +3085,18 @@ var Teacher = (function(){
          ? '<span class="sd-note">提出は ○と休。免除・欠席の日は分母に入れません。順位は提出率の高い順（忘・時刻はそれぞれ少ない順・早い順）。</span>'
          : '')
       + '</div>'
-      + (SD.dates.length ? '<div class="sec sd-sec">' + sdCardHtml(s) + '</div>'
+      + (SD.dates.length ? '<div class="sec sd-sec" id="sd-card-wrap">' + sdCardHtml(s) + '</div>'
          : '<div class="sec"><div class="empty-msg">この期間に集計対象の日がありません。</div></div>');
+  }
+  function updateStudentCard(){
+    var s = SD && SD.students.filter(function(x){ return x.no === sdNo; })[0];
+    var wrap = $("#sd-card-wrap", root);
+    if(!s || !wrap) return show();
+    var idx = SD.students.indexOf(s);
+    wrap.innerHTML = sdCardHtml(s);
+    var sel = $("#sd-no", root); if(sel) sel.value = String(s.no);
+    var pv = $('[data-t="sd-prev"]', root); if(pv) pv.disabled = idx <= 0;
+    var nx = $('[data-t="sd-next"]', root); if(nx) nx.disabled = idx >= SD.students.length - 1;
   }
   /* 印刷。#hs-print に「1人1ページ」を組み、window.print() で出す */
   function printStudents(list){
@@ -2991,7 +3274,12 @@ var Teacher = (function(){
     if(bg){
       bgTheme = bg.getAttribute("data-bgv");
       try{ localStorage.setItem("hs-bg", bgTheme); }catch(ignored){}
-      show(); return;
+      var tw = $(".teacher", root);
+      if(tw){
+        tw.setAttribute("data-bg", bgTheme);
+        $$("[data-bgv]", root).forEach(function(x){ x.setAttribute("aria-pressed", x === bg); });
+      }else show();
+      return;
     }
     var cl = e.target.closest("[data-cell]");
     if(cl){ tapCell(cl.getAttribute("data-cell")); return; }
@@ -3008,7 +3296,7 @@ var Teacher = (function(){
     if(t === "today") return loadDay("");
     if(t === "save-day") return saveDay();
     if(t === "save-pane") return savePane(b.getAttribute("data-saveof"), b);
-    if(t === "home-re") return loadHome();
+    if(t === "home-re") return loadHome(true);
     if(t === "slots-more"){ var g = b.closest(".slots, table"); if(g) g.classList.toggle("xopen"); return; }
     if(t === "save-abs") return saveAbs();
     if(t === "stats-run") return loadStats($("#st-from").value, $("#st-to").value, $("#st-item").value);
@@ -3017,7 +3305,7 @@ var Teacher = (function(){
     if(t === "sd-prev" || t === "sd-next"){
       var i = SD.students.findIndex(function(x){ return x.no === sdNo; });
       var nx = SD.students[i + (t === "sd-next" ? 1 : -1)];
-      if(nx){ sdNo = nx.no; show(); }
+      if(nx){ sdNo = nx.no; updateStudentCard(); }
       return;
     }
     if(t === "sd-print"){
@@ -3032,12 +3320,12 @@ var Teacher = (function(){
       return show();
     }
     if(t === "ex-del"){ SU.exemptions = readExempt(); SU.exemptions.splice(Number(b.getAttribute("data-i")), 1); return show(); }
-    if(t === "ex-save") return tcall("apiSaveExemptions", readExempt()).then(function(r){ SU = r; ST = null; D = null; show(); toast("免除を保存しました"); });
+    if(t === "ex-save") return tcall("apiSaveExemptions", readExempt()).then(function(r){ SU = r; dropStats(); D = null; show(); toast("免除を保存しました"); });
     if(t === "hp-save"){
       var nos = $$("[data-hpc]", root).filter(function(c){ return c.getAttribute("aria-pressed") === "true"; })
         .map(function(c){ return Number(c.getAttribute("data-hpc")); });
       var until = $("#hp-until") ? $("#hp-until").value : "";
-      return tcall("apiSaveHelpers", nos, until).then(function(r){ SU = r; D = null; ST = null; show(); toast("係を保存しました"); });
+      return tcall("apiSaveHelpers", nos, until).then(function(r){ SU = r; D = null; dropStats(); show(); toast("係を保存しました"); });
     }
     if(t === "sl-save"){
       var slots = $$("[data-sl]", root).map(function(tr){
@@ -3054,15 +3342,19 @@ var Teacher = (function(){
       return tcall("apiSaveSettings", {ratePct:Number($("#se-rate").value), streakMin:Number($("#se-streak").value),
                                        from:$("#se-from").value, showNames: !sn || sn.getAttribute("data-names") === "1",
                                        netIps:$("#se-net").value.trim()})
-        .then(function(r){ SU = r; ST = null; show(); toast("設定を保存しました"); });
+        .then(function(r){ SU = r; dropStats(); show(); toast("設定を保存しました"); });
     }
     if(t === "logs") return tcall("apiLogs").then(function(r){ logs = r.list; show(); });
   }
   function onChange(e){
     if(!active || !root.contains(e.target)) return;
-    if(e.target.id === "st-sort"){ sortBy = e.target.value; show(); }
+    if(e.target.id === "st-sort"){
+      sortBy = e.target.value;
+      var tb = $("#st-tbody", root);
+      if(tb) tb.innerHTML = statsRowsHtml(); else show();
+    }
     if(e.target.id === "st-item") return loadStats($("#st-from").value, $("#st-to").value, e.target.value);
-    if(e.target.id === "sd-no"){ sdNo = Number(e.target.value); show(); }
+    if(e.target.id === "sd-no"){ sdNo = Number(e.target.value); updateStudentCard(); }
     if(e.target.id === "day-pick"){
       var v = e.target.value, lo = Domain.yearStart(D.today);
       if(v && v >= lo && v <= D.today) return loadDay(v);
@@ -3082,10 +3374,14 @@ var Teacher = (function(){
 
   function mount(el, o){
     root = el; opts = o || {}; active = true;
-    tab = "home"; D = SU = ST = SD = null; sdNo = null; H1 = H2 = null; logs = null; date = "";
+    tab = "home"; logs = null;
+    /* 日付が変わっていなければ保持データをそのまま即時表示し、裏で差分確認する */
+    var todayNow = Domain.jstDate(Date.now());
+    if(H1 && H1.today !== todayNow){ D = SU = H1 = H2 = null; dropStats(); date = ""; }
     clearTimeout(homeT);
     try{ bgTheme = localStorage.getItem("hs-bg") || "grad"; }catch(ignored){ bgTheme = "grad"; }
     show();
+    if(H1 && H2) homeTick();
   }
   function unmount(){ flushTaps(); active = false; clearTimeout(homeT); }
 

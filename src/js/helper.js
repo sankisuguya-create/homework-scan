@@ -29,14 +29,29 @@ var MARK_SVG = {
 function markGlyph(s){ return MARK_SVG[s] || esc(MARK[s || ""].ch); }
 
 var Helper = (function(){
-  var QKEY = "homework-scan/queue-v1", DKEY = "homework-scan/device";
+  var QKEY = "homework-scan/queue-v1", DKEY = "homework-scan/device", SKEY = "homework-scan/state-v1";
   var S = null;          /* サーバから来た当日の状態 */
   var queue = loadQueue();
-  var online = true, busy = false, reqNo = 0, applied = 0, timer = null, backoff = 0;
+  var online = true, busy = false, reqNo = 0, applied = 0, timer = null, backoff = 0, kickT = null;
   var root = null, active = false, n = 0, opts = {};
   var gateT = null, closedServer = false;
   var netOk = null, netT = null;
+  var cellEls = {}, whoEls = {};
   var NET_PROBE = ["https://api.ipify.org?format=json", "https://icanhazip.com/"];
+  var TAP_DEBOUNCE = 450;
+
+  function loadSavedState(){
+    try{
+      var raw = localStorage.getItem(SKEY);
+      if(!raw) return null;
+      var st = JSON.parse(raw);
+      return (st && st.date === Domain.jstDate(Date.now()) && st.v === WANT_VER) ? st : null;
+    }catch(e){ return null; }
+  }
+  function saveState(st){
+    if(!st || !st.date) return;
+    try{ localStorage.setItem(SKEY, JSON.stringify(st)); }catch(e){}
+  }
 
   /* 開いているか＝係の役でなければ常に開放。係なら端末の時計（日本時間）で判断 */
   function openNow(){ return !!opts.staff || Domain.openAt(Date.now()); }
@@ -92,15 +107,20 @@ var Helper = (function(){
   function request(name, args){
     var my = ++reqNo;
     return call.apply(null, [name].concat(args || [])).then(function(r){
+      var wasOnline = online;
       online = true; backoff = 0;
       if(r && r.closed) closedServer = true;
+      if(r && r.unchanged){
+        if(!wasOnline) render();
+        return r;
+      }
       var st = r && r.state ? r.state : r;
       if(r && r.processed){
         var p = {}; r.processed.forEach(function(id){ p[id] = true; });
         queue = queue.filter(function(e){ return !p[e.id]; });
         saveQueue();
       }
-      if(my > applied){ applied = my; S = st; }
+      if(my > applied && st && st.date){ applied = my; S = st; saveState(st); }
       if(netRequired() && netOk === null) netCheck();   /* 「校内のIP」が入っていたら確かめる */
       render();
       return r;
@@ -113,12 +133,19 @@ var Helper = (function(){
   }
 
   var openedSent = false;
+  function sendOpenLog(){
+    if(openedSent) return;
+    openedSent = true;
+    setTimeout(function(){
+      if(active) call("apiLogOpen", "helper").catch(function(){});
+    }, 1500);
+  }
   function sync(){
     if(busy) return Promise.resolve();
     busy = true;
     var p;
     if(queue.length) p = request("apiMark", [queue.slice(0, 200), Date.now()]);
-    else { p = request("apiToday", [!openedSent]); openedSent = true; }   /* 開いた記録は最初の1回だけ */
+    else { p = request("apiToday", [false, S ? S.rev : ""]); }
     return p.then(function(){ busy = false; if(queue.length) return sync(); },
                   function(){ busy = false; });
   }
@@ -129,7 +156,12 @@ var Helper = (function(){
     if(!active || closedNow() || netBlocked() || document.hidden) return;
     timer = setTimeout(function(){ sync().then(schedule, schedule); }, backoff || (queue.length ? 1500 : 15000));
   }
-  function kick(){ sync().then(schedule, schedule); }
+  function kick(){ clearTimeout(kickT); kickT = null; sync().then(schedule, schedule); }
+  function debounceKick(){
+    clearTimeout(kickT);
+    if(queue.length >= 20){ kick(); return; }
+    kickT = setTimeout(kick, TAP_DEBOUNCE);
+  }
 
   /* ── 校内ネットワークの確認（係のみ。「校内のIP」が空なら制限なし） ── */
   function netRequired(){ return !opts.staff && !!(S && S.net); }
@@ -164,12 +196,15 @@ var Helper = (function(){
   }
 
   function mark(no, slot, state){
-    queue.push({id: device() + "-" + Date.now().toString(36) + "-" + (++n), date:S.date, no:no, slot:slot,
-                op: state || "off", at:Date.now(), via:"tap", dev:device()});
+    var ev = {id: device() + "-" + Date.now().toString(36) + "-" + (++n), date:S.date, no:no, slot:slot,
+              op: state || "off", at:Date.now(), via:"tap", dev:device()};
+    /* 同じマスへの未送信操作は最新で上書き圧縮し、連打時の無駄な送信を省く */
+    queue = queue.filter(function(x){ return !(x.date === ev.date && x.no === ev.no && x.slot === ev.slot && typeof x.abs !== "boolean"); });
+    queue.push(ev);
     saveQueue();
     paintCell(no + ":" + slot, state);
     paintSummary();
-    kick();
+    debounceKick();
   }
 
   /* 名前（番号）のところをタップすると、その子の 休み⇄出席 を切り替える。
@@ -179,12 +214,14 @@ var Helper = (function(){
     if(!w) return;
     var no = Number(w.getAttribute("data-abs"));
     var on = !absView()[no];
-    queue.push({id: device() + "-" + Date.now().toString(36) + "-" + (++n), date:S.date, no:no,
-                abs:on, at:Date.now(), via:"tap", dev:device()});
+    var ev = {id: device() + "-" + Date.now().toString(36) + "-" + (++n), date:S.date, no:no,
+              abs:on, at:Date.now(), via:"tap", dev:device()};
+    queue = queue.filter(function(x){ return !(x.date === ev.date && x.no === ev.no && typeof x.abs === "boolean"); });
+    queue.push(ev);
     saveQueue();
     if(on) Sound.tick(); else Sound.undo();
     render();
-    kick();
+    debounceKick();
   }
 
   function onTap(e){
@@ -209,16 +246,25 @@ var Helper = (function(){
          + 'aria-label="' + no + 'ばん ' + esc(it.name) + ' ' + MARK[s].label + '">' + cellInner(s) + '</button>';
   }
   function paintCell(k, state){
-    var c = root && root.querySelector('.cell[data-k="' + k + '"]');
+    var c = cellEls[k] || (root && root.querySelector('.cell[data-k="' + k + '"]'));
     if(!c) return render();
     var p = k.split(":"), it = itemOf(Number(p[1]));
     var s = state || "";
     c.className = "cell s-" + (s || "none") + tintCls(it, s);
     c.setAttribute("aria-label", p[0] + "ばん " + it.name + " " + MARK[s].label);
     c.innerHTML = cellInner(s);
+    if(last && last.cells) last.cells[k] = s;
     flash(c);
   }
-  function flash(c){ c.classList.remove("flash"); void c.offsetWidth; c.classList.add("flash"); }
+  function flash(c){
+    if(c.animate){
+      c.animate([{outline:"6px solid var(--ink)", outlineOffset:"-8px"},
+                 {outline:"0 solid var(--ink)", outlineOffset:"-8px"}], {duration:450});
+      return;
+    }
+    c.classList.remove("flash");
+    requestAnimationFrame(function(){ c.classList.add("flash"); });
+  }
 
   function itemOf(slot){ return S.items.filter(function(i){ return i.slot === slot; })[0]; }
 
@@ -241,7 +287,13 @@ var Helper = (function(){
         : '<div class="chip all">' + icon(it.icon) + esc(it.name) + icon("check") + 'ぜんいん チェック' + f + '</div>';
     }).join("");
   }
-  function paintSummary(){ var s = root && root.querySelector(".sum"); if(s) s.innerHTML = summaryHtml(); }
+  function paintSummary(){
+    var sum = summaryHtml();
+    if(last && sum === last.sum) return;
+    if(last) last.sum = sum;
+    var s = root && root.querySelector(".sum");
+    if(s) s.innerHTML = sum;
+  }
 
   /* 表示する名前＝苗字。同じ苗字がいる子は「苗字＋名前の一文字目」にする */
   function dispMap(){
@@ -334,23 +386,36 @@ var Helper = (function(){
     });
     last = {fp:fp, cells:m, abs:a, sum:summaryHtml(), net:online};
   }
+  function indexDom(){
+    cellEls = {}; whoEls = {};
+    if(!root) return;
+    var cs = root.querySelectorAll(".cell[data-k]");
+    for(var i = 0; i < cs.length; i++) cellEls[cs[i].getAttribute("data-k")] = cs[i];
+    var wnos = root.querySelectorAll(".who.wno[data-abs]");
+    for(var j = 0; j < wnos.length; j++){
+      var no = wnos[j].getAttribute("data-abs");
+      whoEls[no] = {wno:wnos[j], wnm:wnos[j].nextElementSibling, row:wnos[j].parentElement};
+    }
+  }
   function diffApply(cells, abs){
-    var disp = dispMap(), absDirty = false;
+    var disp = null, dirtyPanes = [];
     S.roster.forEach(function(st){
       var no = st.no, ab = !!abs[no];
       if(last.abs[no] !== ab){
-        last.abs[no] = ab; absDirty = true;
-        var wno = root.querySelector('.who.wno[data-abs="' + no + '"]');
-        var wnm = root.querySelector('.who.wnm[data-abs="' + no + '"]');
-        if(wno && wnm){
-          wno.parentElement.classList.toggle("abs", ab);
+        if(!disp) disp = dispMap();
+        last.abs[no] = ab;
+        var we = whoEls[no];
+        if(we && we.wno && we.wnm){
+          we.row.classList.toggle("abs", ab);
           var lab = no + "ばん 休みの切り替え";
-          wno.setAttribute("aria-pressed", String(ab));
-          wnm.setAttribute("aria-pressed", String(ab));
-          wno.setAttribute("aria-label", lab);
-          wnm.setAttribute("aria-label", lab);
-          wnm.innerHTML = (disp[no] ? '<span class="nm">' + esc(disp[no]) + '</span>' : '')
-                        + (ab ? '<span class="ab">休</span>' : '');
+          we.wno.setAttribute("aria-pressed", String(ab));
+          we.wnm.setAttribute("aria-pressed", String(ab));
+          we.wno.setAttribute("aria-label", lab);
+          we.wnm.setAttribute("aria-label", lab);
+          we.wnm.innerHTML = (disp[no] ? '<span class="nm">' + esc(disp[no]) + '</span>' : '')
+                           + (ab ? '<span class="ab">休</span>' : '');
+          var pn = we.row.closest(".pane");
+          if(pn && dirtyPanes.indexOf(pn) < 0) dirtyPanes.push(pn);
         }
       }
       S.items.forEach(function(it){
@@ -358,7 +423,7 @@ var Helper = (function(){
         var want = ab ? "rest" : (S.excused[k] ? "on" : (cells[k] || ""));
         if(last.cells[k] !== want){
           last.cells[k] = want;
-          var c = root.querySelector('.cell[data-k="' + k + '"]');
+          var c = cellEls[k];
           if(c){
             c.className = "cell s-" + (want || "none") + tintCls(it, want);
             c.setAttribute("aria-label", no + "ばん " + it.name + " " + MARK[want].label);
@@ -376,7 +441,7 @@ var Helper = (function(){
       last.net = online;
       var nel = root.querySelector(".net"); if(nel) nel.outerHTML = netHtml();
     }
-    if(absDirty) fitWho();
+    for(var di = 0; di < dirtyPanes.length; di++) fitWho(dirtyPanes[di]);
   }
 
   function render(){
@@ -419,15 +484,19 @@ var Helper = (function(){
            + '<div class="panes">' + panes.join("") + '</div>';
     }
     root.innerHTML = '<div class="helper">' + head + body + '</div>';
+    indexDom();
     fitWho();
     rememberLast(fp, cells, abs);
   }
 
   /* 番号と名前のセルの字を、枠からはみ出さない一番大きな字にする。
-     列の幅は固定なので、一番長い行に合わせて列ごとの大きさを決める */
-  function fitWho(){
-    var ws = root.querySelectorAll(".pane .who[data-abs]");
-    var i, w, j, mins = [];
+     列の幅は固定なので、一番長い行に合わせて列ごとの大きさを決める。
+     pane を渡すとその1列だけ再計算する（欠席切替時のリフローを 1/3 に抑える） */
+  function fitWho(onlyPane){
+    var scope = onlyPane || root;
+    var ws = scope.querySelectorAll(".who[data-abs]");
+    if(!ws.length) return;
+    var i, w, j, mins = [], pIdx = [];
     for(i = 0; i < ws.length; i++) ws[i].style.fontSize = "10px";
     for(i = 0; i < ws.length; i++){
       w = ws[i];
@@ -442,14 +511,14 @@ var Helper = (function(){
       var have = w.clientWidth - pad;
       var rh = w.parentElement.clientHeight;
       var fs = Math.min(10 * have / Math.max(need, 1), rh * 0.58, 40);
-      var p = w.closest(".pane"), pi = Array.prototype.indexOf.call(p.parentElement.children, p);
+      var pi = onlyPane ? 0 : Array.prototype.indexOf.call(w.closest(".pane").parentElement.children, w.closest(".pane"));
       if(mins[pi] === undefined || fs < mins[pi]) mins[pi] = fs;
       w._fs = fs;
+      pIdx[i] = pi;
     }
     for(i = 0; i < ws.length; i++){
       w = ws[i];
-      var p2 = w.closest(".pane"), pi2 = Array.prototype.indexOf.call(p2.parentElement.children, p2);
-      w.style.fontSize = Math.max(9, Math.min(w._fs, mins[pi2])) + "px";
+      w.style.fontSize = Math.max(9, Math.min(w._fs, mins[pIdx[i]])) + "px";
       delete w._fs;
     }
   }
@@ -460,8 +529,27 @@ var Helper = (function(){
       + '<p class="sub">つかえるのは 校内（edu-net）からだけ</p></div></div>';
   }
 
-  function mount(el, o){ root = el; opts = o || {}; active = true; closedServer = false; netOk = null; last = null; render(); kick(); gate(); netCheck(); }
-  function unmount(){ active = false; clearTimeout(timer); clearTimeout(gateT); clearTimeout(netT); }
+  function mount(el, o){
+    root = el; opts = o || {}; active = true; closedServer = false; netOk = null; last = null;
+    if(!S){
+      var bootInit = (typeof BOOT !== "undefined" && BOOT.init && BOOT.init.date === Domain.jstDate(Date.now())) ? BOOT.init : null;
+      S = bootInit || loadSavedState();
+      if(bootInit) saveState(bootInit);
+    }
+    render();
+    sendOpenLog();
+    if(S && typeof BOOT !== "undefined" && BOOT.init && S === BOOT.init && !queue.length){
+      BOOT.init = null;
+      schedule();
+    }else{
+      kick();
+    }
+    gate(); netCheck();
+  }
+  function unmount(){
+    if(queue.length) kick();
+    active = false; clearTimeout(timer); clearTimeout(kickT); clearTimeout(gateT); clearTimeout(netT);
+  }
 
   document.addEventListener("click", function(e){
     if(!active || !root || !root.contains(e.target)) return;
@@ -469,7 +557,12 @@ var Helper = (function(){
     tapWho(e);
     onTap(e);
   });
-  document.addEventListener("visibilitychange", function(){ if(active && !document.hidden) kick(); });
+  document.addEventListener("visibilitychange", function(){
+    if(!active) return;
+    if(document.hidden){ if(queue.length) kick(); }
+    else kick();
+  });
+  window.addEventListener("pagehide", function(){ if(queue.length) kick(); });
   window.addEventListener("online", function(){ if(active){ kick(); netCheck(); } });
 
   return {mount:mount, unmount:unmount, refresh:kick, pending:function(){ return queue.length; }};

@@ -14,7 +14,8 @@ var P = (function(){
      その api 呼び出しの中だけで効く（TTL も他端末の影響も持たない、鮮度リスクゼロ）。
      sheet() の解決と rows() の内容を覚え、書き込み系はメモ内データも同時に直す
      ——書いた直後の同じ呼び出しでの再読も RPC なしで済む。 */
-  var memo = {sheet:{}, data:{}};
+  var memo = {sheet:{}, data:{}, cache:{}, schemaOk:null};
+  var SCHEMA_KEY = "schema:v1";
   function mkey(name, w){ return name + "|" + w; }
   function normRow(row, w){
     var out = [];
@@ -28,8 +29,18 @@ var P = (function(){
     });
   }
 
+  function isSchemaVerified(){
+    if(memo.schemaOk !== null) return memo.schemaOk;
+    try{ memo.schemaOk = cacheGet(SCHEMA_KEY) === "1"; }catch(err){ memo.schemaOk = false; }
+    return memo.schemaOk;
+  }
+  function markSchemaVerified(){
+    memo.schemaOk = true;
+    try{ cachePut(SCHEMA_KEY, "1", 21600); }catch(err){}
+  }
+
   /* シートが無ければ見出し付きで作る。列は文字として持つ（日付の自動変換を止める）。
-     スキーマより狭い既存のシートは、列を足して見出しを書き直す（＝表の定義を変えたときの移行） */
+     確認済みの環境では毎回の見出し読み込み RPC を省く */
   function sheet(name){
     var head = Domain.SCHEMA[name];   /* 表の定義は Domain が正本 */
     if(!head) throw new Error("知らない表: " + name);
@@ -42,7 +53,7 @@ var P = (function(){
       sh.setFrozenRows(1);
       var defs = Domain.DEFAULT_ROWS[name];
       if(defs) sh.getRange(2, 1, defs.length, head.length).setValues(defs);
-    }else{
+    }else if(!isSchemaVerified()){
       var hasHead = sh.getRange(1, 1, 1, head.length).getValues()[0];
       if(String(hasHead[head.length - 1]) === ""){
         if(sh.getMaxColumns() < head.length) sh.insertColumnsAfter(sh.getMaxColumns(), head.length - sh.getMaxColumns());
@@ -108,7 +119,7 @@ var P = (function(){
     var sh = sheet(name), w = width(name);
     var r = sh.getLastRow() + 1;
     var rng = sh.getRange(r, 1, list.length, w);
-    rng.setNumberFormat("@");
+    if(r + list.length - 1 > sh.getMaxRows()) rng.setNumberFormat("@");
     rng.setValues(list.map(function(row){ return normRow(row, w); }));
     dropCache(name);
     memoSync(name, function(arr, w){
@@ -120,7 +131,6 @@ var P = (function(){
     if(!list.length) return;
     var sh = sheet(name), w = width(name);
     var rng = sh.getRange(startIdx + 2, 1, list.length, w);
-    rng.setNumberFormat("@");
     rng.setValues(list.map(function(row){ return normRow(row, w); }));
     dropCache(name);
     memoSync(name, function(arr, w){
@@ -131,31 +141,74 @@ var P = (function(){
     /* rows() の返り値（メモ配列）をそのまま渡されると、下の memoSync が
        それを空にして append まで全部消える。先に別の並びにしておく */
     var cp = list.slice();
-    var sh = sheet(name), w = width(name), last = sh.getLastRow();
-    if(last > 1) sh.getRange(2, 1, last - 1, w).clearContent();
+    var sh = sheet(name), w = width(name), last = sh.getLastRow(), oldN = Math.max(0, last - 1);
+    if(cp.length){
+      var rng = sh.getRange(2, 1, cp.length, w);
+      if(cp.length + 1 > sh.getMaxRows()) rng.setNumberFormat("@");
+      rng.setValues(cp.map(function(row){ return normRow(row, w); }));
+    }
+    if(oldN > cp.length){
+      sh.getRange(2 + cp.length, 1, oldN - cp.length, w).clearContent();
+    }
     dropCache(name);
-    memoSync(name, function(arr){ arr.length = 0; });
-    append(name, cp);
+    memoSync(name, function(arr, mw){
+      arr.length = 0;
+      for(var i = 0; i < cp.length; i++) arr.push(normRow(cp[i], mw));
+    });
   }
 
   function cache(){ return CacheService.getScriptCache(); }
-  function cacheGet(key){ return cache().get(key); }
-  function cachePut(key, val, sec){ cache().put(key, String(val), sec); }
-  function cacheDel(key){ cache().remove(key); }
+  function cacheGet(key){
+    if(key in memo.cache) return memo.cache[key];
+    var v = cache().get(key);
+    memo.cache[key] = v;
+    return v;
+  }
+  function cachePut(key, val, sec){
+    var s = String(val);
+    memo.cache[key] = s;
+    cache().put(key, s, sec);
+  }
+  function cacheDel(key){
+    delete memo.cache[key];
+    cache().remove(key);
+  }
 
-  /* キャッシュする表（小さくて変化の少ないもの）。係端末が15秒ごとに同じ表を
-     読みに来るので、90秒のあいだはシートを読まない。書き込みは必ずここを通るので
-     append/replace/putRows がキャッシュを消す（シートを直接いじったときだけ
-     最大90秒の遅れが出る。これは許容する）。記録・欠席・操作記録は載せない。 */
-  var CACHED = {"名簿":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1};
-  function dropCache(name){ if(CACHED[name]) try{ cacheDel("t:" + name); }catch(err){} }
+  /* 複数キーを 1 回の RPC（getAll）でまとめて読み込み、呼び出し内メモに載せる */
+  function preload(names){
+    var keys = [];
+    if(memo.schemaOk === null && !(SCHEMA_KEY in memo.cache)) keys.push(SCHEMA_KEY);
+    (names || []).forEach(function(n){
+      if(!CACHED[n]) return;
+      var k = "t:" + n;
+      if(!(k in memo.cache)) keys.push(k);
+    });
+    if(!keys.length) return;
+    try{
+      var got = cache().getAll(keys) || {};
+      keys.forEach(function(k){ memo.cache[k] = (k in got) ? got[k] : null; });
+      if(SCHEMA_KEY in memo.cache) memo.schemaOk = memo.cache[SCHEMA_KEY] === "1";
+    }catch(err){}
+  }
+
+  /* キャッシュする表（書き込みは必ずここを通るので append/replace/putRows が消す）。
+     「欠席」も含め、記録・マスターの変更時は今日の状態キャッシュ（hstate）も同時に消す。 */
+  var CACHED = {"名簿":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1};
+  function dropCache(name){
+    var ks = [];
+    if(CACHED[name]) ks.push("t:" + name);
+    if(CACHED[name] || name === "記録") ks.push("hstate");
+    if(!ks.length) return;
+    ks.forEach(function(k){ delete memo.cache[k]; });
+    try{ cache().removeAll(ks); }catch(err){}
+  }
   function cachedRows(name, reader, raw){
     if(raw) return reader();
     var key = "t:" + name, hit = null;
     try{ hit = cacheGet(key); }catch(err){}
     if(hit != null){ try{ return JSON.parse(hit); }catch(err){} }
     var r = reader();
-    try{ cachePut(key, JSON.stringify(r), 90); }catch(err){}
+    try{ cachePut(key, JSON.stringify(r), 180); }catch(err){}
     return r;
   }
 
@@ -169,15 +222,18 @@ var P = (function(){
   function sheetUrl(){ try{ return book().getUrl() || ""; }catch(err){ return ""; } }
 
   return {rows:rows, tail:tail, cols:cols, rowsAt:rowsAt,
-          append:append, replace:replace, putRows:putRows, cachedRows:cachedRows,
+          append:append, replace:replace, putRows:putRows, cachedRows:cachedRows, preload:preload,
           cacheGet:cacheGet, cachePut:cachePut, cacheDel:cacheDel,
+          markSchemaVerified:markSchemaVerified,
           lock:lock, now:now, sheetUrl:sheetUrl,
           who:function(){ return Gate.checkAny(); }};
 })();
 
 /* 最初に1回、Apps Script エディタから実行する。表を全部作る。 */
 function setupSheets(){
+  try{ P.cacheDel("schema:v1"); }catch(err){}
   Object.keys(Domain.SCHEMA).forEach(function(name){ P.rows(name); });
+  P.markSchemaVerified();
   var first = SpreadsheetApp.getActive().getSheetByName("シート1");
   if(first && first.getLastRow() === 0 && SpreadsheetApp.getActive().getSheets().length > 1)
     SpreadsheetApp.getActive().deleteSheet(first);
@@ -186,14 +242,26 @@ function setupSheets(){
 
 /* ------------------------------------------------------------------
    入口。通らない人には画面もデータも渡さない。
+   CacheService に今日の状態が載っていれば boot.init に埋め込み、
+   シートを開かずに初回表示の往復をゼロにする。
 ------------------------------------------------------------------ */
 function doGet(e){
   var w = Gate.who();
   if(w.role === "none") return Gate.denyPage(w);
   var q = (e && e.parameter) || {};
   var view = (w.role === "staff" && q.view === "teacher") ? "teacher" : "helper";
+  var boot = {view:view, role:w.role, v:API_VER};
+  if(view === "helper" && (w.role === "staff" || Domain.openAt(P.now()))){
+    try{
+      var raw = P.cacheGet("hstate");
+      if(raw){
+        var st = JSON.parse(raw);
+        if(st && st.date === Domain.jstDate(P.now())) boot.init = st;
+      }
+    }catch(err){}
+  }
   var t = HtmlService.createTemplateFromFile("Index");
-  t.boot = JSON.stringify({view:view, role:w.role, v:API_VER});
+  t.boot = JSON.stringify(boot);
   return withIcon_(t.evaluate()
     .setTitle("宿題チェック")
     .addMetaTag("viewport", "width=device-width, initial-scale=1")
