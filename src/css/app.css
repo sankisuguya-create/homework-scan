@@ -353,3 +353,5 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .ldots::after{content:'';animation:ldots 1.2s steps(1,end) infinite}
 @keyframes ldots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
 @media (prefers-reduced-motion:reduce){.ldots::after{animation:none;content:'...'}}
+/* 係の端末が閉じたときの IP の一覧：IP・回数・最後は折り返さない（説明の列だけ折り返す） */
+.tbl.netseen th:nth-child(-n+3),.tbl.netseen td:nth-child(-n+3){white-space:nowrap}

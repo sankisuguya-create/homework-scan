@@ -37,7 +37,10 @@ var Helper = (function(){
   var gateT = null, closedServer = false;
   var netOk = null, netT = null;
   var cellEls = {}, whoEls = {};
-  var NET_PROBE = ["https://api.ipify.org?format=json", "https://icanhazip.com/"];
+  /* 外向きの IP を調べる窓口。どちらも IPv4 だけを返す
+     （icanhazip.com は IPv6 を返すことがあり、IPv4 の許可リストと合わずに閉じていた） */
+  var NET_PROBE = ["https://api.ipify.org?format=json", "https://ipv4.icanhazip.com/"];
+  var netIp = null, netSent = {}, netSpec = null;   /* netSpec: netOk を決めたときの「校内のIP」 */   /* netIp: 調べた IP（"" は調べられなかった）。netSent: 先生へ知らせた結果 */
   var TAP_DEBOUNCE = 450;
 
   function loadSavedState(){
@@ -122,6 +125,7 @@ var Helper = (function(){
       }
       if(my > applied && st && st.date){ applied = my; S = st; saveState(st); }
       if(netRequired() && netOk === null) netCheck();   /* 「校内のIP」が入っていたら確かめる */
+      else if(netRequired() && netIp !== null && S.net !== netSpec) netEval();   /* 先生が許可を変えたら、調べ直さずに判定し直す */
       render();
       return r;
     }, function(err){
@@ -180,19 +184,49 @@ var Helper = (function(){
     else if(!closedNow()){
       probeIp(0).catch(function(){ return probeIp(1); }).then(function(ip){
         var was = netOk;
+        netIp = ip; netSpec = S.net;
         netOk = Domain.ipAllowed(ip, S.net);
-        if(netOk === false && was !== false) sync().then(render, render); /* 残りを送ってから閉じる */
+        if(!netOk) netReport(ip);
+        /* 閉じるときは残りを送ってから。閉じている間も確かめ直すたびに表を取り直す
+           （先生が許可に足したら、開きっぱなしの端末もここで開く。閉じている間は他の通信をしない） */
+        if(netOk === false) sync().then(render, render);
         if(netOk === true && was === false) kick();
         render();
+        netNext();
       }, function(){
         /* どの窓口にも届かない＝確かめられないので閉じる（切れていても同じ見え方） */
-        var was = netOk;
+        netIp = ""; netSpec = S.net;
         netOk = false;
-        if(was !== false) sync().then(render, render);
+        netReport("");
+        sync().then(render, render);   /* 先生が制限を空にしたら開く（つながっていなければ何も起きない） */
         render();
+        netNext();
       });
+      return;
     }
-    netT = setTimeout(netCheck, netOk === false ? 45000 : 600000);   /* 外では45秒ごとに確かめ直す */
+    netNext();
+  }
+  /* 次に確かめる時刻は、結果が出てから決める（調べる前の netOk で決めると、
+     最初に閉じたあと10分待っていた）。閉じている間は45秒ごと、開いていれば10分ごと */
+  function netNext(){
+    clearTimeout(netT);
+    if(active) netT = setTimeout(netCheck, netOk === false ? 45000 : 600000);
+  }
+
+  /* 調べてある IP で、いまの「校内のIP」に合うか決め直す（通信なし） */
+  function netEval(){
+    var was = netOk;
+    netSpec = S.net;
+    netOk = netIp ? Domain.ipAllowed(netIp, S.net) : false;
+    if(netOk && was === false) kick();
+  }
+
+  /* 閉じたときの IP を先生の設定に出すため、サーバの操作記録に残す（同じ結果は1ページで1回）。
+     校外で通信できなければ届かないが、それでよい（校内で閉じたときを知りたい） */
+  function netReport(ip){
+    if(netSent[ip]) return;
+    netSent[ip] = true;
+    call("apiNetSeen", ip).catch(function(){ delete netSent[ip]; });
   }
 
   function mark(no, slot, state){
@@ -526,7 +560,10 @@ var Helper = (function(){
   function offnetHtml(){
     return '<div class="helper"><div class="closed"><div class="mark">閉室中</div>'
       + '<p class="msg">がっこうの ネットワークから ひらいてください</p>'
-      + '<p class="sub">つかえるのは 校内（edu-net）からだけ</p></div></div>';
+      + '<p class="sub">つかえるのは 校内（edu-net）からだけ</p>'
+      /* 先生が原因を見分けるための小さな表示（IP が許可と違う／調べる窓口に届かない） */
+      + (netIp === null ? '' : '<p class="sub netip">' + (netIp ? 'この たんまつの IP：' + esc(netIp) : 'IP を しらべられませんでした') + '</p>')
+      + '</div></div>';
   }
 
   function mount(el, o){

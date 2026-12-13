@@ -730,7 +730,8 @@ var Teacher = (function(){
     h += '<div class="sec"><h2>' + icon("shield") + '係の画面を開けるネットワーク</h2>'
       + '<div class="line"><label class="field">校内の IP<input id="se-net" value="' + esc(s.netIps || "") + '" placeholder="例 203.0.113.5, 203.0.113.0/24" style="width:22em"></label></div>'
       + '<p class="note">空欄ならどこからでも開けます。設定すると係の画面はこの IP（edu-net）内からしか開けません。'
-      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。校内で調べた外向きの IP を入力してください</p></div>';
+      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。校内で調べた外向きの IP を入力してください</p>'
+      + '<div id="net-seen">' + netSeenHtml(s.netIps || "") + '</div></div>';
     h += '<div class="sec"><h2>' + icon("users") + '係の画面の氏名</h2><div class="chips">'
       + '<button class="pick" data-names="1" aria-pressed="' + s.showNames + '">表示する</button>'
       + '<button class="pick" data-names="0" aria-pressed="' + !s.showNames + '">表示しない（番号のみ）</button></div>'
@@ -748,7 +749,7 @@ var Teacher = (function(){
   function onClick(e){
     if(!active || !root.contains(e.target)) return;
     var tb = e.target.closest("[data-tab]");
-    if(tb){ flushTaps(); tab = tb.getAttribute("data-tab"); logs = null; show(); return; }
+    if(tb){ flushTaps(); tab = tb.getAttribute("data-tab"); logs = null; show(); if(tab === "settings" && SU) netSeenRefresh(); return; }
     var pk = e.target.closest("[data-abs]");
     if(pk){
       var on = pk.getAttribute("aria-pressed") !== "true";
@@ -787,6 +788,34 @@ var Teacher = (function(){
     if(!b || b.disabled) return;
     busyBtn = b;   /* tcall がここからボタンを拾って「処理中…」にする */
     try{ act(b.getAttribute("data-t"), b); } finally { busyBtn = null; }
+  }
+  /* 係の端末が校外として閉じたときの IP（サーバの操作記録から）。
+     児童の端末は先生の端末と出口の IP が違うことがあるので、実際に閉じた IP をここで足せるようにする */
+  function netSeenHtml(spec){
+    var list = (SU && SU.netSeen) || [];
+    if(!list.length) return '';
+    return '<p class="note">係の端末が校外として閉じたとき、その端末から見えた IP（新しい順）</p>'
+      + '<table class="tbl netseen"><thead><tr><th>IP</th><th class="num">回数</th><th>最後</th><th></th></tr></thead><tbody>'
+      + list.map(function(x){
+          var last = esc(String(x.last).slice(5, 16).replace("-", "/"));
+          if(!x.ip) return '<tr><td>調べられなかった</td><td class="num">' + x.n + '</td><td>' + last + '</td>'
+            + '<td class="note">端末のフィルタが api.ipify.org と ipv4.icanhazip.com を止めていると、IP を調べられずに閉じます。'
+            + 'この2つを通してもらうか、上の欄を空にしてください</td></tr>';
+          var ok = spec && Domain.ipAllowed(x.ip, spec);
+          return '<tr><td>' + esc(x.ip) + '</td><td class="num">' + x.n + '</td><td>' + last + '</td><td>'
+            + (ok ? '許可済み' : '<button class="btn" data-t="net-add" data-ip="' + esc(x.ip) + '">' + icon("plus") + '許可に追加して保存</button>')
+            + '</td></tr>';
+        }).join("") + '</tbody></table>';
+  }
+  /* 設定タブを開くたび、閉じたときの IP だけを取り直して、その箱だけ描き直す
+     （SU は一度しか読まないので、開きっぱなしだと朝に閉じた分が出ない。入力中の欄は消さない） */
+  function netSeenRefresh(){
+    call("apiNetSeenList").then(function(r){
+      if(!SU || !r) return;
+      SU.netSeen = r.list;
+      var box = $("#net-seen", root), inp = $("#se-net", root);
+      if(box && tab === "settings") box.innerHTML = netSeenHtml(inp ? inp.value.trim() : (SU.settings.netIps || ""));
+    }).catch(function(){});
   }
   function act(t, b){
     if(t === "back"){ flushTaps(); return back(); }
@@ -836,6 +865,11 @@ var Teacher = (function(){
                 color: pc ? pc.getAttribute("data-color") : ""};
       });
       return tcall("apiSaveSlots", slots).then(function(r){ SU = r; D = null; show(); toast("品目を保存しました"); });
+    }
+    if(t === "net-add"){
+      var inp = $("#se-net"), ip = b.getAttribute("data-ip");
+      if(!Domain.ipAllowed(ip, inp.value.trim() || "0.0.0.0/32")) inp.value = inp.value.trim() ? inp.value.trim() + ", " + ip : ip;
+      t = "se-save";
     }
     if(t === "se-save"){
       var sn = $('[data-names][aria-pressed="true"]', root);

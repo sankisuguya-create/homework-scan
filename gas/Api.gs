@@ -267,6 +267,39 @@ function apiToday(opened, lastRev){
   return st;
 }
 /* 画面を開いた記録を初回描画後に非同期で残すための軽量口 */
+/* 係の端末が「校内のIP」に合わずに閉じたとき、その端末から見えた外向きの IP を残す。
+   ip が空なら、IP を調べる窓口に届かなかった（フィルタで止められている・つながっていない）。
+   先生の設定に一覧で出し、ボタン1つで許可に足せるようにする（原因が画面から分かるように） */
+var NET_SEEN = "係の端末が校外として閉じた";
+function apiNetSeen(ip){
+  var who = guard();
+  ip = String(ip || "").trim();
+  if(Domain.ip4num(ip) == null) ip = "";
+  /* 同じアカウント・同じ結果は10分に1行まで（校外で開きっぱなしでも記録が膨らまない） */
+  var key = "netseen|" + who.email + "|" + ip;
+  try{ if(P.cacheGet(key)) return {v:API_VER, ok:true}; P.cachePut(key, "1", 600); }catch(err){}
+  try{ log(NET_SEEN, ip || "IPを調べられなかった", who.email); }catch(err){}
+  return {v:API_VER, ok:true};
+}
+function apiNetSeenList(){
+  teacher();
+  return {v:API_VER, list:readNetSeen()};
+}
+/* 操作記録の終わりの方から、閉じたときの IP を IP ごとにまとめる（新しい順に8件まで） */
+function readNetSeen(){
+  var by = {};
+  P.tail("操作記録", 500).forEach(function(r){
+    if(String(r[1]) !== NET_SEEN) return;
+    var ip = Domain.ip4num(String(r[2]).trim()) == null ? "" : String(r[2]).trim();
+    var at = Domain.asStamp(r[0]);
+    var o = by[ip] || (by[ip] = {ip:ip, n:0, last:""});
+    o.n++;
+    if(at > o.last) o.last = at;
+  });
+  return Object.keys(by).map(function(k){ return by[k]; })
+    .sort(function(a, b){ return a.last < b.last ? 1 : a.last > b.last ? -1 : 0; }).slice(0, 8);
+}
+
 function apiLogOpen(kind){
   var who = guard();
   if(kind === "teacher"){
@@ -524,7 +557,8 @@ function apiSetup(raw){
   if(!raw) preloadAll(["係"]);
   return {v:API_VER, roster:readRoster(raw), slots:readSlots(raw), exemptions:readExemptions(raw),
           helpers:readHelpers(raw),
-          settings:readSettings(raw), icons:Domain.ITEM_ICONS, sheetUrl:P.sheetUrl(), today:today()};
+          settings:readSettings(raw), netSeen:readNetSeen(),
+          icons:Domain.ITEM_ICONS, sheetUrl:P.sheetUrl(), today:today()};
 }
 
 function apiSaveSlots(slots){

@@ -363,6 +363,8 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .ldots::after{content:'';animation:ldots 1.2s steps(1,end) infinite}
 @keyframes ldots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
 @media (prefers-reduced-motion:reduce){.ldots::after{animation:none;content:'...'}}
+/* 係の端末が閉じたときの IP の一覧：IP・回数・最後は折り返さない（説明の列だけ折り返す） */
+.tbl.netseen th:nth-child(-n+3),.tbl.netseen td:nth-child(-n+3){white-space:nowrap}
 </style>
 </head>
 <body>
@@ -1014,7 +1016,10 @@ var Helper = (function(){
   var gateT = null, closedServer = false;
   var netOk = null, netT = null;
   var cellEls = {}, whoEls = {};
-  var NET_PROBE = ["https://api.ipify.org?format=json", "https://icanhazip.com/"];
+  /* 外向きの IP を調べる窓口。どちらも IPv4 だけを返す
+     （icanhazip.com は IPv6 を返すことがあり、IPv4 の許可リストと合わずに閉じていた） */
+  var NET_PROBE = ["https://api.ipify.org?format=json", "https://ipv4.icanhazip.com/"];
+  var netIp = null, netSent = {}, netSpec = null;   /* netSpec: netOk を決めたときの「校内のIP」 */   /* netIp: 調べた IP（"" は調べられなかった）。netSent: 先生へ知らせた結果 */
   var TAP_DEBOUNCE = 450;
 
   function loadSavedState(){
@@ -1099,6 +1104,7 @@ var Helper = (function(){
       }
       if(my > applied && st && st.date){ applied = my; S = st; saveState(st); }
       if(netRequired() && netOk === null) netCheck();   /* 「校内のIP」が入っていたら確かめる */
+      else if(netRequired() && netIp !== null && S.net !== netSpec) netEval();   /* 先生が許可を変えたら、調べ直さずに判定し直す */
       render();
       return r;
     }, function(err){
@@ -1157,19 +1163,49 @@ var Helper = (function(){
     else if(!closedNow()){
       probeIp(0).catch(function(){ return probeIp(1); }).then(function(ip){
         var was = netOk;
+        netIp = ip; netSpec = S.net;
         netOk = Domain.ipAllowed(ip, S.net);
-        if(netOk === false && was !== false) sync().then(render, render); /* 残りを送ってから閉じる */
+        if(!netOk) netReport(ip);
+        /* 閉じるときは残りを送ってから。閉じている間も確かめ直すたびに表を取り直す
+           （先生が許可に足したら、開きっぱなしの端末もここで開く。閉じている間は他の通信をしない） */
+        if(netOk === false) sync().then(render, render);
         if(netOk === true && was === false) kick();
         render();
+        netNext();
       }, function(){
         /* どの窓口にも届かない＝確かめられないので閉じる（切れていても同じ見え方） */
-        var was = netOk;
+        netIp = ""; netSpec = S.net;
         netOk = false;
-        if(was !== false) sync().then(render, render);
+        netReport("");
+        sync().then(render, render);   /* 先生が制限を空にしたら開く（つながっていなければ何も起きない） */
         render();
+        netNext();
       });
+      return;
     }
-    netT = setTimeout(netCheck, netOk === false ? 45000 : 600000);   /* 外では45秒ごとに確かめ直す */
+    netNext();
+  }
+  /* 次に確かめる時刻は、結果が出てから決める（調べる前の netOk で決めると、
+     最初に閉じたあと10分待っていた）。閉じている間は45秒ごと、開いていれば10分ごと */
+  function netNext(){
+    clearTimeout(netT);
+    if(active) netT = setTimeout(netCheck, netOk === false ? 45000 : 600000);
+  }
+
+  /* 調べてある IP で、いまの「校内のIP」に合うか決め直す（通信なし） */
+  function netEval(){
+    var was = netOk;
+    netSpec = S.net;
+    netOk = netIp ? Domain.ipAllowed(netIp, S.net) : false;
+    if(netOk && was === false) kick();
+  }
+
+  /* 閉じたときの IP を先生の設定に出すため、サーバの操作記録に残す（同じ結果は1ページで1回）。
+     校外で通信できなければ届かないが、それでよい（校内で閉じたときを知りたい） */
+  function netReport(ip){
+    if(netSent[ip]) return;
+    netSent[ip] = true;
+    call("apiNetSeen", ip).catch(function(){ delete netSent[ip]; });
   }
 
   function mark(no, slot, state){
@@ -1503,7 +1539,10 @@ var Helper = (function(){
   function offnetHtml(){
     return '<div class="helper"><div class="closed"><div class="mark">閉室中</div>'
       + '<p class="msg">がっこうの ネットワークから ひらいてください</p>'
-      + '<p class="sub">つかえるのは 校内（edu-net）からだけ</p></div></div>';
+      + '<p class="sub">つかえるのは 校内（edu-net）からだけ</p>'
+      /* 先生が原因を見分けるための小さな表示（IP が許可と違う／調べる窓口に届かない） */
+      + (netIp === null ? '' : '<p class="sub netip">' + (netIp ? 'この たんまつの IP：' + esc(netIp) : 'IP を しらべられませんでした') + '</p>')
+      + '</div></div>';
   }
 
   function mount(el, o){
@@ -2276,7 +2315,8 @@ var Teacher = (function(){
     h += '<div class="sec"><h2>' + icon("shield") + '係の画面を開けるネットワーク</h2>'
       + '<div class="line"><label class="field">校内の IP<input id="se-net" value="' + esc(s.netIps || "") + '" placeholder="例 203.0.113.5, 203.0.113.0/24" style="width:22em"></label></div>'
       + '<p class="note">空欄ならどこからでも開けます。設定すると係の画面はこの IP（edu-net）内からしか開けません。'
-      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。校内で調べた外向きの IP を入力してください</p></div>';
+      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。校内で調べた外向きの IP を入力してください</p>'
+      + '<div id="net-seen">' + netSeenHtml(s.netIps || "") + '</div></div>';
     h += '<div class="sec"><h2>' + icon("users") + '係の画面の氏名</h2><div class="chips">'
       + '<button class="pick" data-names="1" aria-pressed="' + s.showNames + '">表示する</button>'
       + '<button class="pick" data-names="0" aria-pressed="' + !s.showNames + '">表示しない（番号のみ）</button></div>'
@@ -2294,7 +2334,7 @@ var Teacher = (function(){
   function onClick(e){
     if(!active || !root.contains(e.target)) return;
     var tb = e.target.closest("[data-tab]");
-    if(tb){ flushTaps(); tab = tb.getAttribute("data-tab"); logs = null; show(); return; }
+    if(tb){ flushTaps(); tab = tb.getAttribute("data-tab"); logs = null; show(); if(tab === "settings" && SU) netSeenRefresh(); return; }
     var pk = e.target.closest("[data-abs]");
     if(pk){
       var on = pk.getAttribute("aria-pressed") !== "true";
@@ -2333,6 +2373,34 @@ var Teacher = (function(){
     if(!b || b.disabled) return;
     busyBtn = b;   /* tcall がここからボタンを拾って「処理中…」にする */
     try{ act(b.getAttribute("data-t"), b); } finally { busyBtn = null; }
+  }
+  /* 係の端末が校外として閉じたときの IP（サーバの操作記録から）。
+     児童の端末は先生の端末と出口の IP が違うことがあるので、実際に閉じた IP をここで足せるようにする */
+  function netSeenHtml(spec){
+    var list = (SU && SU.netSeen) || [];
+    if(!list.length) return '';
+    return '<p class="note">係の端末が校外として閉じたとき、その端末から見えた IP（新しい順）</p>'
+      + '<table class="tbl netseen"><thead><tr><th>IP</th><th class="num">回数</th><th>最後</th><th></th></tr></thead><tbody>'
+      + list.map(function(x){
+          var last = esc(String(x.last).slice(5, 16).replace("-", "/"));
+          if(!x.ip) return '<tr><td>調べられなかった</td><td class="num">' + x.n + '</td><td>' + last + '</td>'
+            + '<td class="note">端末のフィルタが api.ipify.org と ipv4.icanhazip.com を止めていると、IP を調べられずに閉じます。'
+            + 'この2つを通してもらうか、上の欄を空にしてください</td></tr>';
+          var ok = spec && Domain.ipAllowed(x.ip, spec);
+          return '<tr><td>' + esc(x.ip) + '</td><td class="num">' + x.n + '</td><td>' + last + '</td><td>'
+            + (ok ? '許可済み' : '<button class="btn" data-t="net-add" data-ip="' + esc(x.ip) + '">' + icon("plus") + '許可に追加して保存</button>')
+            + '</td></tr>';
+        }).join("") + '</tbody></table>';
+  }
+  /* 設定タブを開くたび、閉じたときの IP だけを取り直して、その箱だけ描き直す
+     （SU は一度しか読まないので、開きっぱなしだと朝に閉じた分が出ない。入力中の欄は消さない） */
+  function netSeenRefresh(){
+    call("apiNetSeenList").then(function(r){
+      if(!SU || !r) return;
+      SU.netSeen = r.list;
+      var box = $("#net-seen", root), inp = $("#se-net", root);
+      if(box && tab === "settings") box.innerHTML = netSeenHtml(inp ? inp.value.trim() : (SU.settings.netIps || ""));
+    }).catch(function(){});
   }
   function act(t, b){
     if(t === "back"){ flushTaps(); return back(); }
@@ -2382,6 +2450,11 @@ var Teacher = (function(){
                 color: pc ? pc.getAttribute("data-color") : ""};
       });
       return tcall("apiSaveSlots", slots).then(function(r){ SU = r; D = null; show(); toast("品目を保存しました"); });
+    }
+    if(t === "net-add"){
+      var inp = $("#se-net"), ip = b.getAttribute("data-ip");
+      if(!Domain.ipAllowed(ip, inp.value.trim() || "0.0.0.0/32")) inp.value = inp.value.trim() ? inp.value.trim() + ", " + ip : ip;
+      t = "se-save";
     }
     if(t === "se-save"){
       var sn = $('[data-names][aria-pressed="true"]', root);
