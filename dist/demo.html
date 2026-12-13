@@ -1340,13 +1340,13 @@ function apiSetAbsent(date, nos){
   return apiTeacherDay(date);
 }
 /* 係の画面を開ける児童。いつまでは学期末（3/31・8/31・12/31）が上限。
-   空のまま保存すると学期末の日付が入る（Gate.who と同じ決まり） */
+   空のまま保存すると学期末の日付が入る（Gate.who と同じ決まり）。
+   Gate.who も同じ "t:係" キャッシュを生配列形式で読むので、キャッシュには生配列を入れ、
+   active 判定は毎回 today() で計算する。 */
 function readHelpers(raw){
-  return P.cachedRows("係", readHelperRows, raw);
-}
-function readHelperRows(){
   var t = today();
-  return P.rows("係").map(function(r){
+  var rows = P.cachedRows("係", function(){ return P.rows("係"); }, raw);
+  return rows.map(function(r){
     var e = Gate.norm(r[0]);
     if(!e || e.indexOf("@") < 0) return null;
     var until = Domain.asDate(r[1]);
