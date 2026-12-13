@@ -144,7 +144,10 @@ function eventsOf(entries){
 function readEvents(from, to){
   return eventsOf(recEntries(recIndex(from, to)));
 }
-function readAbsences(){
+function readAbsences(raw){
+  return P.cachedRows("欠席", readAbsenceRows, raw);
+}
+function readAbsenceRows(){
   return P.rows("欠席").map(function(r){ return {date:Domain.asDate(r[0]), no:Domain.toInt(r[1])}; })
     .filter(function(a){ return a.date && a.no; });
 }
@@ -205,10 +208,22 @@ function ensureDay(date, days, slots){
   return list;
 }
 
+/* 決定論的な軽量ハッシュ（キャッシュ有無に依存せず同じ内容なら同じ rev になる） */
+function stateRev(obj){
+  var s = JSON.stringify(obj), h = 5381;
+  for(var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return "r" + (h >>> 0).toString(36);
+}
+var MASTER_TABLES = ["名簿", "品目", "設定", "免除", "日の品目", "欠席"];
+function preloadAll(extra){
+  if(P.preload) P.preload(extra ? MASTER_TABLES.concat(extra) : MASTER_TABLES);
+}
+
 /* ── 係の画面 ─────────────────────────────── */
 /* ctx に読み込み済みの表を渡すと、読み直さない（apiMark から） */
 function helperState(ctx){
   ctx = ctx || {};
+  if(!ctx.days) preloadAll();
   var date = today();
   var days = ctx.days || readDays(), slots = ctx.slots || readSlots();
   var items = itemsFor(date, days, slots).items;
@@ -218,22 +233,49 @@ function helperState(ctx){
   var dv = Domain.dayView({date:date, items:items, roster:roster, events:events,
                           absences:absences, exemptions:ctx.exemptions || readExemptions()});
   var st = ctx.settings || readSettings();
-  return {v:API_VER, date:date, wd:Domain.weekday(date), items:items,
+  var out = {v:API_VER, date:date, wd:Domain.weekday(date), items:items,
           roster: roster.map(function(s){ return {no:s.no, name: st.showNames ? s.name : ""}; }),
           cells:dv.cells, excused:dv.excused,
           absent: absences.filter(function(a){ return a.date === date; }).map(function(a){ return a.no; }),
           net:st.netIps || ""};
+  out.rev = stateRev(out);
+  return out;
 }
 /* 係の画面を使えるのは 8:00〜14:00（日本時間）。閉じている間は closed を返す。
    先生（staff）はいつでも見られる。端末側でも同じ時刻で閉じるので、
-   オフラインでも「閉室中」にかわる。 */ 
-function apiToday(opened){
+   オフラインでも「閉室中」にかわる。
+   lastRev が一致し変更が無ければ {unchanged:true} のみ返す（0 RPC・最小転送）。 */
+function apiToday(opened, lastRev){
   var who = guard();
   /* 画面を開いた記録は doGet でなく最初の1回の呼び出しで書く
      （doGet がシートを開かずに画面を返せるので、表示が早くなる） */
   if(opened) try{ log("係の画面を開いた", "", who.email); }catch(err){}
   if(who.role === "helper" && !Domain.openAt(P.now())) return {closed:true, v:API_VER};
-  return helperState();
+  var date = today(), st = null;
+  try{
+    var hit = P.cacheGet("hstate");
+    if(hit){
+      var parsed = JSON.parse(hit);
+      if(parsed && parsed.date === date && parsed.v === API_VER) st = parsed;
+    }
+  }catch(err){}
+  if(!st){
+    st = helperState();
+    try{ P.cachePut("hstate", JSON.stringify(st), 120); }catch(err){}
+  }
+  if(lastRev && st.rev === lastRev) return {v:API_VER, unchanged:true, rev:st.rev};
+  return st;
+}
+/* 画面を開いた記録を初回描画後に非同期で残すための軽量口 */
+function apiLogOpen(kind){
+  var who = guard();
+  if(kind === "teacher"){
+    if(who.role !== "staff") throw new Error("先生のアカウントで開いてください。");
+    try{ log("先生の画面を開いた", "", who.email); }catch(err){}
+  }else{
+    try{ log("係の画面を開いた", "", who.email); }catch(err){}
+  }
+  return {v:API_VER, ok:true};
 }
 
 /* マスの状態を変える。events は端末に貯めた分をまとめて送ってくる。
@@ -247,42 +289,46 @@ function apiToday(opened){
    （端末の時計がずれていても、押した時刻が大きくずれて残らない）。
    係が書けるのは開いている時間（8:00〜14:00＋10分の猶予）できょうの分だけ。
    きょう以外の日を直すのは先生（教職員のアカウント）だけで、今年度（4/1〜）の日に限る。 */
-function apiMark(events, sentAt){
+function apiMark(events, sentAt, opts){
   var who = guard();
   var isTeacher = who.role === "staff";
   var now = P.now(), date0 = today();
   var list = Array.isArray(events) ? events.slice(0, 500) : [];
   var processed = [];
+  var hasAbsEv = false;
   list.forEach(function(e){
-    if(e && typeof e === "object" && /^[\w-]{6,40}$/.test(String(e.id || "")))
-      processed.push(String(e.id));
+    if(e && typeof e === "object"){
+      if(/^[\w-]{6,40}$/.test(String(e.id || ""))) processed.push(String(e.id));
+      if(e.abs === true || e.abs === false) hasAbsEv = true;
+    }
   });
   if(!isTeacher && !Domain.openAt(now, MARK_GRACE)) return {closed:true, v:API_VER, processed:processed};
   var skew = Number(sentAt);
   skew = isFinite(skew) && sentAt !== null && sentAt !== "" ? now - skew : 0;
   if(Math.abs(skew) > 8 * 86400000) skew = 0;
+  preloadAll();
   var rosterList = readRoster(), roster = {};
   rosterList.forEach(function(s){ roster[s.no] = true; });
   var slots = readSlots(), settings = readSettings();
-  var days = null, absRows = [], events = [], markDate = null, dayEvents = null;
+  var days = null, absList = null, events = [], markDate = null, dayEvents = null;
   P.lock(function(){
     days = readDays();
     /* 「記録」は日付・番号の2列だけ読んで行番号の地図を作り、
-       きょうとその1週間前まで、それと先生が直す日の行だけ取る。
+       きょうと今回変更する日の行だけ取る（過去7日分の不要な読み込みをしない）。
        先生は今年度（4/1〜）のどの日でも直せる。前の年度の行には二度と触らない */
     var head = P.cols("記録", 2), recIdx = {}, want = [];
-    var lo = isTeacher ? Domain.yearStart(date0) : date0, near = Domain.addDays(date0, -7), asked = {};
+    var lo = isTeacher ? Domain.yearStart(date0) : date0, asked = {};
     list.forEach(function(e){ var d = e && typeof e === "object" && Domain.asDate(e.date); if(d) asked[d] = true; });
     for(var hi = 0; hi < head.length; hi++){
       var hd = Domain.asDate(head[hi][0]);
       if(!hd) continue;
       recIdx[hd + "|" + Domain.toInt(head[hi][1])] = hi;
-      if(hd <= date0 && hd >= lo && (hd >= near || asked[hd])) want.push(hi);
+      if(hd <= date0 && hd >= lo && (hd === date0 || asked[hd])) want.push(hi);
     }
     var recs = P.rowsAt("記録", want), nextIdx = head.length;
     var dirty = {}, fresh = [], isFresh = {};
-    var absDirty = false;
-    absRows = P.rows("欠席");
+    var absDirty = false, absRows = null;
+    if(hasAbsEv) absRows = P.rows("欠席");
     list.forEach(function(e){
       if(!e || typeof e !== "object") return;
       var id = String(e.id || "");
@@ -339,6 +385,11 @@ function apiMark(events, sentAt){
     }
     P.append("記録", fresh.map(function(i){ return recs[i]; }));
     if(absDirty) P.replace("欠席", absRows);
+    if(absRows){
+      absList = absRows.map(function(r){
+        return {date:Domain.asDate(r[0]), no:Domain.toInt(r[1])};
+      }).filter(function(a){ return a.date && a.no; });
+    }
     /* 応答用の events はロック内で読んだ・足した行から作る（再読しない）。
        recs には want の行と今回新しく足した行が入っている */
     var evEnt = [];
@@ -355,12 +406,15 @@ function apiMark(events, sentAt){
         }).map(function(i){ return {i:i, row:recs[i]}; }));
     }
   });
-  var absList = absRows.map(function(r){
-    return {date:Domain.asDate(r[0]), no:Domain.toInt(r[1])};
-  }).filter(function(a){ return a.date && a.no; });
-  var out = {v:API_VER, processed:processed,
-             state:helperState({days:days, slots:slots, roster:rosterList, settings:settings,
-                                events:events, absences:absList})};
+  if(!absList) absList = readAbsences();
+  var onlyDay = !!(opts && opts.onlyDay && isTeacher);
+  var out = {v:API_VER, processed:processed};
+  if(!onlyDay){
+    var hst = helperState({days:days, slots:slots, roster:rosterList, settings:settings,
+                           events:events, absences:absList});
+    out.state = hst;
+    try{ P.cachePut("hstate", JSON.stringify(hst), 120); }catch(err){}
+  }
   /* 先生が「今日の表」から直したときは、直した日の表も一緒に返す
      （返さないと先生側は apiTeacherDay をもう1往復していた） */
   if(isTeacher && markDate)
@@ -376,40 +430,46 @@ function log(kind, detail, email){
 }
 
 /* ── 先生の画面 ───────────────────────────── */
-/* 先生の画面と設定系は、いじった直後の新しい値を見せるため常に直読み（raw）。
+/* マスター表はキャッシュを使う（アプリ経由の書き込み時は dropCache で即時消去される）。
+   手動更新などシート直編集を取り込みたいときだけ raw=1 を渡す。
    ctx に読み込み済みの表を渡すと、読み直さない（apiMark から） */
-function teacherDay(date, ctx){
+function teacherDay(date, ctx, raw){
   ctx = ctx || {};
+  if(!raw && !ctx.days) preloadAll();
   var d0 = today();
-  var days = ctx.days || readDays(1), slots = ctx.slots || readSlots(1);
+  var days = ctx.days || readDays(raw), slots = ctx.slots || readSlots(raw);
   var f = itemsFor(date, days, slots);
   var items = f.draft && date !== d0 ? [] : f.items;
-  var roster = ctx.roster || readRoster(1), absences = ctx.absences || readAbsences();
+  var roster = ctx.roster || readRoster(raw), absences = ctx.absences || readAbsences(raw);
   var cells = Domain.dayDetail({date:date, items:items, roster:roster,
                                 events:ctx.events || readEvents(date, date),
-                                absences:absences, exemptions:ctx.exemptions || readExemptions(1)});
-  return {v:API_VER, date:date, wd:Domain.weekday(date), today:d0, hasDay: !f.draft,
+                                absences:absences, exemptions:ctx.exemptions || readExemptions(raw)});
+  var out = {v:API_VER, date:date, wd:Domain.weekday(date), today:d0, hasDay: !f.draft,
           items:items, slots:slots, roster:roster, cells:cells,
           absent: absences.filter(function(a){ return a.date === date; }).map(function(a){ return a.no; })};
+  out.rev = stateRev(out);
+  return out;
 }
-function apiTeacherDay(date){
+function apiTeacherDay(date, raw, lastRev){
   teacher();
-  return teacherDay(Domain.asDate(date) || today());
+  var d = teacherDay(Domain.asDate(date) || today(), null, raw);
+  if(lastRev && d.rev === lastRev) return {v:API_VER, unchanged:true, rev:d.rev};
+  return d;
 }
-/* 「今日と明日」を1回で返す。以前は apiTeacherDay を2〜3回続けて呼び、
-   往復ごとに名簿・品目などを読み直していた。表は1回だけ読み、記録も2日分を1回で読む */
-function apiTeacherHome(opened){
+/* 「今日と明日」を1回で返す。表は1回だけ読み、記録も2日分を1回で読む */
+function apiTeacherHome(opened, raw){
   var who = teacher();
   if(opened) try{ log("先生の画面を開いた", "", who.email); }catch(err){}
+  if(!raw) preloadAll();
   var d1 = Domain.schoolDay(today()), d2 = Domain.nextSchoolDay(d1);
-  var ctx = {days:readDays(1), slots:readSlots(1), roster:readRoster(1),
-             absences:readAbsences(), exemptions:readExemptions(1)};
+  var ctx = {days:readDays(raw), slots:readSlots(raw), roster:readRoster(raw),
+             absences:readAbsences(raw), exemptions:readExemptions(raw)};
   var evs = readEvents(d1, d2);
   function on(d){
     var c = {};
     Object.keys(ctx).forEach(function(k){ c[k] = ctx[k]; });
     c.events = evs.filter(function(e){ return e.date === d; });
-    return teacherDay(d, c);
+    return teacherDay(d, c, raw);
   }
   return {v:API_VER, h1:on(d1), h2:on(d2)};
 }
@@ -459,11 +519,12 @@ function readHelperRows(){
     return {email:e, until:until, memo:String(r[2] || ""), active: !!(until && t <= until)};
   }).filter(function(x){ return !!x; });
 }
-function apiSetup(){
+function apiSetup(raw){
   teacher();
-  return {v:API_VER, roster:readRoster(1), slots:readSlots(1), exemptions:readExemptions(1),
-          helpers:readHelpers(1),
-          settings:readSettings(1), icons:Domain.ITEM_ICONS, sheetUrl:P.sheetUrl(), today:today()};
+  if(!raw) preloadAll(["係"]);
+  return {v:API_VER, roster:readRoster(raw), slots:readSlots(raw), exemptions:readExemptions(raw),
+          helpers:readHelpers(raw),
+          settings:readSettings(raw), icons:Domain.ITEM_ICONS, sheetUrl:P.sheetUrl(), today:today()};
 }
 
 function apiSaveSlots(slots){
@@ -539,27 +600,44 @@ function apiSaveSettings(s){
   return apiSetup();
 }
 
-/* 分析。既定は「集計の開始日」から、きのうまで（きょうはまだ途中なので入れない） */
-function apiStats(from, to, item){
+/* 分析。既定は「集計の開始日」から、きのうまで（きょうはまだ途中なので入れない）。
+   bundle=true のときは期間内の全品目＋個別品目の集計をまとめて返し、
+   画面側の品目切替と「児童」タブ遷移を再通信ゼロにする。 */
+function apiStats(from, to, item, bundle){
   teacher();
-  var st = readSettings(1), d0 = today();
+  preloadAll();
+  var st = readSettings(), d0 = today();
   from = Domain.asDate(from) || st.from || "";
   to = Domain.asDate(to) || Domain.addDays(d0, -1);
-  var days = readDays(1), availableItems = [];
+  var days = readDays(), availableItems = [];
   Object.keys(days).sort().forEach(function(d){
     if(d < from || d > to) return;
     days[d].forEach(function(it){
       if(availableItems.indexOf(it.name) < 0) availableItems.push(it.name);
     });
   });
+  var roster = readRoster(), events = readEvents(from, to),
+      absences = readAbsences(), exemptions = readExemptions();
+  function calc(nm){
+    var r = Domain.stats({days:days, roster:roster, events:events, item:nm,
+                          absences:absences, exemptions:exemptions,
+                          from:from, to:to, rateMin: st.ratePct / 100, streakMin: st.streakMin});
+    r.from = from; r.to = to;
+    r.item = nm; r.availableItems = availableItems; r.v = API_VER;
+    return r;
+  }
   /* 画面の初回は null で最初の品目を選ぶ。旧呼び出しと空文字は全品目。 */
   item = item === null ? (availableItems[0] || "") : String(item || "");
-  var r = Domain.stats({days:days, roster:readRoster(1), events:readEvents(from, to), item:item,
-                        absences:readAbsences(), exemptions:readExemptions(1),
-                        from:from, to:to, rateMin: st.ratePct / 100, streakMin: st.streakMin});
-  r.from = from; r.to = to;
-  r.item = item; r.availableItems = availableItems; r.v = API_VER;
-  return r;
+  var main = calc(item);
+  if(bundle){
+    var byItem = {};
+    if(item !== "") byItem[""] = calc("");
+    availableItems.forEach(function(nm){
+      if(nm !== item && !byItem[nm]) byItem[nm] = calc(nm);
+    });
+    main.bundle = byItem;
+  }
+  return main;
 }
 function apiLogs(){
   teacher();
