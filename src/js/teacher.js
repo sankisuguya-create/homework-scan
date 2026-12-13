@@ -96,7 +96,7 @@ var Teacher = (function(){
   function loadDay(d){
     flushTaps();
     loading();
-    return tcall("apiTeacherDay", d || "").then(function(r){ D = r; date = r.date; show(); });
+    return tcall("apiTeacherDay", d || "").then(function(r){ D = r; date = r.date; keepPending(); show(); });
   }
   /* 今日と明日：土日はとばして、登校日どうしが続く（金曜→月曜）。
      週末に開いたときは「今日」欄に次の登校日が出る。 */
@@ -271,9 +271,16 @@ var Teacher = (function(){
   }
   /* 先生のマス直しはすぐには送らない。最後のタップから2秒たつか「保存」で
      まとめて送る（1タップごとに通信・描き直しが走るのを避ける）。
-     日・タブを移る前と画面を隠す前にも送る */
+     日・タブを移る前と画面を隠す前にも送る。
+     送れなかった印は捨てずに未保存へ戻し、画面にも残して、間をあけて送り直す
+     （3・6・12・24・30秒の5回。それでもだめなら「保存」を押すまで待つ。
+     アカウントの拒否は送り直しても通らないので、送り直さずに表を読み直す） */
   var seq = 0, tapBusy = false, tapPending = [], tapT = null, SAVE_WAIT = 2000;
+  var tapFail = 0, RETRY_WAIT = [3000, 6000, 12000, 24000, 30000];
   function saveStText(){
+    if(tapFail && tapPending.length && !tapBusy)
+      return "保存できていません " + tapPending.length + " マス（"
+        + (tapFail <= RETRY_WAIT.length ? Math.round(RETRY_WAIT[tapFail - 1] / 1000) + "秒後にもう一度送ります" : "「保存」を押すと送ります") + "）";
     return tapPending.length ? "未保存 " + tapPending.length + " マス（2秒後に保存）" : tapBusy ? "保存中<span class=\"ldots\" aria-hidden=\"true\"></span>" : "保存済み"; /* HTML を返す（保存中の点） */
   }
   function saveStUpdate(){
@@ -283,6 +290,7 @@ var Teacher = (function(){
   }
   function flushTaps(){
     clearTimeout(tapT); tapT = null;
+    if(tapFail > RETRY_WAIT.length) tapFail = RETRY_WAIT.length;   /* 押して送るときは、また自動で送り直せるように */
     if(!tapPending.length || tapBusy) return;
     tapBusy = true; sendTaps(); saveStUpdate();
   }
@@ -297,14 +305,18 @@ var Teacher = (function(){
        通信は1本ずつ直列に流す: 連続タップを並行して投げると、サーバの処理順や
        応答の到着順が逆転して、古い表が新しい表を上書きすることがある。
        タップは溜めてまとめて送る（係側の queue/sync と同じ形） */
-    tapPending = tapPending.filter(function(x){ return !(x.date === ev.date && x.no === ev.no && x.slot === ev.slot); });
+    tapPending = tapPending.filter(function(x){ return !sameCell(x, ev); });
     tapPending.push(ev);
     saveStUpdate();
-    clearTimeout(tapT); tapT = setTimeout(flushTaps, SAVE_WAIT);
+    clearTimeout(tapT); tapT = setTimeout(flushTaps, tapFail ? RETRY_WAIT[Math.min(tapFail, RETRY_WAIT.length) - 1] : SAVE_WAIT);
   }
+  function sameCell(a, b){ return a.date === b.date && a.no === b.no && a.slot === b.slot; }
   function sendTaps(){
     var list = tapPending; tapPending = [];
-    tcall("apiMark", list, Date.now()).then(function(r){
+    /* tcall でなく call：送り直しのたびに知らせを出さない（知らせは1回目の失敗と復旧のときだけ） */
+    call("apiMark", list, Date.now()).then(function(r){
+      if(tapFail) toast("保存できました");
+      tapFail = 0;
       ST = null;
       if(r && r.day){
         if(H1 && r.day.date === H1.date) H1 = r.day;   /* ホームの未提出も新しい表に */
@@ -313,7 +325,17 @@ var Teacher = (function(){
       }else{
         return tcall("apiTeacherDay", D.date).then(function(r2){ D = r2; keepPending(); if(tab === "day") show(); });
       }
-    }, function(){ loadDay(D.date); }).then(sendDone, sendDone);
+    }, function(err){
+      if(/アカウント/.test(String(err && err.message || err))){   /* 拒否：送り直しても通らない */
+        tapFail = 0; tapPending = []; toast(errText(err), true); loadDay(D.date); return;
+      }
+      /* 送れなかった印を未保存に戻す（送っている間に同じマスを押し直していたら、そちらが新しい） */
+      tapPending = list.filter(function(x){ return !tapPending.some(function(y){ return sameCell(x, y); }); }).concat(tapPending);
+      if(!tapFail) toast("保存できませんでした。印は画面に残して、自動で送り直します", true);
+      tapFail++;
+      clearTimeout(tapT);
+      if(tapFail <= RETRY_WAIT.length) tapT = setTimeout(flushTaps, RETRY_WAIT[tapFail - 1]);
+    }).then(sendDone, sendDone);
   }
   /* 送っている間に押した未保存の印を、届いた表の上に載せ直す */
   function keepPending(){
@@ -323,7 +345,8 @@ var Teacher = (function(){
   }
   function sendDone(){
     tapBusy = false;
-    if(tapPending.length && !tapT) flushTaps();   /* 日を移るなどで送りそびれた分 */
+    /* 日を移るなどで送りそびれた分。送り直しを使い切ったあとは「保存」を待つ（すぐ送ると止まらなくなる） */
+    if(tapPending.length && !tapT && tapFail <= RETRY_WAIT.length) flushTaps();
     saveStUpdate();
   }
 
