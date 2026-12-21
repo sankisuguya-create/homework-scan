@@ -4,6 +4,7 @@
      今日と明日 … 最初に開く画面。今日／明日（次の登校日）の宿題を決定＋今日の未提出者
      今日の表   … その日の提出物を決める・欠席・マスを直す（今年度の日ならいつでも）
      記録の整理 … 学期の日を並べて、宿題が無かった日を見つけて直す（term.js）
+     一回の提出物 … 懇談の希望票など。表で総覧し、そろったら裏方へ回す（forms.js）
      分析       … 表と3つの図（図は term.js）。提出率・平均提出時刻・連続未提出の日数
      児童       … 1人ずつの提出状況。クラス平均との比較・クラス内順位・印刷
      免除       … 特別な事情のある児童を、期間・品目ごとに外す
@@ -18,9 +19,14 @@ var Teacher = (function(){
   var bgTheme = "grad";       /* 先生の画面の背景（この端末だけに効く） */
   var statsView = "table";     /* 分析の見せ方：table=表、band / turn / task=図（term.js） */
   function dropStats(){ ST = null; SD = null; statsCache = null; Term.drop(); }
-  var TABS = [["home", "paper", "今日と明日"], ["day", "calendar", "今日の表"], ["tidy", "calendar", "記録の整理"], ["stats", "chart", "分析"],
+  var TABS = [["home", "paper", "今日と明日"], ["day", "calendar", "今日の表"], ["tidy", "calendar", "記録の整理"], ["stats", "chart", "分析"], ["forms", "note", "一回の提出物"],
               ["student", "user", "児童"],
               ["exempt", "shield", "免除"], ["roster", "users", "名簿と品目"], ["settings", "gear", "設定"]];
+
+  /* 品目の色。「品目の枠」で決めた列の色を、先生の画面のどこでも同じ品目に付ける。
+     色は場所と品目名の上に重ねるだけで、色が無くても読める */
+  function tint(c){ return c ? " t-" + c : ""; }
+  function itemTag(name, c, more){ return '<span class="itag' + tint(c) + '">' + esc(name) + (more || "") + '</span>'; }
 
   /* サーバを呼び、失敗したら知らせる。押したボタンがあれば処理中の見た目にする */
   var busyBtn = null, busyHtml = "";
@@ -42,7 +48,7 @@ var Teacher = (function(){
      ・児童の詳細カードは印刷が常用（1人/全員分。帯と表は app.css の print 用） */
   function frame(body){
     var t = TABS.map(function(x){
-      return '<button class="tab" role="tab" data-tab="' + x[0] + '" aria-selected="' + (tab === x[0]) + '">'
+      return '<button class="tab" role="tab" data-tab="' + x[0] + '" data-tier="' + (x[2].length > 2 ? "main" : "small") + '" aria-selected="' + (tab === x[0]) + '">'
            + icon(x[1]) + x[2] + '</button>';
     }).join("");
     root.innerHTML = '<div class="teacher" data-bg="' + esc(bgTheme) + '">'
@@ -59,6 +65,10 @@ var Teacher = (function(){
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
     if(tab === "day") return D ? frame(dayHtml()) : loadDay(date);
     if(tab === "tidy") return showTerm("tidy", "");
+    if(tab === "forms"){
+      frame('<div id="fv"></div>');
+      return Forms.mount($("#fv", root), function(err){ toast(errText(err), true); });
+    }
     if(tab === "stats" && statsView !== "table") return showTerm(statsView, statsSeg());
     if(tab === "stats") return ST ? frame(statsHtml()) : loadStats();
     if(tab === "student") return SD ? frame(studentHtml()) : loadStudents();
@@ -205,7 +215,7 @@ var Teacher = (function(){
     var vis = [], hid = [];
     slots.forEach(function(s){
       var on = (s.slot in onDay) || (precheck && s.daily && !!s.name);
-      var cell = '<label class="slot' + (on ? " on" : "") + '"><input type="checkbox" ' + checkAttr + '="' + s.slot + '"'
+      var cell = '<label class="slot' + (on ? " on" : "") + tint(s.color) + '"><input type="checkbox" ' + checkAttr + '="' + s.slot + '"'
         + (on ? " checked" : "") + '>' + icon(s.icon)
         + '<input type="text" maxlength="20" ' + nameAttr + '="' + s.slot + '" value="' + esc(onDay[s.slot] || s.name)
         + '" placeholder="（名前）"></label>';
@@ -235,13 +245,13 @@ var Teacher = (function(){
       var names = H1.items.filter(function(it){
         var c = H1.cells[st.no + ":" + it.slot] || {};
         return !c.exempt && c.state !== "on" && c.state !== "rest";
-      }).map(function(it){ return it.name; });
+      });
       if(names.length) left.push({st:st, names:names});
     });
     if(!left.length) return '<div class="empty-msg">' + icon("check") + ' 全員提出済みです</div>';
     var chips = '<div class="chips">' + left.map(function(m){
       return '<span class="pick" style="cursor:default">' + m.st.no + ' ' + esc(m.st.name)
-           + '（' + m.names.map(esc).join("・") + '）</span>';
+           + ' ' + m.names.map(function(it){ return itemTag(it.name, it.color); }).join("") + '</span>';
     }).join("") + '</div>';
     /* 7人以上は畳んでおく。押すとひらく */
     return left.length >= 7
@@ -298,7 +308,7 @@ var Teacher = (function(){
       + '<button class="btn primary" data-t="save-marks"' + (tapPending.length ? '' : ' disabled') + '>' + icon("save") + '保存</button></div>'
       + '<p class="note">マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。押し終えて2秒たつか「保存」を押すと保存します。</p>'
       + '<div style="overflow-x:auto"><table class="tbl mat"><thead><tr><th class="num">番号</th><th>氏名</th>'
-      + D.items.map(function(it){ return '<th>' + icon(D.slots[it.slot - 1].icon) + ' ' + esc(it.name) + '</th>'; }).join("")
+      + D.items.map(function(it){ return '<th class="th-item' + tint(D.slots[it.slot - 1].color) + '">' + icon(D.slots[it.slot - 1].icon) + ' ' + esc(it.name) + '</th>'; }).join("")
       + '</tr></thead><tbody>' + D.roster.map(function(r){
           return '<tr><td class="num">' + r.no + '</td><td>' + esc(r.name) + '</td>' + D.items.map(function(it){
             var c = D.cells[r.no + ":" + it.slot] || {};
@@ -450,11 +460,11 @@ var Teacher = (function(){
     if(sortBy === "late") list.sort(function(a, b){ return (b.avgMin || 0) - (a.avgMin || 0) || a.no - b.no; });
     if(sortBy === "forgot") list.sort(function(a, b){ return b.forgot - a.forgot || a.no - b.no; });
     return list.map(function(s){
-      var bar = s.rate == null ? "―" : '<span class="bar"><i style="width:' + Math.round(s.rate * 100) + '%"></i>'
+      var bar = s.rate == null ? "―" : '<span class="bar' + tint(ST.colors[ST.item]) + '"><i style="width:' + Math.round(s.rate * 100) + '%"></i>'
         + '<b style="left:' + Math.round(ST.rateMin * 100) + '%"></b></span>' + pct(s.rate);
       var per = ST.itemNames.filter(function(n){ return s.perItem[n]; }).map(function(n){
-        return esc(n) + ' ' + s.perItem[n].sub + '/' + s.perItem[n].req;
-      }).join("　");
+        return itemTag(n, ST.colors[n], ' ' + s.perItem[n].sub + '/' + s.perItem[n].req);
+      }).join("");
       return '<tr' + (s.flag ? ' class="flag"' : '') + '><td class="num">' + s.no + '</td><td>'
         + (s.flag ? '<span class="mk flag">' + icon("flag") + '</span> ' : '')
         + '<button class="linklike" data-t="open-student" data-no="' + s.no + '" title="この児童の詳細を開く">' + esc(s.name) + '</button></td>'
@@ -486,7 +496,7 @@ var Teacher = (function(){
     ST.students.forEach(function(s){ tot.req += s.required; tot.sub += s.submitted;
       tot.rest += s.rest; tot.forgot += s.forgot; tot.doing += s.doing; });
     var topForgot = ST.students.reduce(function(m, s){ return s.forgot > (m ? m.forgot : -1) ? s : m; }, null);
-    h += '<div class="sec"><h2>' + icon("chart") + esc(ST.item || '全品目（合算）') + 'のまとめ</h2><div class="line" style="flex-wrap:wrap">'
+    h += '<div class="sec"><h2>' + icon("chart") + (ST.item ? itemTag(ST.item, ST.colors[ST.item]) : '全品目（合算）') + 'のまとめ</h2><div class="line" style="flex-wrap:wrap">'
       + '<span class="pick" style="cursor:default"><b>提出率</b>　平均 ' + pct(Domain.mean(rates)) + '　中央値 ' + pct(Domain.median(rates)) + '</span>'
       + '<span class="pick" style="cursor:default"><b>提出時刻</b>　平均 ' + (Domain.mean(avgs) == null ? "―" : Domain.hhmm(Domain.mean(avgs)))
       + '　中央値 ' + (Domain.median(meds) == null ? "―" : Domain.hhmm(Domain.median(meds))) + '</span>'
@@ -525,8 +535,8 @@ var Teacher = (function(){
       + ST.itemNames.map(function(n){
           var sub = 0, req = 0;
           ST.students.forEach(function(s){ if(s.perItem[n]){ sub += s.perItem[n].sub; req += s.perItem[n].req; } });
-          return esc(n) + ' ' + sub + '/' + req;
-        }).join("　") + '</td></tr></tfoot></table></div></div>';
+          return itemTag(n, ST.colors[n], ' ' + sub + '/' + req);
+        }).join("") + '</td></tr></tfoot></table></div></div>';
     return h;
   }
 
@@ -557,8 +567,8 @@ var Teacher = (function(){
       + '</div>';
     var rows = SD.itemNames.map(function(nm){
       var pi = s.perItem[nm], ic = (SD.itemClass || {})[nm] || {};
-      if(!pi) return '<tr><td>' + esc(nm) + '</td><td colspan="8" class="sd-none">対象なし</td></tr>';
-      return '<tr><td>' + esc(nm) + '</td><td class="num">' + pi.sub + ' / ' + pi.req + '</td>'
+      if(!pi) return '<tr><td>' + itemTag(nm, SD.colors[nm]) + '</td><td colspan="8" class="sd-none">対象なし</td></tr>';
+      return '<tr><td>' + itemTag(nm, SD.colors[nm]) + '</td><td class="num">' + pi.sub + ' / ' + pi.req + '</td>'
         + '<td class="num">' + pi.rest + '</td><td class="num">' + pi.forgot + '</td><td class="num">' + pi.doing + '</td>'
         + '<td class="num">' + pct(pi.rate) + '</td><td class="num">' + (pi.avg || "―") + '</td>'
         + '<td class="num">' + pct(ic.rateMean) + '</td><td class="num">' + rankTxt(pi.rank, ic.n) + '</td></tr>';
@@ -686,7 +696,7 @@ var Teacher = (function(){
     /* 品目の枠は全部で9つ。既定は5枠まで表示し、名前の無い6〜9は畳む */
     var slHead = '<tr><th class="num">枠</th><th>名前</th><th>アイコン</th><th>列の色</th><th>いつも出す</th></tr>';
     var slRow = function(s){
-      return '<tr data-sl="' + s.slot + '"><td class="num">' + s.slot + '</td>'
+      return '<tr data-sl="' + s.slot + '"><td class="num slno' + tint(s.color) + '">' + s.slot + '</td>'
         + '<td><input type="text" maxlength="20" data-f="name" value="' + esc(s.name) + '" placeholder="（未使用）"></td>'
         + '<td><div class="chips">' + SU.icons.map(function(ic){
             return '<button class="pick" data-icon="' + ic + '" aria-pressed="' + (s.icon === ic) + '" aria-label="' + esc(ICON_LABEL[ic] || ic) + '">' + icon(ic) + '</button>';
@@ -698,9 +708,9 @@ var Teacher = (function(){
     };
     var slVis = SU.slots.filter(function(s){ return s.slot <= 5 || s.name; });
     var slHid = SU.slots.filter(function(s){ return s.slot > 5 && !s.name; });
-    h += '<div class="sec"><h2>' + icon("paper") + '品目の枠</h2>'
+    h += '<div class="sec"><h2>' + icon("paper") + '品目の枠と色</h2>'
       + '<p class="note">「いつも出す」にした品目が毎日の既定の品目になります。その日だけ変えるときは「今日の表」で。'
-      + '「列の色」を決めると、係の画面の列と、「記録の整理」の棒がその色になります。</p>'
+      + '「列の色」は、係の画面の列と、先生の画面（宿題の欄・表・未提出の一覧・記録の整理の棒・分析・児童）で、その品目の色になります。</p>'
       + '<div style="overflow-x:auto"><table class="tbl slottbl"><thead>' + slHead + '</thead><tbody>'
       + slVis.map(slRow).join("")
       + (slHid.length ? '<tr class="slotmore-r"><td colspan="5"><button type="button" class="slotmore" data-t="slots-more" aria-label="さらに枠を増やす">' + icon("plus") + '</button></td></tr>'
@@ -766,7 +776,7 @@ var Teacher = (function(){
   function onClick(e){
     if(!active || !root.contains(e.target)) return;
     var tb = e.target.closest("[data-tab]");
-    if(tb){ flushTaps(); tab = tb.getAttribute("data-tab"); logs = null; show(); if(tab === "settings" && SU) netSeenRefresh(); return; }
+    if(tb){ flushTaps(); Forms.flush(); tab = tb.getAttribute("data-tab"); logs = null; show(); if(tab === "settings" && SU) netSeenRefresh(); return; }
     var sv = e.target.closest("[data-sview]");
     if(sv){ statsView = sv.getAttribute("data-sview"); show(); return; }
     var pk = e.target.closest("[data-abs]");
@@ -786,6 +796,7 @@ var Teacher = (function(){
     var co = e.target.closest("[data-color]");
     if(co){
       $$("[data-color]", co.closest("td")).forEach(function(b){ b.setAttribute("aria-pressed", b === co); });
+      $(".slno", co.closest("tr")).className = "num slno" + tint(co.getAttribute("data-color"));
       return;
     }
     var nm = e.target.closest("[data-names]");
@@ -837,7 +848,7 @@ var Teacher = (function(){
     }).catch(function(){});
   }
   function act(t, b){
-    if(t === "back"){ flushTaps(); return back(); }
+    if(t === "back"){ flushTaps(); Forms.flush(); return back(); }
     if(t === "save-marks") return flushTaps();
     if(t === "prev") return loadDay(Domain.addDays(D.date, -1));
     if(t === "next") return loadDay(Domain.addDays(D.date, 1));
@@ -883,7 +894,7 @@ var Teacher = (function(){
                 icon: p ? p.getAttribute("data-icon") : "", daily:$('[data-f="daily"]', tr).checked,
                 color: pc ? pc.getAttribute("data-color") : ""};
       });
-      return tcall("apiSaveSlots", slots).then(function(r){ SU = r; D = null; Term.drop(); show(); toast("品目を保存しました"); });
+      return tcall("apiSaveSlots", slots).then(function(r){ SU = r; D = H1 = H2 = null; dropStats(); show(); toast("品目を保存しました"); });
     }
     if(t === "net-add"){
       var inp = $("#se-net"), ip = b.getAttribute("data-ip");
@@ -920,10 +931,10 @@ var Teacher = (function(){
   document.addEventListener("change", onChange);
   /* 画面が見えている間に戻ったら、ホームの未提出をすぐ取り直す */
   document.addEventListener("visibilitychange", function(){
-    if(document.hidden) flushTaps();
+    if(document.hidden){ flushTaps(); Forms.flush(); }
     if(active && !document.hidden && tab === "home") homeTick();
   });
-  window.addEventListener("pagehide", flushTaps);
+  window.addEventListener("pagehide", function(){ flushTaps(); Forms.flush(); });
 
   function mount(el, o){
     root = el; opts = o || {}; active = true;

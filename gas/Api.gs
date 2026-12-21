@@ -680,11 +680,12 @@ function apiStats(from, to, item, bundle){
   var st = readSettings(), d0 = today();
   from = Domain.asDate(from) || st.from || "";
   to = Domain.asDate(to) || Domain.addDays(d0, -1);
-  var days = readDays(), availableItems = [];
+  var days = readDays(), availableItems = [], colors = {}, slots = readSlots();   /* colors は 品目名→列の色 */
   Object.keys(days).sort().forEach(function(d){
     if(d < from || d > to) return;
     days[d].forEach(function(it){
       if(availableItems.indexOf(it.name) < 0) availableItems.push(it.name);
+      colors[it.name] = (slots[it.slot - 1] || {}).color || "";
     });
   });
   var roster = readRoster(), events = readEvents(from, to),
@@ -694,7 +695,7 @@ function apiStats(from, to, item, bundle){
                           absences:absences, exemptions:exemptions,
                           from:from, to:to, rateMin: st.ratePct / 100, streakMin: st.streakMin});
     r.from = from; r.to = to;
-    r.item = nm; r.availableItems = availableItems; r.v = API_VER;
+    r.item = nm; r.availableItems = availableItems; r.colors = colors; r.v = API_VER;
     return r;
   }
   /* 画面の初回は null で最初の品目を選ぶ。旧呼び出しと空文字は全品目。 */
@@ -715,4 +716,108 @@ function apiLogs(){
   return {v:API_VER, list:P.tail("操作記録", 60).reverse().map(function(r){
     return {at:Domain.asStamp(r[0]), kind:String(r[1]), detail:String(r[2]), who:String(r[3])};
   })};
+}
+
+/* ── 一回の提出物（懇談の希望票など。先生だけ） ─────────────
+   毎日の宿題とは別の「一回の提出物」シートに、1件1行で持つ。
+   児童ごとの印は番号の並び（提出済み・対象外）で持つので、1件の更新は1行の書きかえで済む。
+   名簿の全員が 提出済み か 対象外 になったら、完了日を入れて裏方に回す（formDone）。
+   係の画面には一切渡さない（helperState は読まない）。番号は年度で別の子になるので、今年度に作ったものだけ返す。 */
+function formNos(v){
+  var seen = {};
+  return String(v == null ? "" : v).split(/[^0-9]+/).map(Number).filter(function(n){
+    if(!n || seen[n]) return false; seen[n] = true; return true;
+  }).sort(function(a, b){ return a - b; });
+}
+function formText(v, max){ return String(v == null ? "" : v).replace(/\s+/g, " ").trim().replace(/^[=+\-@]+/, "").slice(0, max); }
+function formTags(v){
+  var seen = {};
+  return String(Array.isArray(v) ? v.join(" ") : v == null ? "" : v).split(/[\s,、，]+/).map(function(t){ return formText(t, 12); })
+    .filter(function(t){ if(!t || seen[t]) return false; seen[t] = true; return true; }).slice(0, 6);
+}
+function formOf(r){
+  return {id:String(r[0]), name:String(r[1]), due:Domain.asDate(r[2]) || "", tags:formTags(r[3]), made:Domain.asDate(r[4]) || "",
+          done:Domain.asDate(r[5]) || "", seen:String(r[6]) !== "", ok:formNos(r[7]), na:formNos(r[8])};
+}
+function formRow(f){
+  return [f.id, f.name, f.due, f.tags.join(" "), f.made, f.done, f.seen ? "済" : "", f.ok.join(","), f.na.join(",")];
+}
+function formDone(f, roster){
+  var has = {}; f.ok.concat(f.na).forEach(function(n){ has[n] = true; });
+  return roster.length > 0 && f.ok.length > 0 && roster.every(function(r){ return has[r.no]; });
+}
+/* 1件を直す。lock の中で読み直してから書くので、2台で同時に付けた印も消し合わない */
+function formEdit(id, fn){
+  var rows = P.rows("一回の提出物"), i = -1;
+  rows.forEach(function(r, k){ if(String(r[0]) === String(id)) i = k; });
+  if(i < 0) throw new Error("この提出物は、ほかの画面で削除されています。");
+  var f = formOf(rows[i]);
+  fn(f);
+  P.putRows("一回の提出物", i, [formRow(f)]);
+}
+function apiForms(){
+  teacher();
+  var d0 = today(), lo = Domain.yearStart(d0);
+  return {v:API_VER, today:d0, roster:readRoster().map(function(r){ return {no:r.no, name:r.name}; }),
+          list:P.rows("一回の提出物").filter(function(r){ return r[0]; }).map(formOf).filter(function(f){ return f.made >= lo; })};
+}
+/* id が空なら新しく作る */
+function apiFormSave(x){
+  teacher();
+  x = x || {};
+  var name = formText(x.name, 30), due = Domain.asDate(x.due) || "", tags = formTags(x.tags);
+  if(!name) throw new Error("提出物の名前を入れてください。");
+  P.lock(function(){
+    if(x.id) formEdit(x.id, function(f){ f.name = name; f.due = due; f.tags = tags; });
+    else P.append("一回の提出物", [formRow({id:"f" + P.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), name:name, due:due,
+                                         tags:tags, made:today(), done:"", seen:false, ok:[], na:[]})]);
+  });
+  return apiForms();
+}
+/* list は [{id, no, state}]。state は ok=提出済み / na=対象外 / 空=まだ。変えたあとの状態を送る */
+function apiFormMark(list){
+  teacher();
+  var by = {}, roster = readRoster(), known = {}, lost = 0;
+  roster.forEach(function(r){ known[r.no] = true; });
+  (Array.isArray(list) ? list : []).forEach(function(m){
+    var no = Domain.toInt(m && m.no);
+    if(!known[no] || ["ok", "na", ""].indexOf(m.state) < 0) return;
+    (by[m.id] = by[m.id] || []).push({no:no, state:m.state});
+  });
+  P.lock(function(){
+    Object.keys(by).forEach(function(id){
+      if(!P.rows("一回の提出物").some(function(r){ return String(r[0]) === id; })){ lost++; return; }   /* 消された提出物への印は捨てる */
+      formEdit(id, function(f){
+        var was = formDone(f, roster);
+        by[id].forEach(function(m){
+          function out(n){ return n !== m.no; }
+          f.ok = f.ok.filter(out); f.na = f.na.filter(out);
+          if(m.state) f[m.state].push(m.no);
+        });
+        f.ok.sort(function(a, b){ return a - b; }); f.na.sort(function(a, b){ return a - b; });
+        /* そろった瞬間だけ裏方へ。表に戻したものを、開いただけでまた裏へ送らない */
+        if(!was && !f.done && formDone(f, roster)){ f.done = today(); f.seen = false; }
+      });
+    });
+  });
+  var r = apiForms();
+  r.lost = lost;
+  return r;
+}
+/* back=裏方へ / front=表へ戻す / seen=通知を確かめた / delete=消す */
+function apiFormMove(id, to){
+  teacher();
+  P.lock(function(){
+    if(to === "delete"){
+      P.replace("一回の提出物", P.rows("一回の提出物").filter(function(r){ return String(r[0]) !== String(id); }));
+      return;
+    }
+    formEdit(id, function(f){
+      if(to === "back"){ f.done = today(); f.seen = true; }
+      else if(to === "front"){ f.done = ""; f.seen = false; }
+      else if(to === "seen") f.seen = true;
+      else throw new Error("操作が読めません。");
+    });
+  });
+  return apiForms();
 }

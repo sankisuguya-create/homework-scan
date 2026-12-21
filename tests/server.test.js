@@ -404,7 +404,7 @@ console.log("■ 関門（アカウントで役を分ける）");
   s.apiSaveHelpers([1]);
   ok("名簿の番号で選んだ係の児童は係の画面を開ける", as(KID, () => s.apiToday()) === null);
   ok("登録していない児童は開けない", !!as(KID2, () => s.apiToday()));
-  ["apiSetup", "apiStats", "apiLogs", "apiTeacherDay", "apiTerm", "apiSaveDays"].forEach(f =>
+  ["apiSetup", "apiStats", "apiLogs", "apiTeacherDay", "apiTerm", "apiSaveDays", "apiForms", "apiFormSave", "apiFormMark", "apiFormMove"].forEach(f =>
     ok("係の児童は " + f + " を呼べない", /先生のアカウント/.test(as(KID, () => s[f]()) || "")));
   ok("係の児童は係の指定を変えられない", !!as(KID, () => s.apiSaveHelpers([2])) && !s.P.rows("係").some(r => r[0] === KID2));
   s.EMAIL = KID;
@@ -601,6 +601,47 @@ console.log("■ 学期の一覧（apiTerm）とまとめ直し（apiSaveDays）
   const n = s.P.rows("日の品目").length;
   ok("きょう以降と前の年度は断り、何も書かない", !!throws(() => s.apiSaveDays([{date:"2026-09-22", items:[]}, {date:"2026-09-25", items:[]}]))
      && !!throws(() => s.apiSaveDays([{date:"2026-03-31", items:[]}])) && s.P.rows("日の品目").length === n);
+}
+
+console.log("■ 一回の提出物");
+{
+  const s = fresh(), nos = s.readRoster().map(r => r.no);
+  let r = s.apiFormSave({name:" 懇談日時希望書 ", due:"2026-09-30", tags:["懇談", "家庭数", "懇談"]});
+  const f = () => s.apiForms().list[0], id = r.list[0].id;
+  ok("作る（名前を整え、タグの重なりを除く）", f().name === "懇談日時希望書" && f().tags.join() === "懇談,家庭数" && f().due === "2026-09-30" && f().made === "2026-09-25", f());
+  ok("名前が空なら断る", !!throws(() => s.apiFormSave({name:"  "})));
+  ok("名簿のアドレスは渡さない", !/@/.test(JSON.stringify(r)));
+  ok("式として動く文字で始めない", s.apiFormSave({name:"=1+1", tags:""}).list[1].name === "1+1");
+  s.apiFormMove(s.apiForms().list[1].id, "delete");
+  ok("消す", s.apiForms().list.length === 1);
+  s.apiFormMark(nos.slice(0, -1).map(no => ({id, no, state:"ok"})));
+  ok("1人残っていれば表のまま", f().done === "" && f().ok.length === nos.length - 1);
+  s.apiFormMark([{id, no:nos[0], state:""}, {id, no:nos[0], state:"na"}, {id, no:999, state:"ok"}]);
+  ok("対象外に変えられる。名簿に無い番号は入れない", f().na.join() === String(nos[0]) && f().ok.indexOf(nos[0]) < 0 && f().ok.indexOf(999) < 0, f());
+  s.apiFormMark([{id, no:nos[nos.length - 1], state:"ok"}]);
+  ok("提出済みと対象外で全員になったら、裏方へ回して知らせを残す", f().done === "2026-09-25" && f().seen === false, f());
+  s.apiFormMove(id, "seen");
+  ok("知らせを確かめた", f().seen === true && f().done !== "");
+  s.apiFormMove(id, "front");
+  ok("表に戻すと、開いただけでは裏へ戻らない", f().done === "" && s.apiForms().list[0].done === "");
+  s.apiFormMark([{id, no:nos[1], state:""}]);
+  ok("表に戻して外す", f().done === "");
+  s.apiFormMark([{id, no:nos[1], state:"ok"}]);
+  ok("もう一度そろうと、また裏方へ", f().done === "2026-09-25" && f().seen === false);
+  ok("消された提出物への印は数えて捨てる", s.apiFormMark([{id:"none", no:nos[0], state:"ok"}]).lost === 1);
+  s.apiFormSave({id, name:"懇談希望", tags:"懇談"});
+  ok("内容を直しても印は残る", f().name === "懇談希望" && f().ok.length === nos.length - 1);
+  ok("係の画面には出ない", JSON.stringify(s.apiToday()).indexOf("懇談") < 0);
+  s.P.append("一回の提出物", [["old", "去年の票", "", "", "2026-03-01", "", "", "1", ""]]);
+  ok("前の年度に作ったものは出さない（番号が別の子になるため）", s.apiForms().list.length === 1);
+}
+
+console.log("■ 品目の色");
+{
+  const s = fresh();
+  s.P.replace("日の品目", [["2026-09-22", 1, "漢字ドリル"], ["2026-09-22", 4, "音読カード"]]);
+  const c = s.apiStats("", "", "", true);
+  ok("分析に品目名ごとの色が付く（色なしは空）", c.colors["漢字ドリル"] === "red" && c.colors["音読カード"] === "" && !!c.bundle["漢字ドリル"].colors, c.colors);
 }
 
 done();

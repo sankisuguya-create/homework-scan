@@ -63,6 +63,16 @@ function demoSeed(){
   P.append("記録", recs);
   P.append("欠席", abs);
   P.append("免除", [[days[0], "", 15, 2, "計算ドリルは別の課題"]]);
+  /* 一回の提出物。1件目は残り1人（押すと裏方へ回るところを試せる） */
+  function nos(skip){ return names.map(function(_, i){ return i + 1; }).filter(function(n){ return skip.indexOf(n) < 0; }).join(","); }
+  function day(k){ return Domain.addDays(today, k); }
+  P.replace("一回の提出物", [
+    ["d1", "懇談日時希望書", day(-1), "懇談 家庭数", day(-9), "", "", nos([7]), ""],
+    ["d2", "転出予定調査書", day(2), "調査", day(-5), "", "", nos([3, 7, 12, 23, 29, 30]), ""],
+    ["d3", "校外学習の承諾書", day(6), "行事 押印", day(-3), "", "", nos([2, 7, 9, 14, 18, 21, 23, 26, 28, 29, 31, 33]), "5"],
+    ["d4", "健康調査票", "", "調査 保健", day(-2), "", "", "1,2,4,6,8", ""],
+    ["d5", "緊急連絡カード", day(-40), "家庭数", day(-50), day(-38), "済", nos([]), ""]
+  ]);
   P.replace("設定", Domain.DEFAULT_ROWS["設定"].map(function(r){ return r.slice(); }).map(function(r){
     if(r[0] === "集計の開始日") r[1] = days[0];
     return r;

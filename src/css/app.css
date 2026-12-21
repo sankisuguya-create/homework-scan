@@ -355,3 +355,26 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 @media (prefers-reduced-motion:reduce){.ldots::after{animation:none;content:'...'}}
 /* 係の端末が閉じたときの IP の一覧：IP・回数・最後は折り返さない（説明の列だけ折り返す） */
 .tbl.netseen th:nth-child(-n+3),.tbl.netseen td:nth-child(-n+3){white-space:nowrap}
+
+/* ================= 品目の色（先生の画面） =================
+   「品目の枠と色」で決めた列の色を、同じ品目が出る所すべてに付ける。面は係の画面と同じ薄い色、
+   左の線と棒は同系の濃い色（term.js の COLOR と同じ値）。品目名は必ず一緒に出す */
+.teacher .t-red{--ib:var(--tr);--ic:#A3262E}
+.teacher .t-blue{--ib:var(--tb);--ic:#1F6FC4}
+.teacher .t-green{--ib:var(--tg);--ic:#5FA052}
+.itag{display:inline-block;padding:0 8px;margin-left:4px;border-radius:6px;border-left:6px solid var(--ic,#16213D);background:var(--ib,#E3E8F1);font-weight:700;white-space:nowrap}
+.sd-card .itag{margin-left:0}
+.sdtbl .itag{line-height:1.4}
+.teacher .slot[class*=" t-"]:not(.on){box-shadow:inset 6px 0 0 var(--ic)}
+.teacher .sec .slot.on[class*=" t-"]{background:var(--ib)!important;border-color:var(--ic)!important}
+.teacher .sec .slot[class*=" t-"] input[type="checkbox"]{accent-color:var(--ic)!important}
+.teacher .tbl thead th.th-item[class*=" t-"]{background:var(--ib);color:#16213D;border-bottom:4px solid var(--ic)}
+.teacher .tbl td.slno[class*=" t-"]{background:var(--ib);box-shadow:inset 6px 0 0 var(--ic)}
+.teacher .bar[class*=" t-"] i{background:var(--ic)}
+@media print{.itag{border-left:0;background:none!important;padding:0}}
+
+/* タブが9つ。1366px で1段に収める。狭い画面では横に送る */
+.teacher .tabs{gap:4px}
+.teacher .tab{font-size:18px;padding:8px;gap:8px;white-space:nowrap;flex:none;width:164px;justify-content:center}
+.teacher .tab[data-tier="small"]{width:112px}
+.teacher .tab .ic{width:22px;height:22px}
