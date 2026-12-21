@@ -46,7 +46,7 @@
     }else if(document.querySelector(".teacher")){
       var doc = document.documentElement;
       var over = doc.scrollHeight - window.innerHeight;
-      var tab = (document.querySelector(".tabs [aria-selected='true']") || {}).textContent || "?";
+      var tab = (document.querySelector(".tabs [aria-pressed='true']") || {}).textContent || "?";
       /* 「一画面」の決まりは起点画面（今日と明日）に掛ける。33人分の表があるタブは
          文書が必然的に高くなる設計なので、タブ問わず実測だけ残す */
       if(tab === "今日と明日" && over > 0){

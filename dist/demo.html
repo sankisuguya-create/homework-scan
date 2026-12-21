@@ -383,11 +383,19 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .bar[class*=" t-"] i{background:var(--ic)}
 @media print{.itag{border-left:0;background:none!important;padding:0}}
 
-/* タブが9つ。1366px で1段に収める。狭い画面では横に送る */
-.teacher .tabs{gap:4px}
-.teacher .tab{font-size:18px;padding:8px;gap:8px;white-space:nowrap;flex:none;width:164px;justify-content:center}
-.teacher .tab[data-tier="small"]{width:112px}
-.teacher .tab .ic{width:22px;height:22px}
+/* 最上部：1段目は4系統（スクロールしても残る）、2段目は系統の中の画面 */
+.tgroups{flex:1 1 320px;max-width:640px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tgroups button{min-height:56px;border:0;border-radius:12px;background:none;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 4px;white-space:nowrap}
+.tgroups .ic{width:24px;height:24px}
+.tgroups [aria-current]{background:#16213D;color:#fff}
+.tgroups button:focus-visible{outline:4px solid var(--warn)}
+.teacher .tbar{padding:8px 16px;justify-content:space-between}
+.teacher .tbar .btn{font-size:18px;padding:8px 16px;gap:8px}
+.teacher .tabs{gap:8px;padding:8px 16px}
+.teacher .tab{font-size:18px;padding:0 8px;min-height:48px;white-space:nowrap;flex:none;width:136px;justify-content:center}
+.teacher .tab[aria-pressed="true"]{background:#fff;border:3px solid #16213D}
+@media (max-width:600px){.tgroups{flex-basis:100%}.tgroups button{font-size:15px;gap:4px;min-height:48px}.tgroups .ic{width:18px;height:18px}
+  .teacher .tbar .btn{min-height:48px;font-size:16px;margin-left:auto}.teacher .tab{width:112px;font-size:15px}}
 /* ================= 記録の整理・分析の図（term.js） =================
    教師用・指とマウス・CZ1104 と Dynabook。押せるものは 48px（9mm × 5.3px/mm）、余白の単位 8px。
    品目の棒の色は「品目の枠」の列の色から決まる。薄い色のままでは棒が背景に沈むので濃い同系色にする
@@ -406,7 +414,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .tv-seg button{min-height:48px;border:0;background:none;font-size:16px;font-weight:700;padding:0 8px}
 .tv-seg button+button{border-left:1px solid rgba(22,33,61,.3)}
 .tv-seg [aria-pressed="true"]{background:#16213D;color:#fff}
-.tv-views{width:min(100%,640px)}
 .tv-focus{flex:1 1 400px}.tv-mode{flex:0 0 240px}
 .tv-focus i{display:inline-block;width:12px;height:12px;margin-right:6px;border:1px solid #fff}
 .tv-range{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:700}
@@ -458,24 +465,35 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .fv-note{grid-column:1/-1;background:var(--sus);border-radius:12px;padding:8px 8px 8px 16px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-weight:700}
 .fv-note span{flex:1 1 240px}
 .fv-note .tv-btn{width:128px}
-.fv-box{overflow:auto;max-height:max(400px,calc(100vh - 32px));border:1px solid #999;background:#fff}
+.fv-box{overflow:auto;max-height:max(400px,calc(100vh - 96px));border:1px solid #999;background:#fff}
 .fv-tbl{border-collapse:separate;border-spacing:0;font-size:16px;table-layout:fixed;width:max-content}
 .fv-tbl th,.fv-tbl td{border:0;border-right:1px solid #bbb;border-bottom:1px solid #bbb;padding:0;height:49px;background:#fff;font-weight:400}
-.fv-tbl thead th{position:sticky;top:0;z-index:2;height:88px;vertical-align:top;border-bottom:2px solid #16213D}
+.fv-tbl thead th{position:sticky;top:0;z-index:2;height:136px;vertical-align:top;border-bottom:2px solid #16213D}
 .fv-tbl .nm{position:sticky;left:0;z-index:1;width:176px;text-align:left;padding:0 8px;border-right:2px solid #16213D;white-space:nowrap;overflow:hidden}
 .fv-tbl .nm b{float:right;margin-left:4px}
 .fv-tbl thead .nm{z-index:3;vertical-align:bottom;padding-bottom:8px;font-size:14px}
 .fv-col{width:120px}
-.fv-col button{width:100%;height:88px;border:0;background:none;padding:4px 8px;text-align:left;font-size:14px;line-height:1.3;display:flex;flex-direction:column;justify-content:space-between}
-.fv-col button b{font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
-.fv-col button[aria-pressed="true"]{box-shadow:inset 0 0 0 4px #1D4ED8}
-.fv-col.late button{background:var(--sus)}
+.fv-col [data-fsel]{width:100%;height:88px;border:0;background:none;padding:4px 8px;text-align:left;font-size:14px;line-height:1.3;display:flex;flex-direction:column;justify-content:space-between}
+.fv-col [data-fsel] b{font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.fv-col [data-fsel][aria-pressed="true"]{box-shadow:inset 0 0 0 4px #1D4ED8}
+.fv-col.late [data-fsel]{background:var(--sus)}
 .fv-c{width:100%;height:100%;min-height:48px;border:0;background:none;font-size:22px;font-weight:700;padding:0;display:block}
 .fv-c.ok{background:#CFDCF7}
 .fv-c.over{background:var(--sus)}
 .fv-c.na{background:#E3E8F1;font-size:14px}
 .fv-c:disabled{color:inherit;opacity:1}
 .fv-c:active:not(:disabled){box-shadow:inset 0 0 0 4px #16213D}
+.fv-pins{position:absolute;top:0;left:0;right:0;height:48px;display:grid;grid-template-columns:repeat(3,1fr);border-bottom:1px solid #bbb}
+.fv-pins button,.fv-pin{height:48px;border:0;background:#F1F4FA;padding:0;display:grid;place-items:center}
+.fv-pins button+button{border-left:1px solid #bbb}
+.fv-pins button:disabled{color:#B5BCCB}
+.fv-pins button:active:not(:disabled){background:#CFDCF7}
+.fv-pins svg,.fv-pin svg{width:28px;height:28px}
+.fv-pin{width:100%;border-bottom:1px solid #bbb}
+.fv-pin::after{content:"";width:12px;height:12px;border-radius:50%;border:2px solid #A9B2C4}
+.fv-pin[aria-pressed="true"]{background:#FBE3E3}
+.fv-pin[aria-pressed="true"]::after{display:none}
+.fv-tbl .fv-end{border:0;background:none;padding:0}
 .fv-form{display:grid;gap:8px}
 .fv-form label{display:grid;gap:4px;font-size:14px;font-weight:700}
 .fv-form input{height:48px;border:1.5px solid rgba(22,33,61,.45);border-radius:8px;padding:0 8px;font-size:16px;background:#fff;width:100%}
@@ -549,6 +567,7 @@ var Domain = (function(){
   var COLOR_LABEL = {blue:"薄い青", red:"薄い赤", green:"薄い緑"};
 
   /* 表の列構成。名簿は算数タイムアタックと同じ並び（先生がシートに直接貼る） */
+  var FORM_TAGS = ["学習", "書類", "休み明け"];   /* 一回の提出物のタグ。増減はここだけ直す */
   var SCHEMA = {
     "名簿":     ["メールアドレス", "学年", "組", "番号", "氏名"],
     "品目":     ["枠", "名前", "アイコン", "いつも出す", "色"],
@@ -996,7 +1015,7 @@ var Domain = (function(){
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,
-    SCHEMA:SCHEMA, DEFAULT_ROWS:DEFAULT_ROWS
+    FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, DEFAULT_ROWS:DEFAULT_ROWS
   };
 })();
 </script>
@@ -1734,9 +1753,8 @@ function formNos(v){
 }
 function formText(v, max){ return String(v == null ? "" : v).replace(/\s+/g, " ").trim().replace(/^[=+\-@]+/, "").slice(0, max); }
 function formTags(v){
-  var seen = {};
-  return String(Array.isArray(v) ? v.join(" ") : v == null ? "" : v).split(/[\s,、，]+/).map(function(t){ return formText(t, 12); })
-    .filter(function(t){ if(!t || seen[t]) return false; seen[t] = true; return true; }).slice(0, 6);
+  var got = String(Array.isArray(v) ? v.join(" ") : v == null ? "" : v).split(/\s+/);
+  return Domain.FORM_TAGS.filter(function(t){ return got.indexOf(t) >= 0; });
 }
 function formOf(r){
   return {id:String(r[0]), name:String(r[1]), due:Domain.asDate(r[2]) || "", tags:formTags(r[3]), made:Domain.asDate(r[4]) || "",
@@ -1829,7 +1847,7 @@ function apiFormMove(id, to){
 /* デモ版と手元の検査で使う P（Platform.gs の代わり）。
    表は配列のまま持ち、ブラウザでは localStorage に残す。 */
 var P = (function(){
-  var KEY = "homework-scan/demo-v2";
+  var KEY = "homework-scan/demo-v4";
   var hasLS = (function(){ try{ return typeof localStorage !== "undefined" && !!localStorage; }catch(e){ return false; } })();
   var db = load();
   var offset = 0;
@@ -2032,11 +2050,15 @@ function demoSeed(){
   function nos(skip){ return names.map(function(_, i){ return i + 1; }).filter(function(n){ return skip.indexOf(n) < 0; }).join(","); }
   function day(k){ return Domain.addDays(today, k); }
   P.replace("一回の提出物", [
-    ["d1", "懇談日時希望書", day(-1), "懇談 家庭数", day(-9), "", "", nos([7]), ""],
-    ["d2", "転出予定調査書", day(2), "調査", day(-5), "", "", nos([3, 7, 12, 23, 29, 30]), ""],
-    ["d3", "校外学習の承諾書", day(6), "行事 押印", day(-3), "", "", nos([2, 7, 9, 14, 18, 21, 23, 26, 28, 29, 31, 33]), "5"],
-    ["d4", "健康調査票", "", "調査 保健", day(-2), "", "", "1,2,4,6,8", ""],
-    ["d5", "緊急連絡カード", day(-40), "家庭数", day(-50), day(-38), "済", nos([]), ""]
+    ["d1", "懇談日時希望書", day(-1), "書類", day(-9), "", "", nos([7]), ""],
+    ["d2", "転出予定調査書", day(2), "書類", day(-5), "", "", nos([3, 7, 12, 23, 29, 30]), ""],
+    ["d3", "校外学習の承諾書", day(6), "書類", day(-3), "", "", nos([2, 7, 9, 14, 18, 21, 23, 26, 28, 29, 31, 33]), "5"],
+    ["d4", "冬休みのめあて", "", "学習 休み明け", day(-2), "", "", "1,2,4,6,8", ""],
+    ["d6", "学級写真の申込", day(8), "書類", day(-2), "", "", "1,3,4,8,10,11,16,20", ""],
+    ["d7", "読書感想文", day(10), "学習", day(-2), "", "", "4,10,16", ""],
+    ["d8", "検尿の容器", day(11), "休み明け", day(-1), "", "", "", ""],
+    ["d9", "教材費の振込票", day(14), "書類", day(-1), "", "", "1,6,8,13", ""],
+    ["d5", "緊急連絡カード", day(-40), "書類", day(-50), day(-38), "済", nos([]), ""]
   ]);
   P.replace("設定", Domain.DEFAULT_ROWS["設定"].map(function(r){ return r.slice(); }).map(function(r){
     if(r[0] === "集計の開始日") r[1] = days[0];
@@ -2127,7 +2149,7 @@ var google = {script: {run: (function(){
     }else if(document.querySelector(".teacher")){
       var doc = document.documentElement;
       var over = doc.scrollHeight - window.innerHeight;
-      var tab = (document.querySelector(".tabs [aria-selected='true']") || {}).textContent || "?";
+      var tab = (document.querySelector(".tabs [aria-pressed='true']") || {}).textContent || "?";
       /* 「一画面」の決まりは起点画面（今日と明日）に掛ける。33人分の表があるタブは
          文書が必然的に高くなる設計なので、タブ問わず実測だけ残す */
       if(tab === "今日と明日" && over > 0){
@@ -3347,6 +3369,7 @@ var Term = (function(){
 ================================================================== */
 var Forms = (function(){
   var F = null, el = null, fail = function(){}, where = "front", tag = "", brush = "ok", only = false, sel = "", armed = false;
+  var pin = "", pinAt = 0, aim = null;   /* 📍を立てた列（id と、前にいた順番）。aim は送っている途中の行き先 */
   var pend = {}, sending = false, timer = null, bad = false, busy = false, req = 0;
   var WAIT = 1500, RETRY = 6000;
 
@@ -3360,11 +3383,6 @@ var Forms = (function(){
     if(st) f[st].push(no);
   }
   function inPlace(f){ return where === "back" ? !!f.done : !f.done; }
-  function tags(){
-    var out = [];
-    F.list.filter(inPlace).forEach(function(f){ f.tags.forEach(function(t){ if(out.indexOf(t) < 0) out.push(t); }); });
-    return out.sort();
-  }
   function cols(){
     return F.list.filter(function(f){ return inPlace(f) && (!tag || f.tags.indexOf(tag) >= 0); }).sort(function(a, b){
       if(where === "back") return a.done < b.done ? 1 : a.done > b.done ? -1 : 0;   /* 裏方は新しく済んだ順 */
@@ -3386,27 +3404,52 @@ var Forms = (function(){
     return '<button data-fsel="' + f.id + '" aria-pressed="' + (sel === f.id) + '"><b>' + esc(f.name) + '</b><span>'
       + (f.done ? md(f.done) + ' 済' : '残り ' + n + '人' + (f.due ? '<br>' + (late ? '締切超過 ' : '締切 ') + md(f.due) : '')) + '</span></button>';
   }
+  /* 📍 … 立てた列が、いつも名前のすぐ右に来る。◀📍▶ は動かない名前欄の上に置き、続けて押せるようにする。
+     手で横に送っても📍は動かない。まん中を押すと📍の列へ戻る */
+  var PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13v9" stroke="#16213D" stroke-width="2.5" stroke-linecap="round"/><circle cx="12" cy="8" r="6" fill="#C62828"/><circle cx="10" cy="6" r="1.6" fill="#fff"/></svg>';
+  function tri(d){ return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' + d + '"/></svg>'; }
+  function pinIndex(list){ for(var i = 0; i < list.length; i++) if(list[i].id === pin) return i; return -1; }
+  function pinBar(){
+    return '<div class="fv-pins"><button data-fstep="-1" aria-label="📍を左の提出物へ">' + tri("M17 4v16L5 12z") + '</button><button data-fstep="0" aria-label="📍の提出物へ戻る">' + PIN
+      + '</button><button data-fstep="1" aria-label="📍を右の提出物へ">' + tri("M7 4v16l12-8z") + '</button></div>';
+  }
+  function pinPaint(list){
+    var i = pinIndex(list);
+    $$("[data-fpin]", el).forEach(function(b){ var on = b.getAttribute("data-fpin") === pin; b.setAttribute("aria-pressed", on); b.innerHTML = on ? PIN : ""; });
+    $$("[data-fstep]", el).forEach(function(b){ var d = Number(b.getAttribute("data-fstep")); b.disabled = d < 0 && i <= 0 || d > 0 && i >= list.length - 1; });
+  }
+  /* 最後の列も名前のすぐ右まで送れるよう、右に足りない分の余白を置く */
+  function pinRoom(){
+    var box = el && $(".fv-box", el), end = box && $(".fv-end", box), col = box && $(".fv-col", box);
+    if(end && col) end.style.width = Math.max(0, box.clientWidth - $(".nm", box).offsetWidth - col.offsetWidth) + "px";
+  }
+  function pinTo(id, smooth){
+    var list = cols(), box = $(".fv-box", el);
+    pin = id; pinAt = Math.max(0, pinIndex(list));
+    pinPaint(list);
+    var x = pinAt * $(".fv-col", box).offsetWidth;
+    aim = {x:x, until:Date.now() + 600};
+    box.scrollTo({left:x, behavior:smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto"});
+  }
   function tableHtml(list){
     var rs = F.roster.filter(function(r){ return !only || where === "back" || list.some(function(f){ return !stateOf(f, r.no); }); });
-    return '<div class="fv-box"><table class="fv-tbl"><thead><tr><th class="nm">' + (where === "front" ? '<b>未提出</b>' : '') + '児童</th>' + list.map(function(f){
-        return '<th class="fv-col' + (!f.done && f.due && f.due < F.today ? ' late' : '') + '" data-fh="' + f.id + '">' + headHtml(f) + '</th>'; }).join("") + '</tr></thead><tbody>'
+    return '<div class="fv-box"><table class="fv-tbl"><thead><tr><th class="nm">' + pinBar() + (where === "front" ? '<b>未提出</b>' : '') + '児童</th>' + list.map(function(f){
+        return '<th class="fv-col' + (!f.done && f.due && f.due < F.today ? ' late' : '') + '"><button class="fv-pin" data-fpin="' + f.id + '" aria-label="' + esc(f.name) + ' に📍を立てる"></button><div data-fh="' + f.id + '">' + headHtml(f) + '</div></th>'; }).join("") + '<th class="fv-end"></th></tr></thead><tbody>'
       + rs.map(function(r){
         return '<tr><th class="nm" scope="row"><b data-fn="' + r.no + '">' + rowLeft(list, r.no) + '</b>' + r.no + ' ' + esc(r.name) + '</th>'
-          + list.map(function(f){ return '<td>' + cellHtml(f, r) + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table></div>';
+          + list.map(function(f){ return '<td>' + cellHtml(f, r) + '</td>'; }).join("") + '<td class="fv-end"></td></tr>'; }).join("") + '</tbody></table></div>';
   }
   function rowLeft(list, no){
     if(where === "back") return "";
     return list.filter(function(f){ return !stateOf(f, no); }).length || "";
   }
   function formHtml(f){
-    var known = [];
-    F.list.forEach(function(x){ x.tags.forEach(function(t){ if(known.indexOf(t) < 0) known.push(t); }); });
     var now = f ? f.tags : tag ? [tag] : [];
     return '<form class="fv-form" data-fform="' + (f ? f.id : "") + '"><h3>' + (f ? '提出物の内容' : '提出物を足す') + '</h3>'
       + '<label>名前<input id="fv-name" maxlength="30" autocomplete="off" value="' + esc(f ? f.name : "") + '"></label>'
       + '<label>締切（空欄可）<input id="fv-due" type="date" value="' + esc(f ? f.due : "") + '"></label>'
-      + '<label>タグ（空白で区切る）<input id="fv-tags" maxlength="80" autocomplete="off" value="' + esc(now.join(" ")) + '"></label>'
-      + (known.length ? '<div class="fv-tags">' + known.sort().map(function(t){ return '<button type="button" class="fv-tag" data-faddtag="' + esc(t) + '" title="' + esc(t) + '" aria-pressed="' + (now.indexOf(t) >= 0) + '">' + esc(t) + '</button>'; }).join("") + '</div>' : '')
+      + '<input id="fv-tags" type="hidden" value="' + now.join(" ") + '"><div class="fv-tags" role="group" aria-label="タグ">' + Domain.FORM_TAGS.map(function(t){
+          return '<button type="button" class="fv-tag" data-faddtag="' + t + '" aria-pressed="' + (now.indexOf(t) >= 0) + '">' + t + '</button>'; }).join("") + '</div>'
       + '<button class="tv-btn main" type="submit"' + (busy ? ' disabled' : '') + '>' + (busy ? '保存中<span class="ldots" aria-hidden="true"></span>' : f ? '内容を保存' : '表に足す') + '</button></form>';
   }
   function leftHtml(f){
@@ -3435,7 +3478,6 @@ var Forms = (function(){
     if(!el || !el.isConnected) return;
     if(!F){ el.innerHTML = '<div class="empty-msg">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'; return; }
     if(sel && (!byId(sel) || !inPlace(byId(sel)))) sel = "";
-    var ts = tags(); if(tag && ts.indexOf(tag) < 0) tag = "";
     var list = cols(), old = $(".fv-box", el), x = old ? old.scrollLeft : 0, y = old ? old.scrollTop : 0;
     if(sel && list.indexOf(byId(sel)) < 0) sel = "";
     var a = document.activeElement, typing = a && a.id && /^fv-/.test(a.id) && el.contains(a) ? a.id : "";
@@ -3448,11 +3490,17 @@ var Forms = (function(){
       + '<div class="tv-top"><h2>' + headNote(list) + '</h2>' + (where === "front" ? '<p class="tv-note" id="fv-st" aria-live="polite">' + stText() + '</p>' : '') + '</div>'
       + '<div class="tv-ctl">' + seg("where", [["front", "集めている " + n.front], ["back", "裏方 " + n.back]], where, "fv-seg", "置き場")
       + (where === "front" ? seg("brush", [["ok", "○ 提出済み"], ["na", "対象外"]], brush, "fv-seg", "押したときに付ける印") + '<button class="fv-tag" data-fonly="1" aria-pressed="' + only + '">未提出のある児童だけ</button>' : '') + '</div>'
-      + (ts.length ? '<div class="fv-tags" role="group" aria-label="タグ">' + [""].concat(ts).map(function(t){ return '<button class="fv-tag" data-ftag="' + esc(t) + '" title="' + esc(t) + '" aria-pressed="' + (t === tag) + '">' + (t ? esc(t) : 'すべて') + '</button>'; }).join("") + '</div>' : '')
+      + '<div class="fv-tags" role="group" aria-label="タグ">' + [""].concat(Domain.FORM_TAGS).map(function(t){ return '<button class="fv-tag" data-ftag="' + esc(t) + '" title="' + esc(t) + '" aria-pressed="' + (t === tag) + '">' + (t ? esc(t) : 'すべて') + '</button>'; }).join("") + '</div>'
       + '<div>' + (!F.roster.length ? '<p>名簿がまだありません。「名簿と品目」で登録してください。</p>' : list.length ? tableHtml(list)
-          : '<p class="tv-note">' + (where === "front" ? '名前を入れて「表に足す」を押すと、ここに列ができます。' : '全員分そろった提出物が、自動でここに入ります。') + '</p>') + '</div>'
+          : '<p class="tv-note">' + (tag ? 'このタグの提出物はありません。' : where === "front" ? '名前を入れて「表に足す」を押すと、ここに列ができます。' : '全員分そろった提出物が、自動でここに入ります。') + '</p>') + '</div>'
       + '<div class="tv-side">' + sideHtml() + '</div></div>';
-    var box = $(".fv-box", el); if(box){ box.scrollLeft = x; box.scrollTop = y; }
+    var box = $(".fv-box", el);
+    if(box && $(".fv-col", box)){
+      pinRoom();
+      box.scrollTop = y;
+      if(pinIndex(list) < 0) pinTo(list[Math.min(pinAt, list.length - 1)].id);   /* 📍の列が裏方へ移った・絞られたら、その場所に来た列へ */
+      else{ pinAt = pinIndex(list); pinPaint(list); box.scrollLeft = aim && aim.until > Date.now() ? aim.x : x; }
+    }
     form = $("[data-fform]", el);
     if(form && draft && draft.dirty && draft.id === form.getAttribute("data-fform")){
       ["fv-name", "fv-due", "fv-tags"].forEach(function(i, k){ $("#" + i, el).value = draft.v[k]; }); form.dirty = true; syncTags();
@@ -3526,7 +3574,7 @@ var Forms = (function(){
     }
     return go().then(function(r){ busy = false; armed = false; take(r); return r; }, function(err){ busy = false; fail(err); draw(); throw err; });
   }
-  function words(s){ return s.split(/[\s,、，]+/).filter(Boolean); }
+  function words(s){ return s.split(" ").filter(Boolean); }
   function syncTags(){
     var now = words($("#fv-tags", el).value);
     $$("[data-faddtag]", el).forEach(function(b){ b.setAttribute("aria-pressed", now.indexOf(b.getAttribute("data-faddtag")) >= 0); });
@@ -3538,6 +3586,8 @@ var Forms = (function(){
     function g(n){ return b.getAttribute("data-f" + n); }
     var v;
     if((v = g("c"))){ tap(v); return; }
+    if((v = g("pin"))){ pinTo(v, true); return; }
+    if((v = g("step")) != null){ var pl = cols(), to = pl[pinIndex(pl) + Number(v)]; if(to) pinTo(to.id, true); return; }
     if(g("reload")){ load(); return; }
     if((v = g("addtag"))){
       var inp = $("#fv-tags", el), now = words(inp.value), i = now.indexOf(v);
@@ -3552,9 +3602,9 @@ var Forms = (function(){
     }
     if(b.type === "submit" && b.closest("form")) return;
     armed = false;
-    if((v = g("where")) != null){ where = v; tag = ""; sel = ""; flush(); }
+    if((v = g("where")) != null){ where = v; tag = ""; sel = ""; pin = ""; pinAt = 0; flush(); }
     else if((v = g("brush")) != null) brush = v;
-    else if((v = g("tag")) != null) tag = v;
+    else if((v = g("tag")) != null){ tag = v; if(pinIndex(cols()) < 0) pinAt = 0; }
     else if((v = g("sel")) != null) sel = sel === v ? "" : v;
     else if(g("only")) only = !only;
     else if(g("close")) sel = "";
@@ -3571,8 +3621,10 @@ var Forms = (function(){
   }
   function onInput(e){
     var f = e.target.closest("[data-fform]");
-    if(f){ f.dirty = true; if(e.target.id === "fv-tags") syncTags(); }
+    if(f) f.dirty = true;
   }
+
+  window.addEventListener("resize", pinRoom);
 
   return {
     mount:function(box, onFail){
@@ -3586,6 +3638,7 @@ var Forms = (function(){
 /* ==================================================================
    先生の画面。教職員のアカウントで開いたときだけ出す（サーバも teacher() で確かめる）。
    先生しか見ないので、文言は児童向け（ひらがな多め）ではなく通常表記にする。
+   最上部は 毎日・一回切り・分析・設定 の4系統（GROUPS）。中の画面は次のとおり。
      今日と明日 … 最初に開く画面。今日／明日（次の登校日）の宿題を決定＋今日の未提出者
      今日の表   … その日の提出物を決める・欠席・マスを直す（今年度の日ならいつでも）
      記録の整理 … 学期の日を並べて、宿題が無かった日を見つけて直す（term.js）
@@ -3604,9 +3657,15 @@ var Teacher = (function(){
   var bgTheme = "grad";       /* 先生の画面の背景（この端末だけに効く） */
   var statsView = "table";     /* 分析の見せ方：table=表、band / turn / task=図（term.js） */
   function dropStats(){ ST = null; SD = null; statsCache = null; Term.drop(); }
-  var TABS = [["home", "paper", "今日と明日"], ["day", "calendar", "今日の表"], ["tidy", "calendar", "記録の整理"], ["stats", "chart", "分析"], ["forms", "note", "一回の提出物"],
-              ["student", "user", "児童"],
-              ["exempt", "shield", "免除"], ["roster", "users", "名簿と品目"], ["settings", "gear", "設定"]];
+  /* 最上部は4系統だけ。中の画面は2段目に出す（中が1つの系統は2段目を出さない）。
+     [系統, アイコン, 名前, [[画面, 名前, 分析の見せ方]…]]。系統を押すと、その系統で最後に見ていた画面へ戻る */
+  var GROUPS = [
+    ["daily", "calendar", "毎日", [["home", "今日と明日"], ["day", "今日の表"], ["tidy", "記録の整理"]]],
+    ["once", "note", "一回切り", [["forms", "一回の提出物"]]],
+    ["look", "chart", "分析", [["stats", "学級の表", "table"], ["stats", "学期の帯", "band"], ["stats", "前半と後半", "turn"], ["stats", "曜日と品目", "task"], ["student", "児童ごと"]]],
+    ["conf", "gear", "設定", [["roster", "名簿と品目"], ["exempt", "免除"], ["settings", "全般"]]]];
+  var lastTab = {};
+  function groupOf(t){ return GROUPS.filter(function(g){ return g[3].some(function(x){ return x[0] === t; }); })[0]; }
 
   /* 品目の色。「品目の枠」で決めた列の色を、先生の画面のどこでも同じ品目に付ける。
      色は場所と品目名の上に重ねるだけで、色が無くても読める */
@@ -3632,14 +3691,16 @@ var Teacher = (function(){
        表が長いタブは sticky の操作バー越しにスクロールする設計）
      ・児童の詳細カードは印刷が常用（1人/全員分。帯と表は app.css の print 用） */
   function frame(body){
-    var t = TABS.map(function(x){
-      return '<button class="tab" role="tab" data-tab="' + x[0] + '" data-tier="' + (x[2].length > 2 ? "main" : "small") + '" aria-selected="' + (tab === x[0]) + '">'
-           + icon(x[1]) + x[2] + '</button>';
-    }).join("");
+    var g = groupOf(tab);
+    lastTab[g[0]] = tab;
+    var sub = g[3].length < 2 ? "" : '<div class="tabs" role="group" aria-label="' + g[2] + 'の画面">' + g[3].map(function(x){
+      return '<button class="tab" data-tab="' + x[0] + '"' + (x[2] ? ' data-sview="' + x[2] + '"' : '') + ' aria-pressed="' + (tab === x[0] && (!x[2] || x[2] === statsView)) + '">' + x[1] + '</button>';
+    }).join("") + '</div>';
     root.innerHTML = '<div class="teacher" data-bg="' + esc(bgTheme) + '">'
-      + '<div class="tbar"><h1>' + icon("unlock") + '先生の画面</h1><div class="grow"></div>'
+      + '<div class="tbar"><h1 class="sr">先生の画面</h1><nav class="tgroups" aria-label="系統">' + GROUPS.map(function(x){
+          return '<button data-group="' + x[0] + '"' + (x === g ? ' aria-current="page"' : '') + '>' + icon(x[1]) + x[2] + '</button>'; }).join("") + '</nav>'
       + '<button class="btn" data-t="back">' + icon("back") + esc(opts.backLabel || "戻る") + '</button></div>'
-      + '<div class="tabs" role="tablist">' + t + '</div>'
+      + sub
       + '<div class="tbody">' + body + '</div></div>';
   }
   function loading(){ frame('<div class="empty-msg">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'); }
@@ -3649,12 +3710,12 @@ var Teacher = (function(){
     paneStale = false;   /* 全面描き直しで品目欄の陳腐化も解消される */
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
     if(tab === "day") return D ? frame(dayHtml()) : loadDay(date);
-    if(tab === "tidy") return showTerm("tidy", "");
+    if(tab === "tidy") return showTerm("tidy");
     if(tab === "forms"){
       frame('<div id="fv"></div>');
       return Forms.mount($("#fv", root), function(err){ toast(errText(err), true); });
     }
-    if(tab === "stats" && statsView !== "table") return showTerm(statsView, statsSeg());
+    if(tab === "stats" && statsView !== "table") return showTerm(statsView);
     if(tab === "stats") return ST ? frame(statsHtml()) : loadStats();
     if(tab === "student") return SD ? frame(studentHtml()) : loadStudents();
     if(!SU) return loadSetup();
@@ -3664,16 +3725,10 @@ var Teacher = (function(){
   }
 
   /* 学期の一覧を使う画面（記録の整理・分析の図）。中身は term.js が持つ */
-  function showTerm(kind, head){
-    frame(head + '<div id="tv"></div>');
+  function showTerm(kind){
+    frame('<div id="tv"></div>');
     Term.mount($("#tv", root), kind, {fail:function(err){ toast(errText(err), true); },
       saved:function(n){ D = null; dropStats(); toast(n + "件の変更を保存しました"); }});
-  }
-  function statsSeg(){
-    return '<div class="tv-seg tv-views" role="group" aria-label="分析の見せ方">'
-      + [["table", "表"], ["band", "学期の帯"], ["turn", "前半と後半"], ["task", "曜日と品目"]].map(function(x){
-          return '<button data-sview="' + x[0] + '" aria-pressed="' + (statsView === x[0]) + '">' + x[1] + '</button>';
-        }).join("") + '</div>';
   }
 
   /* ホームの「今日の未提出」は25秒ごとに静かに取り直す。
@@ -4063,7 +4118,7 @@ var Teacher = (function(){
     var flagged = ST.students.filter(function(s){ return s.flag; });
     var choices = ST.availableItems.slice();
     if(ST.item && choices.indexOf(ST.item) < 0) choices.push(ST.item);
-    var h = statsSeg() + '<div class="sec"><h2>' + icon("calendar") + '品目と期間</h2><div class="line">'
+    var h = '<div class="sec"><h2>' + icon("calendar") + '品目と期間</h2><div class="line">'
       + '<label class="field">分析する品目<select id="st-item">'
       + choices.map(function(name){ return '<option value="' + esc(name) + '"' + (name === ST.item ? ' selected' : '') + '>' + esc(name) + '</option>'; }).join("")
       + '<option value=""' + (!ST.item ? ' selected' : '') + '>全品目（合算）</option></select></label>'
@@ -4360,10 +4415,15 @@ var Teacher = (function(){
   /* ────────── 操作 ────────── */
   function onClick(e){
     if(!active || !root.contains(e.target)) return;
-    var tb = e.target.closest("[data-tab]");
-    if(tb){ flushTaps(); Forms.flush(); tab = tb.getAttribute("data-tab"); logs = null; show(); if(tab === "settings" && SU) netSeenRefresh(); return; }
-    var sv = e.target.closest("[data-sview]");
-    if(sv){ statsView = sv.getAttribute("data-sview"); show(); return; }
+    var tb = e.target.closest("[data-tab], [data-group]");
+    if(tb){
+      flushTaps(); Forms.flush();
+      var gp = tb.getAttribute("data-group");
+      tab = gp ? lastTab[gp] || GROUPS.filter(function(x){ return x[0] === gp; })[0][3][0][0] : tb.getAttribute("data-tab");
+      if(tb.hasAttribute("data-sview")) statsView = tb.getAttribute("data-sview");
+      logs = null; show(); if(tab === "settings" && SU) netSeenRefresh();
+      return;
+    }
     var pk = e.target.closest("[data-abs]");
     if(pk){
       var on = pk.getAttribute("aria-pressed") !== "true";

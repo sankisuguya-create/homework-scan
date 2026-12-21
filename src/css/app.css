@@ -373,8 +373,16 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .bar[class*=" t-"] i{background:var(--ic)}
 @media print{.itag{border-left:0;background:none!important;padding:0}}
 
-/* タブが9つ。1366px で1段に収める。狭い画面では横に送る */
-.teacher .tabs{gap:4px}
-.teacher .tab{font-size:18px;padding:8px;gap:8px;white-space:nowrap;flex:none;width:164px;justify-content:center}
-.teacher .tab[data-tier="small"]{width:112px}
-.teacher .tab .ic{width:22px;height:22px}
+/* 最上部：1段目は4系統（スクロールしても残る）、2段目は系統の中の画面 */
+.tgroups{flex:1 1 320px;max-width:640px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
+.tgroups button{min-height:56px;border:0;border-radius:12px;background:none;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 4px;white-space:nowrap}
+.tgroups .ic{width:24px;height:24px}
+.tgroups [aria-current]{background:#16213D;color:#fff}
+.tgroups button:focus-visible{outline:4px solid var(--warn)}
+.teacher .tbar{padding:8px 16px;justify-content:space-between}
+.teacher .tbar .btn{font-size:18px;padding:8px 16px;gap:8px}
+.teacher .tabs{gap:8px;padding:8px 16px}
+.teacher .tab{font-size:18px;padding:0 8px;min-height:48px;white-space:nowrap;flex:none;width:136px;justify-content:center}
+.teacher .tab[aria-pressed="true"]{background:#fff;border:3px solid #16213D}
+@media (max-width:600px){.tgroups{flex-basis:100%}.tgroups button{font-size:15px;gap:4px;min-height:48px}.tgroups .ic{width:18px;height:18px}
+  .teacher .tbar .btn{min-height:48px;font-size:16px;margin-left:auto}.teacher .tab{width:112px;font-size:15px}}

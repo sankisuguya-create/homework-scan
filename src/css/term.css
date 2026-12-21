@@ -16,7 +16,6 @@
 .tv-seg button{min-height:48px;border:0;background:none;font-size:16px;font-weight:700;padding:0 8px}
 .tv-seg button+button{border-left:1px solid rgba(22,33,61,.3)}
 .tv-seg [aria-pressed="true"]{background:#16213D;color:#fff}
-.tv-views{width:min(100%,640px)}
 .tv-focus{flex:1 1 400px}.tv-mode{flex:0 0 240px}
 .tv-focus i{display:inline-block;width:12px;height:12px;margin-right:6px;border:1px solid #fff}
 .tv-range{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:700}

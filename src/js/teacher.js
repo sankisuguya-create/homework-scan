@@ -1,6 +1,7 @@
 /* ==================================================================
    先生の画面。教職員のアカウントで開いたときだけ出す（サーバも teacher() で確かめる）。
    先生しか見ないので、文言は児童向け（ひらがな多め）ではなく通常表記にする。
+   最上部は 毎日・一回切り・分析・設定 の4系統（GROUPS）。中の画面は次のとおり。
      今日と明日 … 最初に開く画面。今日／明日（次の登校日）の宿題を決定＋今日の未提出者
      今日の表   … その日の提出物を決める・欠席・マスを直す（今年度の日ならいつでも）
      記録の整理 … 学期の日を並べて、宿題が無かった日を見つけて直す（term.js）
@@ -19,9 +20,15 @@ var Teacher = (function(){
   var bgTheme = "grad";       /* 先生の画面の背景（この端末だけに効く） */
   var statsView = "table";     /* 分析の見せ方：table=表、band / turn / task=図（term.js） */
   function dropStats(){ ST = null; SD = null; statsCache = null; Term.drop(); }
-  var TABS = [["home", "paper", "今日と明日"], ["day", "calendar", "今日の表"], ["tidy", "calendar", "記録の整理"], ["stats", "chart", "分析"], ["forms", "note", "一回の提出物"],
-              ["student", "user", "児童"],
-              ["exempt", "shield", "免除"], ["roster", "users", "名簿と品目"], ["settings", "gear", "設定"]];
+  /* 最上部は4系統だけ。中の画面は2段目に出す（中が1つの系統は2段目を出さない）。
+     [系統, アイコン, 名前, [[画面, 名前, 分析の見せ方]…]]。系統を押すと、その系統で最後に見ていた画面へ戻る */
+  var GROUPS = [
+    ["daily", "calendar", "毎日", [["home", "今日と明日"], ["day", "今日の表"], ["tidy", "記録の整理"]]],
+    ["once", "note", "一回切り", [["forms", "一回の提出物"]]],
+    ["look", "chart", "分析", [["stats", "学級の表", "table"], ["stats", "学期の帯", "band"], ["stats", "前半と後半", "turn"], ["stats", "曜日と品目", "task"], ["student", "児童ごと"]]],
+    ["conf", "gear", "設定", [["roster", "名簿と品目"], ["exempt", "免除"], ["settings", "全般"]]]];
+  var lastTab = {};
+  function groupOf(t){ return GROUPS.filter(function(g){ return g[3].some(function(x){ return x[0] === t; }); })[0]; }
 
   /* 品目の色。「品目の枠」で決めた列の色を、先生の画面のどこでも同じ品目に付ける。
      色は場所と品目名の上に重ねるだけで、色が無くても読める */
@@ -47,14 +54,16 @@ var Teacher = (function(){
        表が長いタブは sticky の操作バー越しにスクロールする設計）
      ・児童の詳細カードは印刷が常用（1人/全員分。帯と表は app.css の print 用） */
   function frame(body){
-    var t = TABS.map(function(x){
-      return '<button class="tab" role="tab" data-tab="' + x[0] + '" data-tier="' + (x[2].length > 2 ? "main" : "small") + '" aria-selected="' + (tab === x[0]) + '">'
-           + icon(x[1]) + x[2] + '</button>';
-    }).join("");
+    var g = groupOf(tab);
+    lastTab[g[0]] = tab;
+    var sub = g[3].length < 2 ? "" : '<div class="tabs" role="group" aria-label="' + g[2] + 'の画面">' + g[3].map(function(x){
+      return '<button class="tab" data-tab="' + x[0] + '"' + (x[2] ? ' data-sview="' + x[2] + '"' : '') + ' aria-pressed="' + (tab === x[0] && (!x[2] || x[2] === statsView)) + '">' + x[1] + '</button>';
+    }).join("") + '</div>';
     root.innerHTML = '<div class="teacher" data-bg="' + esc(bgTheme) + '">'
-      + '<div class="tbar"><h1>' + icon("unlock") + '先生の画面</h1><div class="grow"></div>'
+      + '<div class="tbar"><h1 class="sr">先生の画面</h1><nav class="tgroups" aria-label="系統">' + GROUPS.map(function(x){
+          return '<button data-group="' + x[0] + '"' + (x === g ? ' aria-current="page"' : '') + '>' + icon(x[1]) + x[2] + '</button>'; }).join("") + '</nav>'
       + '<button class="btn" data-t="back">' + icon("back") + esc(opts.backLabel || "戻る") + '</button></div>'
-      + '<div class="tabs" role="tablist">' + t + '</div>'
+      + sub
       + '<div class="tbody">' + body + '</div></div>';
   }
   function loading(){ frame('<div class="empty-msg">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'); }
@@ -64,12 +73,12 @@ var Teacher = (function(){
     paneStale = false;   /* 全面描き直しで品目欄の陳腐化も解消される */
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
     if(tab === "day") return D ? frame(dayHtml()) : loadDay(date);
-    if(tab === "tidy") return showTerm("tidy", "");
+    if(tab === "tidy") return showTerm("tidy");
     if(tab === "forms"){
       frame('<div id="fv"></div>');
       return Forms.mount($("#fv", root), function(err){ toast(errText(err), true); });
     }
-    if(tab === "stats" && statsView !== "table") return showTerm(statsView, statsSeg());
+    if(tab === "stats" && statsView !== "table") return showTerm(statsView);
     if(tab === "stats") return ST ? frame(statsHtml()) : loadStats();
     if(tab === "student") return SD ? frame(studentHtml()) : loadStudents();
     if(!SU) return loadSetup();
@@ -79,16 +88,10 @@ var Teacher = (function(){
   }
 
   /* 学期の一覧を使う画面（記録の整理・分析の図）。中身は term.js が持つ */
-  function showTerm(kind, head){
-    frame(head + '<div id="tv"></div>');
+  function showTerm(kind){
+    frame('<div id="tv"></div>');
     Term.mount($("#tv", root), kind, {fail:function(err){ toast(errText(err), true); },
       saved:function(n){ D = null; dropStats(); toast(n + "件の変更を保存しました"); }});
-  }
-  function statsSeg(){
-    return '<div class="tv-seg tv-views" role="group" aria-label="分析の見せ方">'
-      + [["table", "表"], ["band", "学期の帯"], ["turn", "前半と後半"], ["task", "曜日と品目"]].map(function(x){
-          return '<button data-sview="' + x[0] + '" aria-pressed="' + (statsView === x[0]) + '">' + x[1] + '</button>';
-        }).join("") + '</div>';
   }
 
   /* ホームの「今日の未提出」は25秒ごとに静かに取り直す。
@@ -478,7 +481,7 @@ var Teacher = (function(){
     var flagged = ST.students.filter(function(s){ return s.flag; });
     var choices = ST.availableItems.slice();
     if(ST.item && choices.indexOf(ST.item) < 0) choices.push(ST.item);
-    var h = statsSeg() + '<div class="sec"><h2>' + icon("calendar") + '品目と期間</h2><div class="line">'
+    var h = '<div class="sec"><h2>' + icon("calendar") + '品目と期間</h2><div class="line">'
       + '<label class="field">分析する品目<select id="st-item">'
       + choices.map(function(name){ return '<option value="' + esc(name) + '"' + (name === ST.item ? ' selected' : '') + '>' + esc(name) + '</option>'; }).join("")
       + '<option value=""' + (!ST.item ? ' selected' : '') + '>全品目（合算）</option></select></label>'
@@ -775,10 +778,15 @@ var Teacher = (function(){
   /* ────────── 操作 ────────── */
   function onClick(e){
     if(!active || !root.contains(e.target)) return;
-    var tb = e.target.closest("[data-tab]");
-    if(tb){ flushTaps(); Forms.flush(); tab = tb.getAttribute("data-tab"); logs = null; show(); if(tab === "settings" && SU) netSeenRefresh(); return; }
-    var sv = e.target.closest("[data-sview]");
-    if(sv){ statsView = sv.getAttribute("data-sview"); show(); return; }
+    var tb = e.target.closest("[data-tab], [data-group]");
+    if(tb){
+      flushTaps(); Forms.flush();
+      var gp = tb.getAttribute("data-group");
+      tab = gp ? lastTab[gp] || GROUPS.filter(function(x){ return x[0] === gp; })[0][3][0][0] : tb.getAttribute("data-tab");
+      if(tb.hasAttribute("data-sview")) statsView = tb.getAttribute("data-sview");
+      logs = null; show(); if(tab === "settings" && SU) netSeenRefresh();
+      return;
+    }
     var pk = e.target.closest("[data-abs]");
     if(pk){
       var on = pk.getAttribute("aria-pressed") !== "true";

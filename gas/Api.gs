@@ -731,9 +731,8 @@ function formNos(v){
 }
 function formText(v, max){ return String(v == null ? "" : v).replace(/\s+/g, " ").trim().replace(/^[=+\-@]+/, "").slice(0, max); }
 function formTags(v){
-  var seen = {};
-  return String(Array.isArray(v) ? v.join(" ") : v == null ? "" : v).split(/[\s,、，]+/).map(function(t){ return formText(t, 12); })
-    .filter(function(t){ if(!t || seen[t]) return false; seen[t] = true; return true; }).slice(0, 6);
+  var got = String(Array.isArray(v) ? v.join(" ") : v == null ? "" : v).split(/\s+/);
+  return Domain.FORM_TAGS.filter(function(t){ return got.indexOf(t) >= 0; });
 }
 function formOf(r){
   return {id:String(r[0]), name:String(r[1]), due:Domain.asDate(r[2]) || "", tags:formTags(r[3]), made:Domain.asDate(r[4]) || "",

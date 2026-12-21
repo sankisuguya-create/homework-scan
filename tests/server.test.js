@@ -606,9 +606,9 @@ console.log("■ 学期の一覧（apiTerm）とまとめ直し（apiSaveDays）
 console.log("■ 一回の提出物");
 {
   const s = fresh(), nos = s.readRoster().map(r => r.no);
-  let r = s.apiFormSave({name:" 懇談日時希望書 ", due:"2026-09-30", tags:["懇談", "家庭数", "懇談"]});
+  let r = s.apiFormSave({name:" 懇談日時希望書 ", due:"2026-09-30", tags:["休み明け", "書類", "書類", "そのほか"]});
   const f = () => s.apiForms().list[0], id = r.list[0].id;
-  ok("作る（名前を整え、タグの重なりを除く）", f().name === "懇談日時希望書" && f().tags.join() === "懇談,家庭数" && f().due === "2026-09-30" && f().made === "2026-09-25", f());
+  ok("作る（名前を整え、タグは決めた3種だけ残す）", f().name === "懇談日時希望書" && f().tags.join() === "書類,休み明け" && f().due === "2026-09-30" && f().made === "2026-09-25", f());
   ok("名前が空なら断る", !!throws(() => s.apiFormSave({name:"  "})));
   ok("名簿のアドレスは渡さない", !/@/.test(JSON.stringify(r)));
   ok("式として動く文字で始めない", s.apiFormSave({name:"=1+1", tags:""}).list[1].name === "1+1");
@@ -629,7 +629,7 @@ console.log("■ 一回の提出物");
   s.apiFormMark([{id, no:nos[1], state:"ok"}]);
   ok("もう一度そろうと、また裏方へ", f().done === "2026-09-25" && f().seen === false);
   ok("消された提出物への印は数えて捨てる", s.apiFormMark([{id:"none", no:nos[0], state:"ok"}]).lost === 1);
-  s.apiFormSave({id, name:"懇談希望", tags:"懇談"});
+  s.apiFormSave({id, name:"懇談希望", tags:"書類"});
   ok("内容を直しても印は残る", f().name === "懇談希望" && f().ok.length === nos.length - 1);
   ok("係の画面には出ない", JSON.stringify(s.apiToday()).indexOf("懇談") < 0);
   s.P.append("一回の提出物", [["old", "去年の票", "", "", "2026-03-01", "", "", "1", ""]]);

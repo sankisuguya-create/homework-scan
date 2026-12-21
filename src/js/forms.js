@@ -8,6 +8,7 @@
 ================================================================== */
 var Forms = (function(){
   var F = null, el = null, fail = function(){}, where = "front", tag = "", brush = "ok", only = false, sel = "", armed = false;
+  var pin = "", pinAt = 0, aim = null;   /* 📍を立てた列（id と、前にいた順番）。aim は送っている途中の行き先 */
   var pend = {}, sending = false, timer = null, bad = false, busy = false, req = 0;
   var WAIT = 1500, RETRY = 6000;
 
@@ -21,11 +22,6 @@ var Forms = (function(){
     if(st) f[st].push(no);
   }
   function inPlace(f){ return where === "back" ? !!f.done : !f.done; }
-  function tags(){
-    var out = [];
-    F.list.filter(inPlace).forEach(function(f){ f.tags.forEach(function(t){ if(out.indexOf(t) < 0) out.push(t); }); });
-    return out.sort();
-  }
   function cols(){
     return F.list.filter(function(f){ return inPlace(f) && (!tag || f.tags.indexOf(tag) >= 0); }).sort(function(a, b){
       if(where === "back") return a.done < b.done ? 1 : a.done > b.done ? -1 : 0;   /* 裏方は新しく済んだ順 */
@@ -47,27 +43,52 @@ var Forms = (function(){
     return '<button data-fsel="' + f.id + '" aria-pressed="' + (sel === f.id) + '"><b>' + esc(f.name) + '</b><span>'
       + (f.done ? md(f.done) + ' 済' : '残り ' + n + '人' + (f.due ? '<br>' + (late ? '締切超過 ' : '締切 ') + md(f.due) : '')) + '</span></button>';
   }
+  /* 📍 … 立てた列が、いつも名前のすぐ右に来る。◀📍▶ は動かない名前欄の上に置き、続けて押せるようにする。
+     手で横に送っても📍は動かない。まん中を押すと📍の列へ戻る */
+  var PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13v9" stroke="#16213D" stroke-width="2.5" stroke-linecap="round"/><circle cx="12" cy="8" r="6" fill="#C62828"/><circle cx="10" cy="6" r="1.6" fill="#fff"/></svg>';
+  function tri(d){ return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' + d + '"/></svg>'; }
+  function pinIndex(list){ for(var i = 0; i < list.length; i++) if(list[i].id === pin) return i; return -1; }
+  function pinBar(){
+    return '<div class="fv-pins"><button data-fstep="-1" aria-label="📍を左の提出物へ">' + tri("M17 4v16L5 12z") + '</button><button data-fstep="0" aria-label="📍の提出物へ戻る">' + PIN
+      + '</button><button data-fstep="1" aria-label="📍を右の提出物へ">' + tri("M7 4v16l12-8z") + '</button></div>';
+  }
+  function pinPaint(list){
+    var i = pinIndex(list);
+    $$("[data-fpin]", el).forEach(function(b){ var on = b.getAttribute("data-fpin") === pin; b.setAttribute("aria-pressed", on); b.innerHTML = on ? PIN : ""; });
+    $$("[data-fstep]", el).forEach(function(b){ var d = Number(b.getAttribute("data-fstep")); b.disabled = d < 0 && i <= 0 || d > 0 && i >= list.length - 1; });
+  }
+  /* 最後の列も名前のすぐ右まで送れるよう、右に足りない分の余白を置く */
+  function pinRoom(){
+    var box = el && $(".fv-box", el), end = box && $(".fv-end", box), col = box && $(".fv-col", box);
+    if(end && col) end.style.width = Math.max(0, box.clientWidth - $(".nm", box).offsetWidth - col.offsetWidth) + "px";
+  }
+  function pinTo(id, smooth){
+    var list = cols(), box = $(".fv-box", el);
+    pin = id; pinAt = Math.max(0, pinIndex(list));
+    pinPaint(list);
+    var x = pinAt * $(".fv-col", box).offsetWidth;
+    aim = {x:x, until:Date.now() + 600};
+    box.scrollTo({left:x, behavior:smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto"});
+  }
   function tableHtml(list){
     var rs = F.roster.filter(function(r){ return !only || where === "back" || list.some(function(f){ return !stateOf(f, r.no); }); });
-    return '<div class="fv-box"><table class="fv-tbl"><thead><tr><th class="nm">' + (where === "front" ? '<b>未提出</b>' : '') + '児童</th>' + list.map(function(f){
-        return '<th class="fv-col' + (!f.done && f.due && f.due < F.today ? ' late' : '') + '" data-fh="' + f.id + '">' + headHtml(f) + '</th>'; }).join("") + '</tr></thead><tbody>'
+    return '<div class="fv-box"><table class="fv-tbl"><thead><tr><th class="nm">' + pinBar() + (where === "front" ? '<b>未提出</b>' : '') + '児童</th>' + list.map(function(f){
+        return '<th class="fv-col' + (!f.done && f.due && f.due < F.today ? ' late' : '') + '"><button class="fv-pin" data-fpin="' + f.id + '" aria-label="' + esc(f.name) + ' に📍を立てる"></button><div data-fh="' + f.id + '">' + headHtml(f) + '</div></th>'; }).join("") + '<th class="fv-end"></th></tr></thead><tbody>'
       + rs.map(function(r){
         return '<tr><th class="nm" scope="row"><b data-fn="' + r.no + '">' + rowLeft(list, r.no) + '</b>' + r.no + ' ' + esc(r.name) + '</th>'
-          + list.map(function(f){ return '<td>' + cellHtml(f, r) + '</td>'; }).join("") + '</tr>'; }).join("") + '</tbody></table></div>';
+          + list.map(function(f){ return '<td>' + cellHtml(f, r) + '</td>'; }).join("") + '<td class="fv-end"></td></tr>'; }).join("") + '</tbody></table></div>';
   }
   function rowLeft(list, no){
     if(where === "back") return "";
     return list.filter(function(f){ return !stateOf(f, no); }).length || "";
   }
   function formHtml(f){
-    var known = [];
-    F.list.forEach(function(x){ x.tags.forEach(function(t){ if(known.indexOf(t) < 0) known.push(t); }); });
     var now = f ? f.tags : tag ? [tag] : [];
     return '<form class="fv-form" data-fform="' + (f ? f.id : "") + '"><h3>' + (f ? '提出物の内容' : '提出物を足す') + '</h3>'
       + '<label>名前<input id="fv-name" maxlength="30" autocomplete="off" value="' + esc(f ? f.name : "") + '"></label>'
       + '<label>締切（空欄可）<input id="fv-due" type="date" value="' + esc(f ? f.due : "") + '"></label>'
-      + '<label>タグ（空白で区切る）<input id="fv-tags" maxlength="80" autocomplete="off" value="' + esc(now.join(" ")) + '"></label>'
-      + (known.length ? '<div class="fv-tags">' + known.sort().map(function(t){ return '<button type="button" class="fv-tag" data-faddtag="' + esc(t) + '" title="' + esc(t) + '" aria-pressed="' + (now.indexOf(t) >= 0) + '">' + esc(t) + '</button>'; }).join("") + '</div>' : '')
+      + '<input id="fv-tags" type="hidden" value="' + now.join(" ") + '"><div class="fv-tags" role="group" aria-label="タグ">' + Domain.FORM_TAGS.map(function(t){
+          return '<button type="button" class="fv-tag" data-faddtag="' + t + '" aria-pressed="' + (now.indexOf(t) >= 0) + '">' + t + '</button>'; }).join("") + '</div>'
       + '<button class="tv-btn main" type="submit"' + (busy ? ' disabled' : '') + '>' + (busy ? '保存中<span class="ldots" aria-hidden="true"></span>' : f ? '内容を保存' : '表に足す') + '</button></form>';
   }
   function leftHtml(f){
@@ -96,7 +117,6 @@ var Forms = (function(){
     if(!el || !el.isConnected) return;
     if(!F){ el.innerHTML = '<div class="empty-msg">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'; return; }
     if(sel && (!byId(sel) || !inPlace(byId(sel)))) sel = "";
-    var ts = tags(); if(tag && ts.indexOf(tag) < 0) tag = "";
     var list = cols(), old = $(".fv-box", el), x = old ? old.scrollLeft : 0, y = old ? old.scrollTop : 0;
     if(sel && list.indexOf(byId(sel)) < 0) sel = "";
     var a = document.activeElement, typing = a && a.id && /^fv-/.test(a.id) && el.contains(a) ? a.id : "";
@@ -109,11 +129,17 @@ var Forms = (function(){
       + '<div class="tv-top"><h2>' + headNote(list) + '</h2>' + (where === "front" ? '<p class="tv-note" id="fv-st" aria-live="polite">' + stText() + '</p>' : '') + '</div>'
       + '<div class="tv-ctl">' + seg("where", [["front", "集めている " + n.front], ["back", "裏方 " + n.back]], where, "fv-seg", "置き場")
       + (where === "front" ? seg("brush", [["ok", "○ 提出済み"], ["na", "対象外"]], brush, "fv-seg", "押したときに付ける印") + '<button class="fv-tag" data-fonly="1" aria-pressed="' + only + '">未提出のある児童だけ</button>' : '') + '</div>'
-      + (ts.length ? '<div class="fv-tags" role="group" aria-label="タグ">' + [""].concat(ts).map(function(t){ return '<button class="fv-tag" data-ftag="' + esc(t) + '" title="' + esc(t) + '" aria-pressed="' + (t === tag) + '">' + (t ? esc(t) : 'すべて') + '</button>'; }).join("") + '</div>' : '')
+      + '<div class="fv-tags" role="group" aria-label="タグ">' + [""].concat(Domain.FORM_TAGS).map(function(t){ return '<button class="fv-tag" data-ftag="' + esc(t) + '" title="' + esc(t) + '" aria-pressed="' + (t === tag) + '">' + (t ? esc(t) : 'すべて') + '</button>'; }).join("") + '</div>'
       + '<div>' + (!F.roster.length ? '<p>名簿がまだありません。「名簿と品目」で登録してください。</p>' : list.length ? tableHtml(list)
-          : '<p class="tv-note">' + (where === "front" ? '名前を入れて「表に足す」を押すと、ここに列ができます。' : '全員分そろった提出物が、自動でここに入ります。') + '</p>') + '</div>'
+          : '<p class="tv-note">' + (tag ? 'このタグの提出物はありません。' : where === "front" ? '名前を入れて「表に足す」を押すと、ここに列ができます。' : '全員分そろった提出物が、自動でここに入ります。') + '</p>') + '</div>'
       + '<div class="tv-side">' + sideHtml() + '</div></div>';
-    var box = $(".fv-box", el); if(box){ box.scrollLeft = x; box.scrollTop = y; }
+    var box = $(".fv-box", el);
+    if(box && $(".fv-col", box)){
+      pinRoom();
+      box.scrollTop = y;
+      if(pinIndex(list) < 0) pinTo(list[Math.min(pinAt, list.length - 1)].id);   /* 📍の列が裏方へ移った・絞られたら、その場所に来た列へ */
+      else{ pinAt = pinIndex(list); pinPaint(list); box.scrollLeft = aim && aim.until > Date.now() ? aim.x : x; }
+    }
     form = $("[data-fform]", el);
     if(form && draft && draft.dirty && draft.id === form.getAttribute("data-fform")){
       ["fv-name", "fv-due", "fv-tags"].forEach(function(i, k){ $("#" + i, el).value = draft.v[k]; }); form.dirty = true; syncTags();
@@ -187,7 +213,7 @@ var Forms = (function(){
     }
     return go().then(function(r){ busy = false; armed = false; take(r); return r; }, function(err){ busy = false; fail(err); draw(); throw err; });
   }
-  function words(s){ return s.split(/[\s,、，]+/).filter(Boolean); }
+  function words(s){ return s.split(" ").filter(Boolean); }
   function syncTags(){
     var now = words($("#fv-tags", el).value);
     $$("[data-faddtag]", el).forEach(function(b){ b.setAttribute("aria-pressed", now.indexOf(b.getAttribute("data-faddtag")) >= 0); });
@@ -199,6 +225,8 @@ var Forms = (function(){
     function g(n){ return b.getAttribute("data-f" + n); }
     var v;
     if((v = g("c"))){ tap(v); return; }
+    if((v = g("pin"))){ pinTo(v, true); return; }
+    if((v = g("step")) != null){ var pl = cols(), to = pl[pinIndex(pl) + Number(v)]; if(to) pinTo(to.id, true); return; }
     if(g("reload")){ load(); return; }
     if((v = g("addtag"))){
       var inp = $("#fv-tags", el), now = words(inp.value), i = now.indexOf(v);
@@ -213,9 +241,9 @@ var Forms = (function(){
     }
     if(b.type === "submit" && b.closest("form")) return;
     armed = false;
-    if((v = g("where")) != null){ where = v; tag = ""; sel = ""; flush(); }
+    if((v = g("where")) != null){ where = v; tag = ""; sel = ""; pin = ""; pinAt = 0; flush(); }
     else if((v = g("brush")) != null) brush = v;
-    else if((v = g("tag")) != null) tag = v;
+    else if((v = g("tag")) != null){ tag = v; if(pinIndex(cols()) < 0) pinAt = 0; }
     else if((v = g("sel")) != null) sel = sel === v ? "" : v;
     else if(g("only")) only = !only;
     else if(g("close")) sel = "";
@@ -232,8 +260,10 @@ var Forms = (function(){
   }
   function onInput(e){
     var f = e.target.closest("[data-fform]");
-    if(f){ f.dirty = true; if(e.target.id === "fv-tags") syncTags(); }
+    if(f) f.dirty = true;
   }
+
+  window.addEventListener("resize", pinRoom);
 
   return {
     mount:function(box, onFail){

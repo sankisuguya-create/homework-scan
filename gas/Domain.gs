@@ -56,6 +56,7 @@ var Domain = (function(){
   var COLOR_LABEL = {blue:"薄い青", red:"薄い赤", green:"薄い緑"};
 
   /* 表の列構成。名簿は算数タイムアタックと同じ並び（先生がシートに直接貼る） */
+  var FORM_TAGS = ["学習", "書類", "休み明け"];   /* 一回の提出物のタグ。増減はここだけ直す */
   var SCHEMA = {
     "名簿":     ["メールアドレス", "学年", "組", "番号", "氏名"],
     "品目":     ["枠", "名前", "アイコン", "いつも出す", "色"],
@@ -503,6 +504,6 @@ var Domain = (function(){
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,
-    SCHEMA:SCHEMA, DEFAULT_ROWS:DEFAULT_ROWS
+    FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, DEFAULT_ROWS:DEFAULT_ROWS
   };
 })();
