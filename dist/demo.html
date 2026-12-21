@@ -365,6 +365,67 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 @media (prefers-reduced-motion:reduce){.ldots::after{animation:none;content:'...'}}
 /* 係の端末が閉じたときの IP の一覧：IP・回数・最後は折り返さない（説明の列だけ折り返す） */
 .tbl.netseen th:nth-child(-n+3),.tbl.netseen td:nth-child(-n+3){white-space:nowrap}
+/* ================= 記録の整理・分析の図（term.js） =================
+   教師用・指とマウス・CZ1104 と Dynabook。押せるものは 48px（9mm × 5.3px/mm）、余白の単位 8px。
+   品目の棒の色は「品目の枠」の列の色から決まる。薄い色のままでは棒が背景に沈むので濃い同系色にする
+   （check-palette で 1型・2型・3型とも可。位置と品目名を必ず併用する） */
+.tv{--red:#A3262E;--blue:#1F6FC4;--green:#5FA052;--none:#16213D;--sus:#FFC20E;--pale:#E3E8F1;--mid:#8FA3C8;
+  display:grid;grid-template-columns:minmax(0,1fr) 312px;gap:12px 24px;font-size:16px;line-height:1.4;
+  background:rgba(255,255,255,.92);border-radius:24px;padding:16px;box-shadow:0 10px 30px rgba(22,33,61,.10)}
+.tv *{min-width:0}
+.tv h2,.tv h3,.tv p{margin:0}
+.tv h2{font-size:24px;line-height:1.3}.tv h3{font-size:18px;line-height:1.3}
+.tv-top{grid-column:1/-1;display:grid;gap:4px}
+.tv-ctl{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
+.tv-note{font-size:14px;color:var(--sub)}
+.tv-side{display:grid;gap:16px;align-content:start}
+.tv-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:2px solid rgba(22,33,61,.45);border-radius:12px;overflow:hidden;background:#fff}
+.tv-seg button{min-height:48px;border:0;background:none;font-size:16px;font-weight:700;padding:0 8px}
+.tv-seg button+button{border-left:1px solid rgba(22,33,61,.3)}
+.tv-seg [aria-pressed="true"]{background:#16213D;color:#fff}
+.tv-views{width:min(100%,640px)}
+.tv-focus{flex:1 1 400px}.tv-mode{flex:0 0 240px}
+.tv-focus i{display:inline-block;width:12px;height:12px;margin-right:6px;border:1px solid #fff}
+.tv-range{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:700}
+.tv-range input{height:48px;width:144px;border:1.5px solid rgba(22,33,61,.45);border-radius:12px;padding:0 8px;background:#fff;font-size:16px}
+.tv-btn{height:48px;width:100%;border:2px solid rgba(22,33,61,.45);border-radius:12px;background:#fff;font-size:16px;font-weight:700;padding:0 8px}
+.tv-btn.main{background:#1D4ED8;border-color:#1D4ED8;color:#fff}
+.tv-btn:disabled{background:#EDEDED;border-color:#bbb;color:#555;cursor:default}
+.tv-btn:active:not(:disabled),.tv-day:active{transform:scale(.97)}
+.tv-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tv button:focus-visible,.tv input:focus-visible,.tv-seg button:focus-visible{outline:4px solid var(--sus);outline-offset:-2px}
+/* カレンダー */
+.tv-cal{display:grid;grid-template-columns:repeat(auto-fit,minmax(232px,1fr));gap:16px 12px}
+.tv-mon{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-content:start}
+.tv-mon h3{grid-column:1/-1}.tv-mon>span{font-size:13px;text-align:center;color:var(--sub)}
+.tv-day{height:72px;border:1px solid #bbb;margin:0 -1px -1px 0;background:#fff;padding:4px;display:flex;flex-direction:column;gap:4px;border-radius:0;color:inherit}
+.tv-day b{font-size:14px;line-height:1;text-align:left}
+.tv-day.free{background:none;color:#666}.tv-day.sus{background:var(--sus)}
+.tv-day[aria-pressed="true"]{outline:4px solid #1D4ED8;outline-offset:-4px}
+.tv-bars{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px}
+.tv-bars u{position:relative;background:var(--pale);text-decoration:none;font-size:13px;font-weight:700}
+.tv-bars s{position:absolute;left:0;right:0;bottom:0}
+.tv-bars .q{background:#fff;border:2px solid #000;display:grid;place-items:center}
+.tv-bars .x{background:none;border:1px dashed #777}
+.tv-item{border-top:1px solid #bbb;padding:8px 0;display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:4px 8px;align-items:center}
+.tv-item input{height:48px;width:100%;border:1.5px solid rgba(22,33,61,.45);border-left:8px solid var(--c);border-radius:8px;padding:0 8px;font-size:16px;font-weight:700;background:#fff}
+.tv-item p,.tv-item .tv-btn{grid-column:1/-1}
+.tv-save{border:2px solid rgba(22,33,61,.45);border-radius:12px;padding:12px;display:grid;gap:8px;background:#fff}
+/* 図 */
+.tv svg{display:block;width:100%}.tv svg text{font-family:inherit;fill:var(--ink)}
+.tv svg.pickable{cursor:pointer}
+.tv-facts{margin:8px 0 0;display:grid;grid-template-columns:1fr auto;gap:4px 8px;font-size:14px}
+.tv-facts dd{margin:0;font-weight:700;text-align:right}
+.tv-heat{display:grid;grid-template-columns:112px repeat(5,minmax(0,1fr));gap:4px;font-weight:700}
+.tv-heat>*{display:grid;place-items:center}.tv-heat .r{justify-content:start;font-size:14px}
+.tv-heat .c{height:72px;font-size:22px}
+.tv-wk{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;font-size:14px;font-weight:700}
+@media (max-width:900px){
+  .tv{grid-template-columns:minmax(0,1fr);padding:12px;border-radius:16px}
+  .tv h2{font-size:20px}.tv-seg button{font-size:14px;padding:0 2px}.tv-mode{flex:1 1 200px}.tv-range input{width:132px;font-size:14px}
+  .tv-heat,.tv-wk{grid-template-columns:72px minmax(0,1fr)}.tv-heat{grid-template-columns:72px repeat(5,minmax(0,1fr))}
+  .tv-heat .c{height:56px;font-size:16px}.tv-heat .r,.tv-wk{font-size:13px}
+}
 </style>
 </head>
 <body>
@@ -581,6 +642,13 @@ var Domain = (function(){
     var ends = [y + "-03-31", y + "-08-31", y + "-12-31", (y + 1) + "-03-31"];
     for(var i = 0; i < ends.length; i++) if(ends[i] >= date) return ends[i];
     return (y + 1) + "-03-31";
+  }
+
+  /* その日を含む学期の初日。2学期は8月下旬に始まるので 8/20 からとみなす
+     （8/20〜始業の間に提出物の日は無いので、早めに取っても集計は変わらない） */
+  function termStart(date){
+    var y = date.slice(0, 4), md = date.slice(5);
+    return y + (md >= "08-20" ? "-08-20" : md >= "04-01" ? "-04-01" : "-01-01");
   }
 
   /* その日を含む年度（4/1起点）の初日 */
@@ -825,6 +893,35 @@ var Domain = (function(){
             rateMin:rateMin, streakMin:streakMin, classAgg:classAgg, itemClass:itemClass};
   }
 
+  /* ── 学期の一覧（「記録の整理」と分析の図） ─────────────
+     1日×枠ごとに、名簿の順に1人1文字を並べた文字列で返す（学期分を軽く渡すため）。
+       o ○ / r 休 / f 忘 / d △ / - 空白 / a 先生が欠席にした / x 免除
+     出すべき数は a と x を除いた数、提出は o と r。stats と同じ決まり。
+     その日の品目から外した枠も、記録が残っていれば返す（戻すときに中身が見える） */
+  var TERM_CH = {on:"o", rest:"r", forgot:"f", doing:"d", "":"-"};
+  function termView(opts){
+    var byDate = {};
+    opts.events.forEach(function(e){ (byDate[e.date] = byDate[e.date] || []).push(e); });
+    var dates = {};
+    Object.keys(opts.days).concat(Object.keys(byDate)).forEach(function(d){
+      if(d >= opts.from && d <= opts.to) dates[d] = true;
+    });
+    return Object.keys(dates).sort().map(function(d){
+      var marks = finalMarks(byDate[d] || [], d), abs = absentSet(opts.absences, d), slots = {};
+      (opts.days[d] || []).forEach(function(it){ slots[it.slot] = true; });
+      Object.keys(marks).forEach(function(k){ slots[k.split(":")[1]] = true; });
+      var m = {};
+      Object.keys(slots).forEach(function(s){
+        m[s] = opts.roster.map(function(st){
+          if(isExempt(opts.exemptions, d, st.no, Number(s))) return "x";
+          var c = cellState(marks, abs, st.no, s);
+          return c && c.via === "absent" ? "a" : TERM_CH[c ? c.state : ""];
+        }).join("");
+      });
+      return {date:d, items:opts.days[d] || null, marks:m};
+    });
+  }
+
   /* （名簿の貼り付け読み込みは、名簿の正本がスプレッドシートの「名簿」シートに
      確定したので消えた。先生がシートに直接貼るので、サイト内の貼り付けUIは無い） */
 
@@ -832,12 +929,12 @@ var Domain = (function(){
     SLOTS:SLOTS, STATES:STATES, isState:isState, nextState:nextState, counts:counts,
     pad:pad, jstDate:jstDate, jstStamp:jstStamp, jstParts:jstParts,
     stampMinutes:stampMinutes, hhmm:hhmm, isDate:isDate, asDate:asDate, asStamp:asStamp,
-    addDays:addDays, weekday:weekday, toInt:toInt, termEnd:termEnd, yearStart:yearStart,
+    addDays:addDays, weekday:weekday, toInt:toInt, termEnd:termEnd, termStart:termStart, yearStart:yearStart,
     nextSchoolDay:nextSchoolDay, schoolDay:schoolDay,
     OPEN:OPEN, openAt:openAt, nextOpenChange:nextOpenChange,
     ip4num:ip4num, ipAllowed:ipAllowed, mean:mean, median:median,
     isExempt:isExempt, finalMarks:finalMarks, dayView:dayView, dayDetail:dayDetail,
-    stats:stats,
+    stats:stats, termView:termView,
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,
@@ -872,7 +969,7 @@ var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した
 /* サーバ側の版。画面（src/js/core.js の WANT_VER）と数を揃える。
    デプロイは Index.html＋.gs の手貼りなので、片方だけ古い組み合わせがあり得る。
    api の応答と boot に v で載せ、ずれていたら画面側が警告を出す */
-var API_VER = 1;
+var API_VER = 2;
 
 /* ── 関門 ───────────────────────────────── */
 /* 教職員、または「係」シートの児童（期限内）。どちらでもなければ例外 */
@@ -1354,10 +1451,8 @@ function apiTeacherHome(opened, raw){
   }
   return {v:API_VER, h1:on(d1), h2:on(d2)};
 }
-function apiSaveDay(date, items){
-  teacher();
-  date = Domain.asDate(date);
-  if(!date) throw new Error("日付が読めません。");
+/* 1日分の品目を「日の品目」の行にする。空なら「提出物なし」の行 */
+function dayRows(date, items){
   var seen = {}, rows = [];
   (items || []).forEach(function(it){
     var s = Domain.toInt(it && it.slot), name = String(it && it.name || "").trim().slice(0, 20);
@@ -1365,11 +1460,50 @@ function apiSaveDay(date, items){
     seen[s] = true; rows.push([date, s, name]);
   });
   if(!rows.length) rows.push([date, 0, "提出物なし"]);
+  return rows;
+}
+function apiSaveDay(date, items){
+  teacher();
+  date = Domain.asDate(date);
+  if(!date) throw new Error("日付が読めません。");
+  var rows = dayRows(date, items);
   P.lock(function(){
     var keep = P.rows("日の品目").filter(function(r){ return Domain.asDate(r[0]) !== date; });
     P.replace("日の品目", keep.concat(rows));
   });
   return apiTeacherDay(date);
+}
+/* 学期の一覧。既定は今の学期（「集計の開始日」がそれより後ならその日）から、きのうまで。
+   きょうは入力の途中で空白が残っているので入れない */
+function apiTerm(from, to){
+  teacher();
+  preloadAll();
+  var st = readSettings(), d0 = today(), last = Domain.addDays(d0, -1), ts = Domain.termStart(d0);
+  from = Domain.asDate(from) || (st.from > ts ? st.from : ts);
+  to = Domain.asDate(to) || last;
+  if(to > last) to = last;
+  var roster = readRoster();
+  return {v:API_VER, from:from, to:to, today:d0, ratePct:st.ratePct, slots:readSlots(),
+          roster:roster.map(function(r){ return {no:r.no, name:r.name}; }),
+          days:Domain.termView({from:from, to:to, days:readDays(), roster:roster, events:readEvents(from, to),
+                                absences:readAbsences(), exemptions:readExemptions()})};
+}
+/* 何日分かの品目をまとめて直す。list は [{date, items:[{slot,name}]}]。
+   書くのは「日の品目」だけで、「記録」のセルは消さない（品目を戻せば元どおり数える） */
+function apiSaveDays(list, from, to){
+  teacher();
+  var d0 = today(), lo = Domain.yearStart(d0), by = {}, rows = [];
+  (Array.isArray(list) ? list : []).forEach(function(x){
+    var d = Domain.asDate(x && x.date);
+    if(!d || d < lo || d >= d0) throw new Error("今年度の、きのうまでの日だけ直せます。");
+    by[d] = dayRows(d, x.items);
+  });
+  Object.keys(by).sort().forEach(function(d){ rows = rows.concat(by[d]); });
+  if(rows.length) P.lock(function(){
+    var keep = P.rows("日の品目").filter(function(r){ return !by[Domain.asDate(r[0])]; });
+    P.replace("日の品目", keep.concat(rows));
+  });
+  return apiTerm(from, to);
 }
 function apiSetAbsent(date, nos){
   teacher();
@@ -1532,7 +1666,7 @@ function apiLogs(){
 /* デモ版と手元の検査で使う P（Platform.gs の代わり）。
    表は配列のまま持ち、ブラウザでは localStorage に残す。 */
 var P = (function(){
-  var KEY = "homework-scan/demo-v1";
+  var KEY = "homework-scan/demo-v2";
   var hasLS = (function(){ try{ return typeof localStorage !== "undefined" && !!localStorage; }catch(e){ return false; } })();
   var db = load();
   var offset = 0;
@@ -1667,7 +1801,7 @@ var Gate = (typeof Gate !== "undefined") ? Gate : {
 </script>
 <script>
 /* デモ版の初期データ。名前は架空。
-   過去2週間ぶんの「記録」行を作って、分析の画面に中身が出るようにする。 */
+   過去70日（登校日）ぶんの「記録」行を作って、分析の画面に中身が出るようにする。 */
 function demoSeed(){
   if(!P._empty()) return;
   var names = ["あおき はると", "いしかわ めい", "うえだ そうた", "えんどう ゆい", "おおの れん",
@@ -1689,12 +1823,14 @@ function demoSeed(){
   var today = Domain.jstDate(P.now());
   var days = [], recs = [], abs = [];
   var d = today, n = 0;
-  while(days.length < 10 && n < 30){
+  while(days.length < 70 && n < 110){
     d = Domain.addDays(d, -1); n++;
     var wd = Domain.weekday(d);
     if(wd === "土" || wd === "日") continue;
     days.push(d);
   }
+  /* 宿題が無かったのに「いつも出す」で並んだ品目（全員空白）と、係が途中で止めた日 */
+  var NONE = {6:[2], 17:[1, 2], 28:[2], 39:[2], 50:[1, 2], 61:[2]}, HALF = {33:2};
   days.reverse().forEach(function(date, di){
     var items = [[1, "漢字ドリル"], [2, "計算ドリル"], [3, "連絡帳"]];
     if(di % 3 === 1) items.push([4, "音読カード"]);
@@ -1706,8 +1842,12 @@ function demoSeed(){
       var row = [date, String(no), "", "", "", "", "", "", "", "", ""], wrote = false;
       items.forEach(function(it){
         if(no === 15 && it[0] === 2) return;
+        if((NONE[di] || []).indexOf(it[0]) >= 0 || (HALF[di] === it[0] && no > 5)) return;
         var p = weak ? 0.55 : 0.96;
-        if(no === 29 && di >= 6) p = 0;
+        if(no === 29 && di >= 66) p = 0;
+        else if(no === 29 && di >= 40) p = 0.5;   /* 学期の後半に崩れた子 */
+        if(no === 18) p = di < 30 ? 0.6 : 0.96;   /* 持ち直した子 */
+        if(it[0] === 2 && Domain.weekday(date) === "月") p -= 0.1;
         var base = weak ? 8 * 60 + 25 : 8 * 60 + 5;
         var m = Math.round(base + rnd() * 20 - 5);
         var hm = "0" + Math.floor(m / 60) + ":" + Domain.pad(m % 60);
@@ -1743,7 +1883,7 @@ var google = {script: {run: (function(){
       withFailureHandler: function(f){ return runner(ok, f); }
     };
     ["apiToday", "apiLogOpen", "apiNetSeen", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
-     "apiSaveDay", "apiSetAbsent", "apiSetup", "apiSaveSlots",
+     "apiSaveDay", "apiSaveDays", "apiTerm", "apiSetAbsent", "apiSetup", "apiSaveSlots",
      "apiSaveExemptions", "apiSaveSettings", "apiStats", "apiLogs", "apiSaveHelpers"].forEach(function(name){
       r[name] = function(){
         var args = JSON.parse(JSON.stringify(Array.prototype.slice.call(arguments)));
@@ -1883,7 +2023,7 @@ function icon(name, cls){
 /* 画面が期待するサーバの版。gas/Api.gs の API_VER と数を揃える。
    デプロイはファイル一式の手貼りなので、片方だけ古いまま動き続けることがある。
    応答の v が合わなければ、両画面に「貼り直してほしい」帯を出す */
-var WANT_VER = 1;
+var WANT_VER = 2;
 var _verWarned = false;
 function verWarn(){
   if(_verWarned) return;
@@ -2572,11 +2712,465 @@ var Helper = (function(){
   return {mount:mount, unmount:unmount, refresh:kick, pending:function(){ return queue.length; }};
 })();
 /* ==================================================================
+   学期の一覧を使う先生の画面。
+     tidy 記録の整理 … 宿題が無かったのに全員未提出になっている日を見つけて外す・品目を直す
+     band 学期の帯   … 児童×日。誰が、いつから出ていないか
+     turn 前半と後半 … 児童ごとの提出率の変化
+     task 曜日と品目 … 宿題の出し方を変えるか、個別の手立てか
+
+   apiTerm の返り（TV）に、まだ保存していない直し（edits）を重ねて描く。
+   だから整理の途中でも、保存する前に図で効き目を見られる。
+   集計の決まりは Domain.stats と同じ（a=欠席・x=免除を除き、o=○ と r=休 が提出）。
+================================================================== */
+var Term = (function(){
+  var TV = null, edits = {}, el = null, kind = "tidy", hooks = {}, busy = false, req = 0;
+  var range = {from:"", to:""}, focus = "", mode = "cal", sel = "", kid = 0, order = "late", rows = [];
+  var BLANK = 0.8;        /* 空白がこの割合以上なら「宿題が無かった疑い」 */
+  var TURN = 0.1;         /* 前半と後半でこれ以上動いたら目立たせる */
+  var KEY = "hs-term-kept", kept = {};   /* 「全員未提出で正しい」と確かめたマス。この端末だけで覚える */
+  try{ kept = JSON.parse(localStorage.getItem(KEY)) || {}; }catch(ignored){}
+  var COLOR = {red:"#A3262E", blue:"#1F6FC4", green:"#5FA052", "":"#16213D"};
+  var NAVY = "#16213D", MID = "#8FA3C8", PALE = "#E3E8F1", SUS = "#FFC20E";
+
+  /* ── 日と品目 ── */
+  function slotOf(s){ return TV.slots[s - 1] || {name:"", color:""}; }
+  function colorOf(s){ return COLOR[slotOf(s).color || ""] || NAVY; }
+  function dayOf(date){
+    return TV.byDate[date] || {date:date, items:null, marks:{}};
+  }
+  /* その日のその枠の今の扱い（未保存の直しを重ねたもの） */
+  function cell(d, s){
+    var e = edits[d.date] && edits[d.date][s];
+    if(e) return e;
+    var it = (d.items || []).filter(function(x){ return x.slot === s; })[0];
+    return it ? {on:true, name:it.name} : {on:false, name:slotOf(s).name};
+  }
+  function serverCell(d, s){
+    var it = (d.items || []).filter(function(x){ return x.slot === s; })[0];
+    return it ? {on:true, name:it.name} : {on:false, name:slotOf(s).name};
+  }
+  function setCell(date, s, on, name){
+    var o = serverCell(dayOf(date), s);
+    if(!edits[date]) edits[date] = {};
+    if(on === o.on && (name === o.name || !on)) delete edits[date][s];
+    else edits[date][s] = {on:on, name:name};
+    if(!Object.keys(edits[date]).length) delete edits[date];
+  }
+  function changes(){
+    return Object.keys(edits).reduce(function(n, d){ return n + Object.keys(edits[d]).length; }, 0);
+  }
+  /* 数える日と品目の一覧。only に品目名を渡すとその品目だけ */
+  function used(only){
+    var out = [];
+    TV.days.forEach(function(d){
+      var items = [];
+      for(var s = 1; s <= Domain.SLOTS; s++){
+        var c = cell(d, s);
+        if(c.on && (!only || c.name === only)) items.push({slot:s, name:c.name});
+      }
+      if(items.length) out.push({d:d, items:items});
+    });
+    return out;
+  }
+  function tally(str){
+    var t = {req:0, sub:0, blank:0};
+    if(str == null){ t.req = t.blank = TV.roster.length; return t; }
+    for(var i = 0; i < str.length; i++){
+      var ch = str.charAt(i);
+      if(ch === "a" || ch === "x") continue;
+      t.req++;
+      if(ch === "o" || ch === "r") t.sub++;
+      else if(ch === "-") t.blank++;
+    }
+    return t;
+  }
+  function suspect(d, s){
+    if(!cell(d, s).on || kept[d.date + "|" + s]) return false;
+    var t = tally(d.marks[s]);
+    return t.req > 0 && t.blank / t.req >= BLANK;
+  }
+  function suspects(){
+    var out = [];
+    used("").forEach(function(u){ u.items.forEach(function(it){
+      if(suspect(u.d, it.slot)){
+        var t = tally(u.d.marks[it.slot]);
+        out.push({d:u.d, slot:it.slot, all:t.blank === t.req});
+      }
+    }); });
+    return out;
+  }
+  /* i 番目の児童の、出すべき数と提出した数。skip(d, slot) が真のマスは数えない */
+  function score(i, us, skip){
+    var r = {req:0, sub:0};
+    us.forEach(function(u){ u.items.forEach(function(it){
+      if(skip && skip(u.d, it.slot)) return;
+      var m = u.d.marks[it.slot], ch = m ? m.charAt(i) : "-";
+      if(ch === "a" || ch === "x") return;
+      r.req++; if(ch === "o" || ch === "r") r.sub++;
+    }); });
+    r.miss = r.req - r.sub; r.rate = r.req ? r.sub / r.req : null;
+    return r;
+  }
+  function klass(us, skip){
+    var req = 0, sub = 0, low = 0;
+    TV.roster.forEach(function(_, i){
+      var r = score(i, us, skip); req += r.req; sub += r.sub;
+      if(r.rate != null && r.rate < TV.ratePct / 100) low++;
+    });
+    return {rate:req ? sub / req : null, low:low};
+  }
+  function halves(i, us){
+    var h = Math.floor(us.length / 2);
+    return {a:score(i, us.slice(0, h)), b:score(i, us.slice(h))};
+  }
+  /* 品目名の一覧（枠の順。名前が同じなら同じ品目） */
+  function names(){
+    var m = {};
+    used("").forEach(function(u){ u.items.forEach(function(it){ if(!(it.name in m) || it.slot < m[it.name]) m[it.name] = it.slot; }); });
+    return Object.keys(m).map(function(n){ return {name:n, slot:m[n]}; }).sort(function(a, b){ return a.slot - b.slot; });
+  }
+
+  function pc(x){ return x == null ? "―" : Math.round(x * 100) + "%"; }
+  function wd(date){ return "日月火水木金土".indexOf(Domain.weekday(date)); }
+  function md(date){ return Number(date.slice(5, 7)) + "/" + Number(date.slice(8)) + "（" + Domain.weekday(date) + "）"; }
+  function seg(attr, list, now, cls, label){
+    return '<div class="tv-seg ' + (cls || "") + '" role="group" aria-label="' + label + '">' + list.map(function(x){
+      return '<button data-v' + attr + '="' + esc(x[0]) + '" aria-pressed="' + (x[0] === now) + '">'
+        + (x[2] ? '<i style="background:' + x[2] + '"></i>' : '') + esc(x[1]) + '</button>';
+    }).join("") + '</div>';
+  }
+  function txt(x, y, s, o){
+    return '<text x="' + x + '" y="' + y + '" font-size="' + (o && o.size || 13) + '"' + (o && o.end ? ' text-anchor="end"' : o && o.mid ? ' text-anchor="middle"' : '')
+      + (o && o.bold ? ' font-weight="700"' : '') + '>' + esc(s) + '</text>';
+  }
+  function rect(x, y, w, h, fill){
+    return '<rect x="' + x.toFixed(1) + '" y="' + y.toFixed(1) + '" width="' + Math.max(0, w).toFixed(1) + '" height="' + Math.max(0, h).toFixed(1) + '" fill="' + fill + '"/>';
+  }
+  function hline(x1, x2, y, c, dash){
+    return '<line x1="' + x1 + '" x2="' + x2 + '" y1="' + y + '" y2="' + y + '" stroke="' + c + '"' + (dash ? ' stroke-dasharray="4 4"' : '') + '/>';
+  }
+
+  /* ── 記録の整理 ── */
+  function weekdays(){   /* 期間の平日。提出物の行が無い日も、直せるように出す */
+    var out = [], first = TV.days.length ? TV.days[0].date : TV.from;
+    for(var d = first; d <= TV.to && out.length < 300; d = Domain.addDays(d, 1)) if(wd(d) > 0 && wd(d) < 6 || TV.byDate[d]) out.push(d);
+    return out;
+  }
+  function calHtml(cols){
+    var by = {}, keys = [];
+    weekdays().forEach(function(d){
+      if(wd(d) === 0 || wd(d) === 6) return;   /* 土日の記録は「横一列」に出る */
+      var m = d.slice(0, 7); if(!by[m]){ by[m] = []; keys.push(m); } by[m].push(d);
+    });
+    return '<div class="tv-cal">' + keys.map(function(m){
+      return '<div class="tv-mon"><h3>' + Number(m.slice(5)) + '月</h3>' + "月火水木金".split("").map(function(w){ return '<span>' + w + '</span>'; }).join("")
+        + new Array(wd(by[m][0])).join('<span></span>') + by[m].map(function(date){
+          var d = dayOf(date), any = false, sus = false;
+          var bars = cols.map(function(s){
+            var c = cell(d, s);
+            if(focus && c.on && c.name !== focus) return '';
+            if(!c.on) return '<u class="x"></u>';
+            any = true;
+            if(suspect(d, s)){ sus = true; return '<u class="q">?</u>'; }
+            var t = tally(d.marks[s]);
+            return '<u><s style="background:' + colorOf(s) + ';height:' + (t.req ? Math.round(t.sub / t.req * 100) : 0) + '%"></s></u>';
+          }).join("");
+          return '<button class="tv-day' + (sus ? ' sus' : any ? '' : ' free') + '" data-vday="' + date + '" aria-pressed="' + (sel === date) + '" aria-label="'
+            + md(date) + (sus ? ' 要確認' : any ? '' : ' 提出物なし') + '"><b>' + Number(date.slice(8)) + '</b>'
+            + (any || (d.items && d.items.length) ? '<span class="tv-bars">' + bars + '</span>' : '') + '</button>';
+        }).join("") + '</div>';
+    }).join("") + '</div>';
+  }
+  /* 横一列：1日1本の棒をすき間なく並べる。棒の上端が折れ線のように読める */
+  function rowSvg(W){
+    var list = names().filter(function(n){ return !focus || n.name === focus; });
+    var days = TV.days.filter(function(d){ return d.items || edits[d.date]; });
+    var L = 4, R = 44, H = focus ? 360 : Math.max(72, Math.floor(420 / Math.max(1, list.length)) - 32), bw = (W - L - R) / Math.max(1, days.length), y = 24, s = "";
+    if(sel) days.forEach(function(d, i){ if(d.date === sel) s += '<rect x="' + (L + i * bw).toFixed(1) + '" y="18" width="' + bw.toFixed(1) + '" height="' + (list.length * (H + 32) + 2) + '" fill="none" stroke="#1D4ED8" stroke-width="4"/>'; });
+    var mark = s; s = "";
+    var pm = "", lastX = -99;
+    days.forEach(function(d, i){ var m = d.date.slice(5, 7); if(m !== pm){ var x = L + i * bw; if(x - lastX > 32){ s += txt(x, 13, Number(m) + "月"); lastX = x; } pm = m; } });
+    list.forEach(function(n){
+      s += txt(L, y + 14, n.name, {bold:true, size:14});
+      var top = y + 24, tot = {req:0, sub:0};
+      days.forEach(function(d, i){
+        var x = L + i * bw;
+        for(var k = 1; k <= Domain.SLOTS; k++){
+          var c = cell(d, k);
+          if(!c.on || c.name !== n.name) continue;
+          if(suspect(d, k)){ s += rect(x, top, bw, H, SUS); if(bw >= 9) s += txt((x + bw / 2).toFixed(1), top + H / 2 + 5, "?", {mid:true, bold:true}); continue; }
+          var t = tally(d.marks[k]), h = t.req ? H * t.sub / t.req : 0;
+          tot.req += t.req; tot.sub += t.sub;
+          s += rect(x, top + H - h, bw + 0.3, h, colorOf(k));
+        }
+      });
+      s += hline(L, W - R, top + H, "#777") + hline(L, W - R, top, "#bbb") + hline(L, W - R, top + H * (1 - TV.ratePct / 100), "#000", true);
+      s += txt(W - 2, top + 5, "100%", {end:true}) + txt(W - 2, top + H * (1 - TV.ratePct / 100) + 5, TV.ratePct + "%", {end:true});
+      y += H + 32;
+    });
+    return '<svg class="pickable" data-vrow="1" height="' + (y + 4) + '" role="img" aria-label="品目ごとの日々の提出率">' + s + mark + '</svg>';
+  }
+  function rowDays(){ return TV.days.filter(function(d){ return d.items || edits[d.date]; }); }
+
+  function tidyHtml(W){
+    var list = suspects(), all = list.filter(function(x){ return x.all; }), us = used(""), now = klass(us), aft = klass(us, suspect), n = changes();
+    var cols = [];
+    for(var s = 1; s <= Domain.SLOTS; s++){
+      if(us.some(function(u){ return u.items.some(function(it){ return it.slot === s && (!focus || it.name === focus); }); })) cols.push(s);
+    }
+    var side = "";
+    if(sel){
+      var d = dayOf(sel), slots = [];
+      for(var k = 1; k <= Domain.SLOTS; k++) if(slotOf(k).name || cell(d, k).on) slots.push(k);
+      side = '<div><h3>' + md(sel) + 'の宿題</h3>' + slots.map(function(k){
+        var c = cell(d, k), t = tally(d.marks[k]), rec = d.marks[k] != null;
+        return '<div class="tv-item" style="--c:' + colorOf(k) + '"><input data-vname="' + k + '" value="' + esc(c.name) + '" maxlength="20" aria-label="枠' + k + 'の品目名"' + (c.on ? '' : ' disabled') + '>'
+          + '<div class="tv-seg" role="group" aria-label="' + esc(c.name) + '"><button data-von="' + k + '" aria-pressed="' + c.on + '">あり</button><button data-voff="' + k + '" aria-pressed="' + !c.on + '">なし</button></div>'
+          + (c.on || rec ? '<p class="tv-note">提出 ' + t.sub + '・忘/△ ' + (t.req - t.sub - t.blank) + '・空白 ' + t.blank + '（' + t.req + '人中）</p>' : '')
+          + (suspect(d, k) ? '<button class="tv-btn" data-vkeep="' + k + '">このまま未提出として数える</button>' : '') + '</div>';
+      }).join("") + '</div>';
+    }else{
+      side = '<div><h3>日を押すと、その日の宿題を直せます</h3><p class="tv-note">'
+        + (all.length ? '全員空白は「宿題が無かった」か「係の押し忘れ」です。どちらでも提出の有無は分からないので、宿題なしにしても失う記録はありません。' : '')
+        + (list.length > all.length ? '一部だけ印がある ' + (list.length - all.length) + '件は、日を押して確かめてください。' : '') + '</p></div>'
+        + (all.length ? '<button class="tv-btn" data-vall="1">全員空白の ' + all.length + '件を宿題なしに</button>' : '');
+    }
+    return {
+      head: list.length ? '宿題が無かった疑い ' + list.length + '件' : '疑いのある日はありません',
+      note: list.length ? '外すと、学級の提出率 ' + pc(now.rate) + ' → ' + pc(aft.rate) + (now.low === aft.low ? '' : '、' + TV.ratePct + '%を下回る児童 ' + now.low + '人 → ' + aft.low + '人')
+                        : '学級の提出率 ' + pc(now.rate) + '、' + TV.ratePct + '%を下回る児童 ' + now.low + '人',
+      ctl: seg("mode", [["cal", "カレンダー"], ["row", "横一列"]], mode, "tv-mode", "並べ方"),
+      main: (mode === "cal" ? calHtml(cols) : rowSvg(W)) + '<p class="tv-note" style="margin-top:8px">棒の高さ＝提出した割合　黄色と「?」＝8割以上が空白　'
+        + (mode === "cal" ? '点線＝宿題なし（集計に入れない）' : 'すき間＝宿題なし　破線＝目安の' + TV.ratePct + '%') + '</p>',
+      side: side + '<div class="tv-save"><b>' + (n ? '保存していない変更 ' + n + '件' : '変更はありません') + '</b><div class="tv-two">'
+        + '<button class="tv-btn" data-vundo="1"' + (n && !busy ? '' : ' disabled') + '>元に戻す</button><button class="tv-btn main" data-vsave="1"' + (n && !busy ? '' : ' disabled') + '>'
+        + (busy ? '保存中<span class="ldots" aria-hidden="true"></span>' : '保存') + '</button></div></div>'
+    };
+  }
+
+  /* ── 分析の図 ── */
+  function warn(){
+    var n = suspects().length;
+    return n ? '「記録の整理」で未確認の疑いが ' + n + '件あり、提出率は低めに出ています。' : '';
+  }
+  function kidHtml(us){
+    var st = TV.roster[kid], r = score(kid, us), h = halves(kid, us);
+    return '<div><h3>' + st.no + ' ' + esc(st.name) + '</h3><dl class="tv-facts"><dt>提出率</dt><dd>' + pc(r.rate) + '</dd><dt>前半 → 後半</dt><dd>' + pc(h.a.rate) + ' → ' + pc(h.b.rate) + '</dd>'
+      + names().filter(function(n){ return !focus || n.name === focus; }).map(function(n){ var v = score(kid, used(n.name)); return '<dt>' + esc(n.name) + 'の未提出</dt><dd>' + v.miss + '/' + v.req + '回</dd>'; }).join("")
+      + '<dt>曜日別の未提出（月〜金）</dt><dd>' + [1, 2, 3, 4, 5].map(function(w){ return score(kid, us.filter(function(u){ return wd(u.d.date) === w; })).miss; }).join("・") + '</dd></dl></div>'
+      + '<div class="tv-two"><button class="tv-btn" data-vstep="-1">上の児童</button><button class="tv-btn" data-vstep="1">下の児童</button></div>'
+      + '<button class="tv-btn" data-t="open-student" data-no="' + st.no + '">この児童の詳細を開く</button>';
+  }
+  function people(us){
+    return TV.roster.map(function(st, i){
+      var h = halves(i, us), r = score(i, us);
+      return {i:i, st:st, miss:r.miss, a:h.a.rate, b:h.b.rate, d:h.a.rate == null || h.b.rate == null ? 0 : h.b.rate - h.a.rate};
+    });
+  }
+  var RH = 16, TOP = 24;
+  function bandHtml(W){
+    var us = used(focus), a = people(us), tot = a.reduce(function(t, v){ return t + v.miss; }, 0);
+    var top5 = a.slice().sort(function(p, q){ return q.miss - p.miss; }).slice(0, 5).reduce(function(t, v){ return t + v.miss; }, 0);
+    if(order === "miss") a.sort(function(p, q){ return q.miss - p.miss || p.i - q.i; });
+    if(order === "late") a.sort(function(p, q){ return p.d - q.d || p.i - q.i; });
+    rows = a.map(function(v){ return v.i; });
+    var L = 104, R = 32, cw = (W - L - R) / us.length, H = TOP + a.length * RH, s = "", pm = "", lastX = -99, dark = NAVY;
+    if(focus) dark = colorOf(names().filter(function(n){ return n.name === focus; })[0].slot);
+    a.forEach(function(v, r){
+      var y = TOP + r * RH;
+      if(v.i === kid) s += rect(0, y - 1, W, RH, SUS);
+      s += txt(4, y + 11, short(v.st.name), {bold:v.i === kid}) + txt(W - 2, y + 11, v.miss, {end:true});
+      us.forEach(function(u, i){
+        var x = L + i * cw + 0.5, n = 0, req = 0;
+        u.items.forEach(function(it){ var m = u.d.marks[it.slot], ch = m ? m.charAt(v.i) : "-"; if(ch === "a" || ch === "x") return; req++; if(ch !== "o" && ch !== "r") n++; });
+        if(!req) s += rect(x, y + 6, cw - 1, 2, "#777");
+        else s += rect(x, y + 1, cw - 1, RH - 3, !n ? PALE : focus || n > 1 ? dark : MID);
+      });
+    });
+    us.forEach(function(u, i){ var m = u.d.date.slice(5, 7), x = L + i * cw; if(m !== pm){ if(x - lastX > 32){ s += txt(x + 2, 14, Number(m) + "月"); lastX = x; } s += '<line x1="' + x + '" x2="' + x + '" y1="0" y2="' + H + '" stroke="#000"/>'; pm = m; } });
+    return {head: tot ? '未提出の ' + pc(top5 / tot) + ' は5人に集中' : '未提出はありません', note: warn() || '個別の手立てが先か、宿題の出し方が先かを決める図',
+      ctl:"", main:'<svg class="pickable" data-vkids="1" height="' + H + '" role="img" aria-label="児童ごと・日ごとの未提出">' + s + '</svg><p class="tv-note" style="margin-top:8px">横1行＝児童、1マス＝1日　'
+        + (focus ? '濃い＝未提出' : '薄い＝全部提出　中＝1つ未提出　濃い＝2つ以上') + '　横線＝欠席・免除　右の数＝未提出の合計</p>',
+      side:'<div><h3 style="margin-bottom:8px">並べ方</h3>' + seg("order", [["late", "後半に減"], ["miss", "未提出順"], ["no", "番号"]], order, "", "児童の並べ方") + '</div>' + kidHtml(us)};
+  }
+  function short(n){ n = String(n); return n.length > 7 ? n.slice(0, 7) : n; }
+  function turnHtml(W){
+    var us = used(focus), a = people(us).sort(function(p, q){ return p.d - q.d || p.i - q.i; });
+    var dn = a.filter(function(v){ return v.d <= -TURN; }), up = a.filter(function(v){ return v.d >= TURN; }).reverse();
+    function who(l){ return l.length ? '（' + l.slice(0, 3).map(function(v){ return v.st.name; }).join("・") + (l.length > 3 ? ' ほか' : '') + '）' : ''; }
+    rows = a.map(function(v){ return v.i; });
+    var lo = 0.4;
+    a.forEach(function(v){ if(v.a != null) lo = Math.min(lo, v.a); if(v.b != null) lo = Math.min(lo, v.b); });
+    lo = Math.floor(lo * 5) / 5;
+    var L = 112, R = 56, H = TOP + a.length * RH, s = "";
+    function X(r){ return L + (W - L - R) * (r - lo) / (1 - lo); }
+    for(var g = lo; g < 1.001; g += 0.2) s += '<line x1="' + X(g) + '" x2="' + X(g) + '" y1="20" y2="' + H + '" stroke="#ccc"/>' + txt(X(g), 14, pc(g), {mid:true});
+    a.forEach(function(v, r){
+      var y = TOP + r * RH + 8, big = Math.abs(v.d) >= TURN, c = big ? (v.d < 0 ? "#000" : "#1D4ED8") : "#999";
+      if(v.i === kid) s = s + rect(0, y - 8, W, RH, SUS);
+      s += txt(4, y + 5, short(v.st.name), {bold:big});
+      if(v.a == null || v.b == null) return;
+      s += '<line x1="' + X(v.a) + '" x2="' + X(v.b) + '" y1="' + y + '" y2="' + y + '" stroke="' + c + '" stroke-width="' + (big ? 4 : 2) + '"/><circle cx="' + X(v.a) + '" cy="' + y + '" r="4" fill="#fff" stroke="' + c + '" stroke-width="2"/><circle cx="' + X(v.b) + '" cy="' + y + '" r="5" fill="' + c + '"/>';
+      if(big) s += txt(W - 2, y + 5, (v.d < 0 ? "▼" : "▲") + Math.round(Math.abs(v.d) * 100), {end:true, bold:true});
+    });
+    return {head:'後半に下がった ' + dn.length + '人' + who(dn) + '、上がった ' + up.length + '人' + who(up), note:warn() || '学期の平均では見えない変化を拾う図',
+      ctl:"", main:'<svg class="pickable" data-vkids="1" height="' + H + '" role="img" aria-label="児童ごとの前半と後半の提出率">' + s + '</svg><p class="tv-note" style="margin-top:8px">白丸＝前半　塗り丸＝後半　太線＝'
+        + Math.round(TURN * 100) + 'ポイント以上の変化　右の数＝変化したポイント</p>', side:kidHtml(us)};
+  }
+  function taskHtml(W){
+    var ns = names().filter(function(n){ return !focus || n.name === focus; }), best = null;
+    var grid = ns.map(function(n){ var us = used(n.name); return [1, 2, 3, 4, 5].map(function(w){
+      var part = us.filter(function(u){ return wd(u.d.date) === w; }), k = klass(part), v = k.rate == null ? null : 1 - k.rate;
+      if(v != null && part.length >= 3 && (!best || v > best.v)) best = {v:v, n:n, w:w, us:part};   /* 3回未満の組は偶然が大きいので見出しにしない */
+      return v; }); });
+    var top = Math.max(0.2, best ? best.v : 0);
+    var heat = '<div class="tv-heat"><span></span>' + "月火水木金".split("").map(function(w){ return '<span>' + w + '</span>'; }).join("") + grid.map(function(l, i){
+      return '<span class="r">' + esc(ns[i].name) + '</span>' + l.map(function(v){ var q = v == null ? 0 : v / top;
+        return '<span class="c" style="background:' + (q > .66 ? NAVY : q > .4 ? MID : PALE) + (q > .66 ? ';color:#fff' : '') + '">' + pc(v) + '</span>'; }).join(""); }).join("") + '</div>';
+    var w1 = W - (window.innerWidth > 900 ? 112 : 72), all = used(""), t0 = all.length ? Date.parse(all[0].d.date) : 0, t1 = all.length ? Date.parse(all[all.length - 1].d.date) : 1;
+    var lines = ns.map(function(n){
+      var wk = {}, us = used(n.name);
+      us.forEach(function(u){ var m = Domain.addDays(u.d.date, 1 - (wd(u.d.date) || 7)); (wk[m] = wk[m] || []).push(u); });
+      var p = Object.keys(wk).sort().map(function(m){ var r = klass(wk[m]).rate; return r == null ? null : [8 + (w1 - 64) * Math.max(0, (Date.parse(m) - t0) / Math.max(1, t1 - t0)), 56 - 48 * r, r]; }).filter(Boolean);
+      if(!p.length) return "";
+      var e = p[p.length - 1], c = colorOf(n.slot);
+      return '<div class="tv-wk">' + esc(n.name) + '<svg height="64" role="img" aria-label="' + esc(n.name) + 'の週ごとの提出率">' + hline(8, w1 - 56, 8, "#ccc") + hline(8, w1 - 56, 56, "#ccc")
+        + '<polyline points="' + p.map(function(v){ return v[0].toFixed(1) + "," + v[1].toFixed(1); }).join(" ") + '" fill="none" stroke="' + c + '" stroke-width="3"/><circle cx="' + e[0] + '" cy="' + e[1] + '" r="5" fill="' + c + '"/>'
+        + txt(w1 - 2, e[1] + 5, pc(e[2]), {end:true, bold:true, size:14}) + '</svg></div>';
+    }).join("");
+    var side = "";
+    if(best){
+      var a = TV.roster.map(function(st, i){ var r = score(i, best.us); return {st:st, m:r.miss, r:r.req}; }).sort(function(p, q){ return q.m - p.m; });
+      var sum = a.reduce(function(t, v){ return t + v.m; }, 0), t3 = a.slice(0, 3).reduce(function(t, v){ return t + v.m; }, 0);
+      side = '<div><h3>' + "日月火水木金".charAt(best.w) + '曜の' + esc(best.n.name) + 'の内訳</h3><dl class="tv-facts"><dt>1回でも未提出</dt><dd>' + a.filter(function(v){ return v.m; }).length + '人</dd><dt>上位3人が占める割合</dt><dd>' + pc(sum ? t3 / sum : 0) + '</dd>'
+        + a.slice(0, 5).map(function(v){ return '<dt>' + v.st.no + ' ' + esc(v.st.name) + '</dt><dd>' + v.m + '/' + v.r + '回</dd>'; }).join("") + '</dl></div><p class="tv-note">少人数に偏るなら個別の手立て、広く散らばるなら宿題の出し方を見直す目安です。</p>';
+    }
+    return {head:best && best.v > 0 ? "日月火水木金".charAt(best.w) + '曜の' + best.n.name + 'が最も出ていない（未提出 ' + pc(best.v) + '）' : '未提出の多い曜日はありません',
+      note:warn() || '全体の未提出は ' + pc(1 - klass(used(focus)).rate), ctl:"",
+      main:heat + '<p class="tv-note" style="margin:8px 0 24px">数字＝未提出の割合　濃いほど出ていない</p><h3>週ごとの提出率（上の線100%、下の線0%）</h3>' + lines, side:side};
+  }
+
+  /* ── 描く・読む ── */
+  function draw(){
+    if(!el || !el.isConnected) return;
+    if(!TV){ el.innerHTML = '<div class="empty-msg">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'; return; }
+    var ns = names(), a = document.activeElement, keep = "";
+    if(focus && !ns.some(function(n){ return n.name === focus; })) focus = "";
+    if(kid >= TV.roster.length) kid = 0;
+    if(a && el.contains(a)) Array.prototype.some.call(a.attributes, function(t){ if(/^data-v/.test(t.name)){ keep = "[" + t.name + '="' + t.value.replace(/["\\]/g, "\\$&") + '"]'; return true; } return false; });
+    var ctl = function(x){
+      return '<div class="tv-ctl">' + x + seg("focus", [["", "全部"]].concat(ns.map(function(n){ return [n.name, n.name, colorOf(n.slot)]; })), focus, "tv-focus", "品目")
+        + '<div class="tv-range"><input type="date" data-vfrom="1" aria-label="開始日" value="' + esc(TV.from) + '">〜<input type="date" data-vto="1" aria-label="終了日" value="' + esc(TV.to) + '"></div></div>';
+    };
+    if(!TV.roster.length || !ns.length && kind !== "tidy"){
+      el.innerHTML = '<div class="tv"><div class="tv-top"><h2>' + (TV.roster.length ? 'この期間に提出物の日がありません' : '名簿がまだありません') + '</h2></div>' + ctl("") + '</div>';
+      return;
+    }
+    if(!$("#tv-main", el)) el.innerHTML = '<div class="tv"><div class="tv-top"></div><div class="tv-ctlbox" style="grid-column:1/-1"></div><div id="tv-main"></div><div class="tv-side"></div></div>';
+    var box = $("#tv-main", el), v = {tidy:tidyHtml, band:bandHtml, turn:turnHtml, task:taskHtml}[kind](box.clientWidth);
+    $(".tv-top", el).innerHTML = '<h2 aria-live="polite">' + esc(v.head) + '</h2><p class="tv-note">' + esc(v.note) + '</p>';
+    $(".tv-ctlbox", el).innerHTML = ctl(v.ctl);
+    box.innerHTML = v.main;
+    $(".tv-side", el).innerHTML = v.side;
+    if(keep){ var f = $(keep, el); if(f) f.focus({preventScroll:true}); }
+  }
+  function take(r){
+    r.byDate = {};
+    r.days.forEach(function(d){ r.byDate[d.date] = d; });
+    TV = r; range = {from:r.from, to:r.to};
+    if(sel && (sel < r.from || sel > r.to)) sel = "";
+  }
+  function load(){
+    var my = ++req;
+    draw();
+    call("apiTerm", range.from, range.to).then(function(r){ if(my === req){ take(r); draw(); } })
+      .catch(function(err){ if(my !== req) return; hooks.fail(err);
+        if(el && el.isConnected) el.innerHTML = '<div class="empty-msg">読み込めませんでした <button class="btn" data-vreload="1">もう一度読む</button></div>'; });
+  }
+  function save(){
+    if(busy) return;
+    var bad = false, list = Object.keys(edits).map(function(date){
+      var items = [], d = dayOf(date);
+      for(var s = 1; s <= Domain.SLOTS; s++){ var c = cell(d, s); if(c.on){ if(!c.name) bad = true; items.push({slot:s, name:c.name}); } }
+      return {date:date, items:items};
+    });
+    if(bad){ hooks.fail(new Error("名前の無い品目があります")); return; }
+    var n = changes(), my = ++req;
+    busy = true; draw();
+    call("apiSaveDays", list, range.from, range.to).then(function(r){
+      busy = false; edits = {};
+      hooks.saved(n);           /* 分析の控えを捨てる（Term.drop も呼ばれる）。そのあと新しい控えを入れる */
+      if(my === req - 1 || my === req) take(r);
+      draw();
+    }).catch(function(err){ busy = false; hooks.fail(err); draw(); });
+  }
+  function near(){   /* 縦に並ぶ幅では、直す欄が図の下に隠れるので見える所まで送る */
+    if(window.innerWidth <= 900) $(".tv-side", el).scrollIntoView({block:"start"});
+  }
+  function pickKid(i){ kid = i; draw(); }
+
+  function onClick(e){
+    var svg = e.target.closest("svg[data-vkids], svg[data-vrow]");
+    if(svg){
+      var bx = svg.getBoundingClientRect();
+      if(svg.hasAttribute("data-vkids")){
+        var r = rows[Math.floor((e.clientY - bx.top - TOP) / RH)];
+        if(r != null){ pickKid(r); near(); }
+      }else{
+        var ds = rowDays(), i = Math.floor((e.clientX - bx.left - 4) / ((bx.width - 48) / ds.length));
+        if(ds[i]){ sel = sel === ds[i].date ? "" : ds[i].date; draw(); if(sel) near(); }
+      }
+      return;
+    }
+    var b = e.target.closest("button");
+    if(!b || b.disabled || busy) return;
+    function g(n){ return b.getAttribute("data-v" + n); }
+    var v;
+    if(g("reload")){ load(); return; }
+    if(g("save")){ save(); return; }
+    if((v = g("day")) != null){ sel = sel === v ? "" : v; draw(); if(sel) near(); return; }
+    if((v = g("mode")) != null) mode = v;
+    else if((v = g("focus")) != null) focus = v;
+    else if((v = g("order")) != null) order = v;
+    else if((v = g("step")) != null){ var at = rows[rows.indexOf(kid) + Number(v)]; if(at != null) kid = at; }
+    else if((v = g("on")) != null) setCell(sel, Number(v), true, cell(dayOf(sel), Number(v)).name);
+    else if((v = g("off")) != null) setCell(sel, Number(v), false, cell(dayOf(sel), Number(v)).name);
+    else if((v = g("keep")) != null){ kept[sel + "|" + v] = 1; try{ localStorage.setItem(KEY, JSON.stringify(kept)); }catch(ignored){} }
+    else if(g("all")) suspects().forEach(function(x){ if(x.all) setCell(x.d.date, x.slot, false, cell(x.d, x.slot).name); });
+    else if(g("undo")) edits = {};
+    else return;
+    draw();
+  }
+  function onChange(e){
+    var t = e.target, v;
+    if((v = t.getAttribute("data-vname")) != null){ setCell(sel, Number(v), true, t.value.trim()); draw(); return; }
+    if(t.hasAttribute("data-vfrom") || t.hasAttribute("data-vto")){
+      if(!t.value) return;
+      range[t.hasAttribute("data-vfrom") ? "from" : "to"] = t.value;
+      TV = null; load();
+    }
+  }
+  var lastW = window.innerWidth;
+  window.addEventListener("resize", function(){ if(window.innerWidth !== lastW){ lastW = window.innerWidth; if(TV) draw(); } });
+  window.addEventListener("beforeunload", function(e){ if(changes()){ e.preventDefault(); e.returnValue = ""; } });
+
+  return {
+    mount:function(box, k, h){
+      el = box; kind = k; hooks = h;
+      el.addEventListener("click", onClick); el.addEventListener("change", onChange);
+      if(TV) draw(); else load();
+    },
+    /* ほかの画面で記録・品目・免除を直したら読み直す。未保存の直しは残す */
+    drop:function(){ TV = null; req++; }
+  };
+})();
+/* ==================================================================
    先生の画面。教職員のアカウントで開いたときだけ出す（サーバも teacher() で確かめる）。
    先生しか見ないので、文言は児童向け（ひらがな多め）ではなく通常表記にする。
      今日と明日 … 最初に開く画面。今日／明日（次の登校日）の宿題を決定＋今日の未提出者
      今日の表   … その日の提出物を決める・欠席・マスを直す（今年度の日ならいつでも）
-     分析       … 提出率・平均提出時刻・連続未提出の日数
+     記録の整理 … 学期の日を並べて、宿題が無かった日を見つけて直す（term.js）
+     分析       … 表と3つの図（図は term.js）。提出率・平均提出時刻・連続未提出の日数
      児童       … 1人ずつの提出状況。クラス平均との比較・クラス内順位・印刷
      免除       … 特別な事情のある児童を、期間・品目ごとに外す
      名簿と品目 … 名簿の貼り付け、品目の枠（名前・アイコン・いつも出す）
@@ -2588,8 +3182,9 @@ var Teacher = (function(){
   var H1 = null, H2 = null;   /* きょうとあした：H1=きょう（休日なら次の登校日）、H2=その次の登校日 */
   var statsCache = null;      /* {from, to, byItem:{itemName: statsObj}} 分析・児童タブ共有キャッシュ */
   var bgTheme = "grad";       /* 先生の画面の背景（この端末だけに効く） */
-  function dropStats(){ ST = null; SD = null; statsCache = null; }
-  var TABS = [["home", "paper", "今日と明日"], ["day", "calendar", "今日の表"], ["stats", "chart", "分析"],
+  var statsView = "table";     /* 分析の見せ方：table=表、band / turn / task=図（term.js） */
+  function dropStats(){ ST = null; SD = null; statsCache = null; Term.drop(); }
+  var TABS = [["home", "paper", "今日と明日"], ["day", "calendar", "今日の表"], ["tidy", "calendar", "記録の整理"], ["stats", "chart", "分析"],
               ["student", "user", "児童"],
               ["exempt", "shield", "免除"], ["roster", "users", "名簿と品目"], ["settings", "gear", "設定"]];
 
@@ -2629,12 +3224,27 @@ var Teacher = (function(){
     paneStale = false;   /* 全面描き直しで品目欄の陳腐化も解消される */
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
     if(tab === "day") return D ? frame(dayHtml()) : loadDay(date);
+    if(tab === "tidy") return showTerm("tidy", "");
+    if(tab === "stats" && statsView !== "table") return showTerm(statsView, statsSeg());
     if(tab === "stats") return ST ? frame(statsHtml()) : loadStats();
     if(tab === "student") return SD ? frame(studentHtml()) : loadStudents();
     if(!SU) return loadSetup();
     if(tab === "exempt") return frame(exemptHtml());
     if(tab === "roster") return frame(rosterHtml());
     if(tab === "settings") return frame(settingsHtml());
+  }
+
+  /* 学期の一覧を使う画面（記録の整理・分析の図）。中身は term.js が持つ */
+  function showTerm(kind, head){
+    frame(head + '<div id="tv"></div>');
+    Term.mount($("#tv", root), kind, {fail:function(err){ toast(errText(err), true); },
+      saved:function(n){ D = null; dropStats(); toast(n + "件の変更を保存しました"); }});
+  }
+  function statsSeg(){
+    return '<div class="tv-seg tv-views" role="group" aria-label="分析の見せ方">'
+      + [["table", "表"], ["band", "学期の帯"], ["turn", "前半と後半"], ["task", "曜日と品目"]].map(function(x){
+          return '<button data-sview="' + x[0] + '" aria-pressed="' + (statsView === x[0]) + '">' + x[1] + '</button>';
+        }).join("") + '</div>';
   }
 
   /* ホームの「今日の未提出」は25秒ごとに静かに取り直す。
@@ -3024,7 +3634,7 @@ var Teacher = (function(){
     var flagged = ST.students.filter(function(s){ return s.flag; });
     var choices = ST.availableItems.slice();
     if(ST.item && choices.indexOf(ST.item) < 0) choices.push(ST.item);
-    var h = '<div class="sec"><h2>' + icon("calendar") + '品目と期間</h2><div class="line">'
+    var h = statsSeg() + '<div class="sec"><h2>' + icon("calendar") + '品目と期間</h2><div class="line">'
       + '<label class="field">分析する品目<select id="st-item">'
       + choices.map(function(name){ return '<option value="' + esc(name) + '"' + (name === ST.item ? ' selected' : '') + '>' + esc(name) + '</option>'; }).join("")
       + '<option value=""' + (!ST.item ? ' selected' : '') + '>全品目（合算）</option></select></label>'
@@ -3256,7 +3866,7 @@ var Teacher = (function(){
     var slHid = SU.slots.filter(function(s){ return s.slot > 5 && !s.name; });
     h += '<div class="sec"><h2>' + icon("paper") + '品目の枠</h2>'
       + '<p class="note">「いつも出す」にした品目が毎日の既定の品目になります。その日だけ変えるときは「今日の表」で。'
-      + '「列の色」を決めると、係の画面でその品目の列がその色になります。</p>'
+      + '「列の色」を決めると、係の画面の列と、「記録の整理」の棒がその色になります。</p>'
       + '<div style="overflow-x:auto"><table class="tbl slottbl"><thead>' + slHead + '</thead><tbody>'
       + slVis.map(slRow).join("")
       + (slHid.length ? '<tr class="slotmore-r"><td colspan="5"><button type="button" class="slotmore" data-t="slots-more" aria-label="さらに枠を増やす">' + icon("plus") + '</button></td></tr>'
@@ -3323,6 +3933,8 @@ var Teacher = (function(){
     if(!active || !root.contains(e.target)) return;
     var tb = e.target.closest("[data-tab]");
     if(tb){ flushTaps(); tab = tb.getAttribute("data-tab"); logs = null; show(); if(tab === "settings" && SU) netSeenRefresh(); return; }
+    var sv = e.target.closest("[data-sview]");
+    if(sv){ statsView = sv.getAttribute("data-sview"); show(); return; }
     var pk = e.target.closest("[data-abs]");
     if(pk){
       var on = pk.getAttribute("aria-pressed") !== "true";
@@ -3437,7 +4049,7 @@ var Teacher = (function(){
                 icon: p ? p.getAttribute("data-icon") : "", daily:$('[data-f="daily"]', tr).checked,
                 color: pc ? pc.getAttribute("data-color") : ""};
       });
-      return tcall("apiSaveSlots", slots).then(function(r){ SU = r; D = null; show(); toast("品目を保存しました"); });
+      return tcall("apiSaveSlots", slots).then(function(r){ SU = r; D = null; Term.drop(); show(); toast("品目を保存しました"); });
     }
     if(t === "net-add"){
       var inp = $("#se-net"), ip = b.getAttribute("data-ip");

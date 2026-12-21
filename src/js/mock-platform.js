@@ -1,7 +1,7 @@
 /* デモ版と手元の検査で使う P（Platform.gs の代わり）。
    表は配列のまま持ち、ブラウザでは localStorage に残す。 */
 var P = (function(){
-  var KEY = "homework-scan/demo-v1";
+  var KEY = "homework-scan/demo-v2";
   var hasLS = (function(){ try{ return typeof localStorage !== "undefined" && !!localStorage; }catch(e){ return false; } })();
   var db = load();
   var offset = 0;

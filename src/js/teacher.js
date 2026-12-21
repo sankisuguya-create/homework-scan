@@ -3,7 +3,8 @@
    先生しか見ないので、文言は児童向け（ひらがな多め）ではなく通常表記にする。
      今日と明日 … 最初に開く画面。今日／明日（次の登校日）の宿題を決定＋今日の未提出者
      今日の表   … その日の提出物を決める・欠席・マスを直す（今年度の日ならいつでも）
-     分析       … 提出率・平均提出時刻・連続未提出の日数
+     記録の整理 … 学期の日を並べて、宿題が無かった日を見つけて直す（term.js）
+     分析       … 表と3つの図（図は term.js）。提出率・平均提出時刻・連続未提出の日数
      児童       … 1人ずつの提出状況。クラス平均との比較・クラス内順位・印刷
      免除       … 特別な事情のある児童を、期間・品目ごとに外す
      名簿と品目 … 名簿の貼り付け、品目の枠（名前・アイコン・いつも出す）
@@ -15,8 +16,9 @@ var Teacher = (function(){
   var H1 = null, H2 = null;   /* きょうとあした：H1=きょう（休日なら次の登校日）、H2=その次の登校日 */
   var statsCache = null;      /* {from, to, byItem:{itemName: statsObj}} 分析・児童タブ共有キャッシュ */
   var bgTheme = "grad";       /* 先生の画面の背景（この端末だけに効く） */
-  function dropStats(){ ST = null; SD = null; statsCache = null; }
-  var TABS = [["home", "paper", "今日と明日"], ["day", "calendar", "今日の表"], ["stats", "chart", "分析"],
+  var statsView = "table";     /* 分析の見せ方：table=表、band / turn / task=図（term.js） */
+  function dropStats(){ ST = null; SD = null; statsCache = null; Term.drop(); }
+  var TABS = [["home", "paper", "今日と明日"], ["day", "calendar", "今日の表"], ["tidy", "calendar", "記録の整理"], ["stats", "chart", "分析"],
               ["student", "user", "児童"],
               ["exempt", "shield", "免除"], ["roster", "users", "名簿と品目"], ["settings", "gear", "設定"]];
 
@@ -56,12 +58,27 @@ var Teacher = (function(){
     paneStale = false;   /* 全面描き直しで品目欄の陳腐化も解消される */
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
     if(tab === "day") return D ? frame(dayHtml()) : loadDay(date);
+    if(tab === "tidy") return showTerm("tidy", "");
+    if(tab === "stats" && statsView !== "table") return showTerm(statsView, statsSeg());
     if(tab === "stats") return ST ? frame(statsHtml()) : loadStats();
     if(tab === "student") return SD ? frame(studentHtml()) : loadStudents();
     if(!SU) return loadSetup();
     if(tab === "exempt") return frame(exemptHtml());
     if(tab === "roster") return frame(rosterHtml());
     if(tab === "settings") return frame(settingsHtml());
+  }
+
+  /* 学期の一覧を使う画面（記録の整理・分析の図）。中身は term.js が持つ */
+  function showTerm(kind, head){
+    frame(head + '<div id="tv"></div>');
+    Term.mount($("#tv", root), kind, {fail:function(err){ toast(errText(err), true); },
+      saved:function(n){ D = null; dropStats(); toast(n + "件の変更を保存しました"); }});
+  }
+  function statsSeg(){
+    return '<div class="tv-seg tv-views" role="group" aria-label="分析の見せ方">'
+      + [["table", "表"], ["band", "学期の帯"], ["turn", "前半と後半"], ["task", "曜日と品目"]].map(function(x){
+          return '<button data-sview="' + x[0] + '" aria-pressed="' + (statsView === x[0]) + '">' + x[1] + '</button>';
+        }).join("") + '</div>';
   }
 
   /* ホームの「今日の未提出」は25秒ごとに静かに取り直す。
@@ -451,7 +468,7 @@ var Teacher = (function(){
     var flagged = ST.students.filter(function(s){ return s.flag; });
     var choices = ST.availableItems.slice();
     if(ST.item && choices.indexOf(ST.item) < 0) choices.push(ST.item);
-    var h = '<div class="sec"><h2>' + icon("calendar") + '品目と期間</h2><div class="line">'
+    var h = statsSeg() + '<div class="sec"><h2>' + icon("calendar") + '品目と期間</h2><div class="line">'
       + '<label class="field">分析する品目<select id="st-item">'
       + choices.map(function(name){ return '<option value="' + esc(name) + '"' + (name === ST.item ? ' selected' : '') + '>' + esc(name) + '</option>'; }).join("")
       + '<option value=""' + (!ST.item ? ' selected' : '') + '>全品目（合算）</option></select></label>'
@@ -683,7 +700,7 @@ var Teacher = (function(){
     var slHid = SU.slots.filter(function(s){ return s.slot > 5 && !s.name; });
     h += '<div class="sec"><h2>' + icon("paper") + '品目の枠</h2>'
       + '<p class="note">「いつも出す」にした品目が毎日の既定の品目になります。その日だけ変えるときは「今日の表」で。'
-      + '「列の色」を決めると、係の画面でその品目の列がその色になります。</p>'
+      + '「列の色」を決めると、係の画面の列と、「記録の整理」の棒がその色になります。</p>'
       + '<div style="overflow-x:auto"><table class="tbl slottbl"><thead>' + slHead + '</thead><tbody>'
       + slVis.map(slRow).join("")
       + (slHid.length ? '<tr class="slotmore-r"><td colspan="5"><button type="button" class="slotmore" data-t="slots-more" aria-label="さらに枠を増やす">' + icon("plus") + '</button></td></tr>'
@@ -750,6 +767,8 @@ var Teacher = (function(){
     if(!active || !root.contains(e.target)) return;
     var tb = e.target.closest("[data-tab]");
     if(tb){ flushTaps(); tab = tb.getAttribute("data-tab"); logs = null; show(); if(tab === "settings" && SU) netSeenRefresh(); return; }
+    var sv = e.target.closest("[data-sview]");
+    if(sv){ statsView = sv.getAttribute("data-sview"); show(); return; }
     var pk = e.target.closest("[data-abs]");
     if(pk){
       var on = pk.getAttribute("aria-pressed") !== "true";
@@ -864,7 +883,7 @@ var Teacher = (function(){
                 icon: p ? p.getAttribute("data-icon") : "", daily:$('[data-f="daily"]', tr).checked,
                 color: pc ? pc.getAttribute("data-color") : ""};
       });
-      return tcall("apiSaveSlots", slots).then(function(r){ SU = r; D = null; show(); toast("品目を保存しました"); });
+      return tcall("apiSaveSlots", slots).then(function(r){ SU = r; D = null; Term.drop(); show(); toast("品目を保存しました"); });
     }
     if(t === "net-add"){
       var inp = $("#se-net"), ip = b.getAttribute("data-ip");

@@ -208,6 +208,13 @@ var Domain = (function(){
     return (y + 1) + "-03-31";
   }
 
+  /* その日を含む学期の初日。2学期は8月下旬に始まるので 8/20 からとみなす
+     （8/20〜始業の間に提出物の日は無いので、早めに取っても集計は変わらない） */
+  function termStart(date){
+    var y = date.slice(0, 4), md = date.slice(5);
+    return y + (md >= "08-20" ? "-08-20" : md >= "04-01" ? "-04-01" : "-01-01");
+  }
+
   /* その日を含む年度（4/1起点）の初日 */
   function yearStart(date){
     var y = Number(date.slice(0, 4)), m = Number(date.slice(5, 7));
@@ -450,6 +457,35 @@ var Domain = (function(){
             rateMin:rateMin, streakMin:streakMin, classAgg:classAgg, itemClass:itemClass};
   }
 
+  /* ── 学期の一覧（「記録の整理」と分析の図） ─────────────
+     1日×枠ごとに、名簿の順に1人1文字を並べた文字列で返す（学期分を軽く渡すため）。
+       o ○ / r 休 / f 忘 / d △ / - 空白 / a 先生が欠席にした / x 免除
+     出すべき数は a と x を除いた数、提出は o と r。stats と同じ決まり。
+     その日の品目から外した枠も、記録が残っていれば返す（戻すときに中身が見える） */
+  var TERM_CH = {on:"o", rest:"r", forgot:"f", doing:"d", "":"-"};
+  function termView(opts){
+    var byDate = {};
+    opts.events.forEach(function(e){ (byDate[e.date] = byDate[e.date] || []).push(e); });
+    var dates = {};
+    Object.keys(opts.days).concat(Object.keys(byDate)).forEach(function(d){
+      if(d >= opts.from && d <= opts.to) dates[d] = true;
+    });
+    return Object.keys(dates).sort().map(function(d){
+      var marks = finalMarks(byDate[d] || [], d), abs = absentSet(opts.absences, d), slots = {};
+      (opts.days[d] || []).forEach(function(it){ slots[it.slot] = true; });
+      Object.keys(marks).forEach(function(k){ slots[k.split(":")[1]] = true; });
+      var m = {};
+      Object.keys(slots).forEach(function(s){
+        m[s] = opts.roster.map(function(st){
+          if(isExempt(opts.exemptions, d, st.no, Number(s))) return "x";
+          var c = cellState(marks, abs, st.no, s);
+          return c && c.via === "absent" ? "a" : TERM_CH[c ? c.state : ""];
+        }).join("");
+      });
+      return {date:d, items:opts.days[d] || null, marks:m};
+    });
+  }
+
   /* （名簿の貼り付け読み込みは、名簿の正本がスプレッドシートの「名簿」シートに
      確定したので消えた。先生がシートに直接貼るので、サイト内の貼り付けUIは無い） */
 
@@ -457,12 +493,12 @@ var Domain = (function(){
     SLOTS:SLOTS, STATES:STATES, isState:isState, nextState:nextState, counts:counts,
     pad:pad, jstDate:jstDate, jstStamp:jstStamp, jstParts:jstParts,
     stampMinutes:stampMinutes, hhmm:hhmm, isDate:isDate, asDate:asDate, asStamp:asStamp,
-    addDays:addDays, weekday:weekday, toInt:toInt, termEnd:termEnd, yearStart:yearStart,
+    addDays:addDays, weekday:weekday, toInt:toInt, termEnd:termEnd, termStart:termStart, yearStart:yearStart,
     nextSchoolDay:nextSchoolDay, schoolDay:schoolDay,
     OPEN:OPEN, openAt:openAt, nextOpenChange:nextOpenChange,
     ip4num:ip4num, ipAllowed:ipAllowed, mean:mean, median:median,
     isExempt:isExempt, finalMarks:finalMarks, dayView:dayView, dayDetail:dayDetail,
-    stats:stats,
+    stats:stats, termView:termView,
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,

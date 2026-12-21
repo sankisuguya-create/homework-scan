@@ -1,0 +1,61 @@
+/* ================= 記録の整理・分析の図（term.js） =================
+   教師用・指とマウス・CZ1104 と Dynabook。押せるものは 48px（9mm × 5.3px/mm）、余白の単位 8px。
+   品目の棒の色は「品目の枠」の列の色から決まる。薄い色のままでは棒が背景に沈むので濃い同系色にする
+   （check-palette で 1型・2型・3型とも可。位置と品目名を必ず併用する） */
+.tv{--red:#A3262E;--blue:#1F6FC4;--green:#5FA052;--none:#16213D;--sus:#FFC20E;--pale:#E3E8F1;--mid:#8FA3C8;
+  display:grid;grid-template-columns:minmax(0,1fr) 312px;gap:12px 24px;font-size:16px;line-height:1.4;
+  background:rgba(255,255,255,.92);border-radius:24px;padding:16px;box-shadow:0 10px 30px rgba(22,33,61,.10)}
+.tv *{min-width:0}
+.tv h2,.tv h3,.tv p{margin:0}
+.tv h2{font-size:24px;line-height:1.3}.tv h3{font-size:18px;line-height:1.3}
+.tv-top{grid-column:1/-1;display:grid;gap:4px}
+.tv-ctl{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 24px;align-items:center}
+.tv-note{font-size:14px;color:var(--sub)}
+.tv-side{display:grid;gap:16px;align-content:start}
+.tv-seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border:2px solid rgba(22,33,61,.45);border-radius:12px;overflow:hidden;background:#fff}
+.tv-seg button{min-height:48px;border:0;background:none;font-size:16px;font-weight:700;padding:0 8px}
+.tv-seg button+button{border-left:1px solid rgba(22,33,61,.3)}
+.tv-seg [aria-pressed="true"]{background:#16213D;color:#fff}
+.tv-views{width:min(100%,640px)}
+.tv-focus{flex:1 1 400px}.tv-mode{flex:0 0 240px}
+.tv-focus i{display:inline-block;width:12px;height:12px;margin-right:6px;border:1px solid #fff}
+.tv-range{display:flex;gap:8px;align-items:center;font-size:14px;font-weight:700}
+.tv-range input{height:48px;width:144px;border:1.5px solid rgba(22,33,61,.45);border-radius:12px;padding:0 8px;background:#fff;font-size:16px}
+.tv-btn{height:48px;width:100%;border:2px solid rgba(22,33,61,.45);border-radius:12px;background:#fff;font-size:16px;font-weight:700;padding:0 8px}
+.tv-btn.main{background:#1D4ED8;border-color:#1D4ED8;color:#fff}
+.tv-btn:disabled{background:#EDEDED;border-color:#bbb;color:#555;cursor:default}
+.tv-btn:active:not(:disabled),.tv-day:active{transform:scale(.97)}
+.tv-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tv button:focus-visible,.tv input:focus-visible,.tv-seg button:focus-visible{outline:4px solid var(--sus);outline-offset:-2px}
+/* カレンダー */
+.tv-cal{display:grid;grid-template-columns:repeat(auto-fit,minmax(232px,1fr));gap:16px 12px}
+.tv-mon{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-content:start}
+.tv-mon h3{grid-column:1/-1}.tv-mon>span{font-size:13px;text-align:center;color:var(--sub)}
+.tv-day{height:72px;border:1px solid #bbb;margin:0 -1px -1px 0;background:#fff;padding:4px;display:flex;flex-direction:column;gap:4px;border-radius:0;color:inherit}
+.tv-day b{font-size:14px;line-height:1;text-align:left}
+.tv-day.free{background:none;color:#666}.tv-day.sus{background:var(--sus)}
+.tv-day[aria-pressed="true"]{outline:4px solid #1D4ED8;outline-offset:-4px}
+.tv-bars{flex:1;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:3px}
+.tv-bars u{position:relative;background:var(--pale);text-decoration:none;font-size:13px;font-weight:700}
+.tv-bars s{position:absolute;left:0;right:0;bottom:0}
+.tv-bars .q{background:#fff;border:2px solid #000;display:grid;place-items:center}
+.tv-bars .x{background:none;border:1px dashed #777}
+.tv-item{border-top:1px solid #bbb;padding:8px 0;display:grid;grid-template-columns:minmax(0,1fr) 128px;gap:4px 8px;align-items:center}
+.tv-item input{height:48px;width:100%;border:1.5px solid rgba(22,33,61,.45);border-left:8px solid var(--c);border-radius:8px;padding:0 8px;font-size:16px;font-weight:700;background:#fff}
+.tv-item p,.tv-item .tv-btn{grid-column:1/-1}
+.tv-save{border:2px solid rgba(22,33,61,.45);border-radius:12px;padding:12px;display:grid;gap:8px;background:#fff}
+/* 図 */
+.tv svg{display:block;width:100%}.tv svg text{font-family:inherit;fill:var(--ink)}
+.tv svg.pickable{cursor:pointer}
+.tv-facts{margin:8px 0 0;display:grid;grid-template-columns:1fr auto;gap:4px 8px;font-size:14px}
+.tv-facts dd{margin:0;font-weight:700;text-align:right}
+.tv-heat{display:grid;grid-template-columns:112px repeat(5,minmax(0,1fr));gap:4px;font-weight:700}
+.tv-heat>*{display:grid;place-items:center}.tv-heat .r{justify-content:start;font-size:14px}
+.tv-heat .c{height:72px;font-size:22px}
+.tv-wk{display:grid;grid-template-columns:112px minmax(0,1fr);align-items:center;font-size:14px;font-weight:700}
+@media (max-width:900px){
+  .tv{grid-template-columns:minmax(0,1fr);padding:12px;border-radius:16px}
+  .tv h2{font-size:20px}.tv-seg button{font-size:14px;padding:0 2px}.tv-mode{flex:1 1 200px}.tv-range input{width:132px;font-size:14px}
+  .tv-heat,.tv-wk{grid-template-columns:72px minmax(0,1fr)}.tv-heat{grid-template-columns:72px repeat(5,minmax(0,1fr))}
+  .tv-heat .c{height:56px;font-size:16px}.tv-heat .r,.tv-wk{font-size:13px}
+}

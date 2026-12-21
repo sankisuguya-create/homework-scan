@@ -24,7 +24,7 @@ var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した
 /* サーバ側の版。画面（src/js/core.js の WANT_VER）と数を揃える。
    デプロイは Index.html＋.gs の手貼りなので、片方だけ古い組み合わせがあり得る。
    api の応答と boot に v で載せ、ずれていたら画面側が警告を出す */
-var API_VER = 1;
+var API_VER = 2;
 
 /* ── 関門 ───────────────────────────────── */
 /* 教職員、または「係」シートの児童（期限内）。どちらでもなければ例外 */
@@ -506,10 +506,8 @@ function apiTeacherHome(opened, raw){
   }
   return {v:API_VER, h1:on(d1), h2:on(d2)};
 }
-function apiSaveDay(date, items){
-  teacher();
-  date = Domain.asDate(date);
-  if(!date) throw new Error("日付が読めません。");
+/* 1日分の品目を「日の品目」の行にする。空なら「提出物なし」の行 */
+function dayRows(date, items){
   var seen = {}, rows = [];
   (items || []).forEach(function(it){
     var s = Domain.toInt(it && it.slot), name = String(it && it.name || "").trim().slice(0, 20);
@@ -517,11 +515,50 @@ function apiSaveDay(date, items){
     seen[s] = true; rows.push([date, s, name]);
   });
   if(!rows.length) rows.push([date, 0, "提出物なし"]);
+  return rows;
+}
+function apiSaveDay(date, items){
+  teacher();
+  date = Domain.asDate(date);
+  if(!date) throw new Error("日付が読めません。");
+  var rows = dayRows(date, items);
   P.lock(function(){
     var keep = P.rows("日の品目").filter(function(r){ return Domain.asDate(r[0]) !== date; });
     P.replace("日の品目", keep.concat(rows));
   });
   return apiTeacherDay(date);
+}
+/* 学期の一覧。既定は今の学期（「集計の開始日」がそれより後ならその日）から、きのうまで。
+   きょうは入力の途中で空白が残っているので入れない */
+function apiTerm(from, to){
+  teacher();
+  preloadAll();
+  var st = readSettings(), d0 = today(), last = Domain.addDays(d0, -1), ts = Domain.termStart(d0);
+  from = Domain.asDate(from) || (st.from > ts ? st.from : ts);
+  to = Domain.asDate(to) || last;
+  if(to > last) to = last;
+  var roster = readRoster();
+  return {v:API_VER, from:from, to:to, today:d0, ratePct:st.ratePct, slots:readSlots(),
+          roster:roster.map(function(r){ return {no:r.no, name:r.name}; }),
+          days:Domain.termView({from:from, to:to, days:readDays(), roster:roster, events:readEvents(from, to),
+                                absences:readAbsences(), exemptions:readExemptions()})};
+}
+/* 何日分かの品目をまとめて直す。list は [{date, items:[{slot,name}]}]。
+   書くのは「日の品目」だけで、「記録」のセルは消さない（品目を戻せば元どおり数える） */
+function apiSaveDays(list, from, to){
+  teacher();
+  var d0 = today(), lo = Domain.yearStart(d0), by = {}, rows = [];
+  (Array.isArray(list) ? list : []).forEach(function(x){
+    var d = Domain.asDate(x && x.date);
+    if(!d || d < lo || d >= d0) throw new Error("今年度の、きのうまでの日だけ直せます。");
+    by[d] = dayRows(d, x.items);
+  });
+  Object.keys(by).sort().forEach(function(d){ rows = rows.concat(by[d]); });
+  if(rows.length) P.lock(function(){
+    var keep = P.rows("日の品目").filter(function(r){ return !by[Domain.asDate(r[0])]; });
+    P.replace("日の品目", keep.concat(rows));
+  });
+  return apiTerm(from, to);
 }
 function apiSetAbsent(date, nos){
   teacher();

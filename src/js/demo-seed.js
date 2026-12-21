@@ -1,5 +1,5 @@
 /* デモ版の初期データ。名前は架空。
-   過去2週間ぶんの「記録」行を作って、分析の画面に中身が出るようにする。 */
+   過去70日（登校日）ぶんの「記録」行を作って、分析の画面に中身が出るようにする。 */
 function demoSeed(){
   if(!P._empty()) return;
   var names = ["あおき はると", "いしかわ めい", "うえだ そうた", "えんどう ゆい", "おおの れん",
@@ -21,12 +21,14 @@ function demoSeed(){
   var today = Domain.jstDate(P.now());
   var days = [], recs = [], abs = [];
   var d = today, n = 0;
-  while(days.length < 10 && n < 30){
+  while(days.length < 70 && n < 110){
     d = Domain.addDays(d, -1); n++;
     var wd = Domain.weekday(d);
     if(wd === "土" || wd === "日") continue;
     days.push(d);
   }
+  /* 宿題が無かったのに「いつも出す」で並んだ品目（全員空白）と、係が途中で止めた日 */
+  var NONE = {6:[2], 17:[1, 2], 28:[2], 39:[2], 50:[1, 2], 61:[2]}, HALF = {33:2};
   days.reverse().forEach(function(date, di){
     var items = [[1, "漢字ドリル"], [2, "計算ドリル"], [3, "連絡帳"]];
     if(di % 3 === 1) items.push([4, "音読カード"]);
@@ -38,8 +40,12 @@ function demoSeed(){
       var row = [date, String(no), "", "", "", "", "", "", "", "", ""], wrote = false;
       items.forEach(function(it){
         if(no === 15 && it[0] === 2) return;
+        if((NONE[di] || []).indexOf(it[0]) >= 0 || (HALF[di] === it[0] && no > 5)) return;
         var p = weak ? 0.55 : 0.96;
-        if(no === 29 && di >= 6) p = 0;
+        if(no === 29 && di >= 66) p = 0;
+        else if(no === 29 && di >= 40) p = 0.5;   /* 学期の後半に崩れた子 */
+        if(no === 18) p = di < 30 ? 0.6 : 0.96;   /* 持ち直した子 */
+        if(it[0] === 2 && Domain.weekday(date) === "月") p -= 0.1;
         var base = weak ? 8 * 60 + 25 : 8 * 60 + 5;
         var m = Math.round(base + rnd() * 20 - 5);
         var hm = "0" + Math.floor(m / 60) + ":" + Domain.pad(m % 60);

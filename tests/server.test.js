@@ -404,7 +404,7 @@ console.log("■ 関門（アカウントで役を分ける）");
   s.apiSaveHelpers([1]);
   ok("名簿の番号で選んだ係の児童は係の画面を開ける", as(KID, () => s.apiToday()) === null);
   ok("登録していない児童は開けない", !!as(KID2, () => s.apiToday()));
-  ["apiSetup", "apiStats", "apiLogs", "apiTeacherDay"].forEach(f =>
+  ["apiSetup", "apiStats", "apiLogs", "apiTeacherDay", "apiTerm", "apiSaveDays"].forEach(f =>
     ok("係の児童は " + f + " を呼べない", /先生のアカウント/.test(as(KID, () => s[f]()) || "")));
   ok("係の児童は係の指定を変えられない", !!as(KID, () => s.apiSaveHelpers([2])) && !s.P.rows("係").some(r => r[0] === KID2));
   s.EMAIL = KID;
@@ -560,6 +560,47 @@ console.log("■ 係の端末が校外として閉じたときの IP（apiNetSee
   ok("係の児童は一覧を読めない", /先生のアカウント/.test(throws(() => s.apiNetSeenList()) || ""));
   s.EMAIL = SEN;
   ok("最後の時刻を持つ", seen.every(x => /^2026-09-25 08:30/.test(x.last)), seen);
+}
+
+console.log("■ 学期の一覧（apiTerm）とまとめ直し（apiSaveDays）");
+{
+  const s = fresh();
+  const D = s.Domain;
+  ok("学期の初日", D.termStart("2026-12-21") === "2026-08-20" && D.termStart("2026-07-01") === "2026-04-01" && D.termStart("2027-01-10") === "2027-01-01");
+  s.P.replace("日の品目", [["2026-09-22", 1, "漢字ドリル"], ["2026-09-22", 2, "計算ドリル"], ["2026-09-24", 1, "漢字ドリル"]]);
+  s.P.replace("記録", [["2026-09-22", "1", "○ 8:10", "", "", "", "", "", "", "", ""],
+                       ["2026-09-22", "2", "*忘", "", "", "", "", "", "", "", ""],
+                       ["2026-09-24", "1", "休 8:10", "", "", "", "", "", "", "", ""]]);
+  s.P.replace("欠席", [["2026-09-24", "2"]]);
+  s.P.replace("免除", [["", "", "3", "1", ""]]);
+  const r = s.apiTerm();
+  const d22 = r.days.filter(d => d.date === "2026-09-22")[0], d24 = r.days.filter(d => d.date === "2026-09-24")[0];
+  ok("既定は学期の初日から、きのうまで", r.from === "2026-08-20" && r.to === "2026-09-24", [r.from, r.to]);
+  ok("版番号を返す", r.v === s.API_VER);
+  ok("1人1文字で返す（○・忘・免除・空白）", d22.marks[1].slice(0, 3) === "ofx" && /^-+$/.test(d22.marks[2]), d22.marks);
+  ok("休と、先生が欠席にした日", d24.marks[1].slice(0, 3) === "rax", d24.marks);
+  ok("名簿のアドレスは渡さない", !/@/.test(JSON.stringify(r.roster)));
+  const same = () => {
+    const a = s.apiTerm(), st = s.apiStats("", "", "");
+    return a.roster.every((k, i) => {
+      let req = 0, sub = 0;
+      a.days.forEach(d => (d.items || []).forEach(it => { const c = d.marks[it.slot][i]; if(c === "a" || c === "x") return; req++; if(c === "o" || c === "r") sub++; }));
+      const x = st.students.filter(y => y.no === k.no)[0];
+      return x.required === req && x.submitted === sub;
+    });
+  };
+  ok("分析の集計と一致する", same());
+  const before = JSON.stringify(s.P.rows("記録"));
+  const r2 = s.apiSaveDays([{date:"2026-09-22", items:[{slot:1, name:"漢字プリント"}]}, {date:"2026-09-24", items:[]}]);
+  ok("何日分かをまとめて直す", r2.days[0].items.length === 1 && r2.days[0].items[0].name === "漢字プリント" && r2.days[1].items.length === 0, r2.days);
+  ok("記録のセルは消えない", JSON.stringify(s.P.rows("記録")) === before);
+  ok("外した枠も記録が残っていれば見える", r2.days[1].marks[1].slice(0, 1) === "r");
+  ok("直した後も分析と一致する", same());
+  s.apiSaveDays([{date:"2026-09-24", items:[{slot:1, name:"漢字ドリル"}]}]);
+  ok("品目を戻すと元どおり数える", s.apiTerm().days[1].marks[1].slice(0, 2) === "ra" && s.apiTerm().days[1].items.length === 1);
+  const n = s.P.rows("日の品目").length;
+  ok("きょう以降と前の年度は断り、何も書かない", !!throws(() => s.apiSaveDays([{date:"2026-09-22", items:[]}, {date:"2026-09-25", items:[]}]))
+     && !!throws(() => s.apiSaveDays([{date:"2026-03-31", items:[]}])) && s.P.rows("日の品目").length === n);
 }
 
 done();
