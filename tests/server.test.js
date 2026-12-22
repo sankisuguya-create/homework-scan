@@ -520,6 +520,65 @@ console.log("■ 係の画面は 8:00〜14:00（日本時間）だけ");
      s.apiToday().date === "2026-09-28" && s.P.rows("記録").length === 1);
 }
 
+console.log("■ 係の画面が開く日（祝日・長期休業・先生が決めた日）");
+{
+  const D = load().Domain, shut = (d, r) => { const w = D.shutWhy(JST(d, "10:00"), r); return w ? w.k : ""; };
+  const hol = [];
+  for(let d = "2026-01-01"; d <= "2027-12-31"; d = D.addDays(d, 1)) if(D.isHoliday(d)) hol.push(d);
+  ok("2026年・2027年の祝日", hol.join() === ["2026-01-01","2026-01-12","2026-02-11","2026-02-23","2026-03-20","2026-04-29","2026-05-03","2026-05-04","2026-05-05","2026-05-06",
+    "2026-07-20","2026-08-11","2026-09-21","2026-09-22","2026-09-23","2026-10-12","2026-11-03","2026-11-23",
+    "2027-01-01","2027-01-11","2027-02-11","2027-02-23","2027-03-21","2027-03-22","2027-04-29","2027-05-03","2027-05-04","2027-05-05",
+    "2027-07-19","2027-08-11","2027-09-20","2027-09-23","2027-10-11","2027-11-03","2027-11-23"].join(), hol);
+  ok("冬休みは 12/26 から（年をまたぐ）", shut("2026-12-25") === "" && shut("2028-12-26") === "break" && shut("2026-12-28") === "break" && shut("2027-01-07") === "break" && shut("2027-01-08") === "");
+  ok("夏休みは 7/28 から", shut("2026-07-27") === "" && shut("2026-07-28") === "break" && shut("2026-08-31") === "break" && shut("2026-09-01") === "");
+  const r = {from:480, to:660, breaks:[["冬休み", "12/24", "1/6"], ["夏休み", "", ""]], days:"11/4、3/25〜4/7"};
+  ok("設定を変えるとそちらに従う", shut("2026-12-24", r) === "break" && shut("2027-01-07", r) === "" && shut("2026-07-28", r) === "" && shut("2026-11-04", r) === "day" && shut("2026-04-07", r) === "day" && D.shutWhy(JST("2026-11-05", "10:59"), r) === null && D.shutWhy(JST("2026-11-05", "11:00"), r).k === "after");
+  const p = D.jstStamp(D.nextOpenChange(JST("2026-12-25", "15:00")));
+  ok("次に開くのは休み明け", p === "2027-01-08 08:00:00", p);
+  ok("無い日付は読まない", D.asMD("2/30") === "" && D.asMD("13/1") === "" && D.parseDays("11/4, あした") === null && D.parseDays("").length === 0);
+}
+
+console.log("■ 欠席・休業日の係には名簿を送らない");
+{
+  const s = load({gate:true}), day = "2026-09-25";
+  s.P._reset(); s.P._setNow(JST(day, "08:30"));
+  const A = "12345678@kyoiku.edu.nishi.or.jp", B = "12345679@kyoiku.edu.nishi.or.jp", SEN = "tanaka@edu.nishi.or.jp";
+  s.P.replace("名簿", [[A, 3, 1, 1, "あおの"], [B, 3, 1, 2, "いしの"], [3, "うえの"]]);
+  s.EMAIL = SEN; s.apiSaveHelpers([1, 2]);
+  const hid = r => r.closed === true && !/の"/.test(JSON.stringify(r).replace(/冬|夏|春/g, "")) && !/あおの|いしの|うえの/.test(JSON.stringify(r));
+  s.EMAIL = A;
+  ok("登校していれば氏名つきで見える", /あおの/.test(JSON.stringify(s.apiToday())));
+  s.EMAIL = SEN; s.apiSetAbsent(day, [1]);
+  s.EMAIL = A;
+  const ab = s.apiToday();
+  ok("休みの係には氏名を返さない", hid(ab) && ab.why.k === "absent", ab);
+  const m = s.apiMark([{id:"x-000001", date:day, no:3, slot:1, op:"on", at:JST(day, "08:30")}]);
+  ok("休みの係は書けない。端末の分は捨てさせない", hid(m) && m.processed.length === 0 && s.P.rows("記録").length === 0, m);
+  s.EMAIL = B;
+  ok("ほかの係はそのまま使える", s.apiToday().date === day);
+  s.apiMark([{id:"x-000002", date:day, no:1, abs:false, at:JST(day, "08:31")}]);
+  s.EMAIL = A;
+  ok("休みを取り消すとまた開く", s.apiToday().date === day);
+  const self = s.apiMark([{id:"x-000003", date:day, no:3, slot:1, op:"on", at:JST(day, "08:32")}, {id:"x-000004", date:day, no:1, abs:true, at:JST(day, "08:32")}]);
+  ok("自分を休みにした応答にも氏名が無い。印は残る", hid(self) && !self.state && self.processed.length === 2 && /^○/.test(s.P.rows("記録")[0][2]), self);
+  s.P._setNow(JST("2026-09-28", "08:30"));
+  ok("次の日は開く", s.apiToday().date === "2026-09-28");
+  s.EMAIL = SEN;
+  const st = s.apiSetup().settings, set = o => s.apiSaveSettings(Object.assign({}, st, {open:Object.assign({}, st.open, o)}));
+  ok("初期値：12/26・7/28 から、8:00〜14:00", st.open.from === 480 && st.open.to === 840 && st.open.breaks[0][1] === "12/26" && st.open.breaks[1][1] === "7/28", st.open);
+  const n = set({to:600, breaks:[["冬休み", "12/25", "1/8"], ["夏休み", "", ""], ["春休み", "3/25", "4/7"]], days:"9/29"}).settings.open;
+  ok("直した設定が残る（空にした行は空のまま）", n.to === 600 && n.breaks[0].join() === "冬休み,12/25,1/8" && n.breaks[1].join() === "夏休み,," && n.days === "9/29", n);
+  s.EMAIL = A; s.P._setNow(JST("2026-09-28", "10:00"));
+  ok("直した時刻で閉じる", hid(s.apiToday()));
+  s.P._setNow(JST("2026-09-29", "08:30"));
+  ok("先生が決めた日は閉じる", hid(s.apiToday()) && s.apiToday().why.k === "day");
+  s.EMAIL = SEN;
+  ok("先生は閉じている日も開ける", s.apiToday().date === "2026-09-29");
+  ok("読めない日付・逆の時刻は保存しない", /冬休み/.test(throws(() => set({breaks:[["冬休み", "12/26", ""]]})) || "") && /後にして/.test(throws(() => set({to:400})) || "")
+     && /ほかに閉じる日/.test(throws(() => set({days:"あした"})) || "") && s.apiSetup().settings.open.to === 600);
+  ok("ページに名簿を埋め込まない", !/hstate|boot\.init/.test(require("fs").readFileSync(__dirname + "/../gas/Platform.gs", "utf8").split("function doGet")[1]));
+}
+
 console.log("■ 今日と明日を1回で（apiTeacherHome）");
 {
   const s = fresh();
@@ -560,39 +619,6 @@ console.log("■ 係の端末が校外として閉じたときの IP（apiNetSee
   ok("係の児童は一覧を読めない", /先生のアカウント/.test(throws(() => s.apiNetSeenList()) || ""));
   s.EMAIL = SEN;
   ok("最後の時刻を持つ", seen.every(x => /^2026-09-25 08:30/.test(x.last)), seen);
-}
-
-console.log("■ 校内らしい IP の候補（apiNetUse）");
-{
-  const s = load({gate:true});
-  s.P._reset(); s.P._setNow(JST("2026-09-24", "08:30"));
-  s.P.replace("名簿", [["12345678@kyoiku.edu.nishi.or.jp", 3, 1, 1, "あお"], ["12345679@kyoiku.edu.nishi.or.jp", 3, 1, 2, "いし"]]);
-  const SEN = "tanaka@edu.nishi.or.jp", A = "12345678@kyoiku.edu.nishi.or.jp", B = "12345679@kyoiku.edu.nishi.or.jp";
-  s.EMAIL = SEN; s.apiSaveHelpers([1, 2]);
-  const as = (who, ip) => { s.EMAIL = who; return s.apiNetUse(ip); };
-  const cand = () => { s.EMAIL = SEN; return s.apiNetSeenList().cand; };
-  const rows = () => s.P.rows("操作記録").filter(r => r[1] === s.NET_USE);
-  as(A, "203.0.113.5"); as(A, "203.0.113.5"); as(B, "203.0.113.5"); as(A, "198.51.100.7");
-  ok("制限が空でも残る。同じ係・同じ IP は1日1行", rows().length === 3, rows());
-  ok("2人でも1日だけなら候補にしない", cand().list.length === 0 && cand().other === 2 && cand().days === 1, cand());
-  s.P._setNow(JST("2026-09-25", "08:30"));
-  as(A, "203.0.113.5"); as(A, "198.51.100.7"); as(B, "<b>");
-  ok("2人・2日で候補になる", cand().list.length === 1 && cand().list[0].ip === "203.0.113.5" && cand().list[0].people === 2 && cand().list[0].days === 2, cand());
-  ok("1人だけの IP は何日使っても候補にしない", cand().other === 1, cand());
-  ok("調べられなかった係の人数が分かる", cand().fail === 1, cand());
-  ok("だれの端末かは返さない", !/@/.test(JSON.stringify(cand())));
-  ok("先生の設定にも同じ候補", JSON.stringify(s.apiSetup().netCand) === JSON.stringify(cand()));
-  ok("操作記録の一覧には並べない", s.apiLogs().list.every(l => l.kind !== s.NET_USE));
-  const n = rows().length;
-  as(SEN, "192.0.2.1");
-  ok("先生の端末は数えない", rows().length === n);
-  s.P._setNow(JST("2026-09-25", "15:00")); as(B, "192.0.2.1");
-  s.P._setNow(JST("2026-09-26", "09:00")); as(B, "192.0.2.1");
-  ok("時間外と土日は残さない", rows().length === n, rows());
-  s.EMAIL = "sensei@gmail.com";
-  ok("よそのアカウントは記録できない", !!throws(() => s.apiNetUse("1.2.3.4")));
-  s.P._setNow(JST("2026-11-02", "08:30"));
-  ok("30日より前の記録は使わない", cand().list.length === 0 && cand().days === 0, cand());
 }
 
 console.log("■ 学期の一覧（apiTerm）とまとめ直し（apiSaveDays）");

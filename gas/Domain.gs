@@ -144,32 +144,84 @@ var Domain = (function(){
     return (weekday(date) === "土" || weekday(date) === "日") ? nextSchoolDay(date) : date;
   }
 
-  /* 係の画面を使える時間（日本時間）。平日の 8:00 から 14:00 まで。
-     土曜・日曜は終日「閉室中」。係の児童はこの間だけ見られる・書ける。
+  /* 係の画面を使える時間（日本時間）。登校日の OPEN.from から OPEN.to まで。
+     土日・祝日・長期休業・先生が決めた日は終日「閉室中」。係の児童はこの間だけ見られる・書ける。
      先生（教職員）はいつでも。
-     graceMin は「閉まってからも少しの間は受ける」幅（分）。 */
-  var OPEN = {from:8 * 60, to:14 * 60};
-  function openAt(ms, graceMin){
-    var p = jstParts(ms);
-    if(p.wd === 0 || p.wd === 6) return false;
-    var m = p.h * 60 + p.mi;
-    return m >= OPEN.from && m < OPEN.to + (graceMin || 0);
+     rule は先生の設定 {from, to（0時からの分）, breaks:[[名前,"12/26","1/7"],…], days:"11/4, 3/25〜4/7"}。
+     長期休業は毎年くり返す月日。はじまりは 12/26・7/28、おわりは仮の値で、どちらも設定で直せる */
+  var OPEN = {from:8 * 60, to:14 * 60,
+              breaks:[["冬休み", "12/26", "1/7"], ["夏休み", "7/28", "8/31"], ["春休み", "", ""]], days:""};
+  /* "7/28" → "07-28"。読めない・無い月日は "" */
+  function asMD(v){
+    var m = /^\s*(\d{1,2})\s*[\/月]\s*(\d{1,2})日?\s*$/.exec(String(v == null ? "" : v));
+    if(!m) return "";
+    var d = new Date(Date.UTC(2028, m[1] - 1, m[2]));   /* うるう年で確かめる（2/29 を通す） */
+    return d.getUTCMonth() + 1 === Number(m[1]) && d.getUTCDate() === Number(m[2]) ? pad(Number(m[1])) + "-" + pad(Number(m[2])) : "";
   }
+  /* 年をまたぐ期間（12/26〜1/7）も含むか見る */
+  function inMD(md, from, to){ return from <= to ? md >= from && md <= to : md >= from || md <= to; }
+  /* "11/4, 3/25〜4/7" → [["11-04","11-04"],["03-25","04-07"]]。1つでも読めなければ null */
+  function parseDays(text){
+    var out = [], bad = false;
+    String(text || "").split(/[,、\n]+/).forEach(function(t){
+      if(!t.trim()) return;
+      var p = t.split(/[〜～~\-]/), a = asMD(p[0]), b = p.length > 1 ? asMD(p[1]) : a;
+      if(p.length > 2 || !a || !b) bad = true; else out.push([a, b]);
+    });
+    return bad ? null : out;
+  }
+  /* 国民の祝日か（2022年からの法律の形。春分・秋分は 2099 年までの計算式） */
+  function baseHoliday(date){
+    var y = Number(date.slice(0, 4)), md = date.slice(5), m = Number(date.slice(5, 7)), d = Number(date.slice(8));
+    if(["01-01", "02-11", "02-23", "04-29", "05-03", "05-04", "05-05", "08-11", "11-03", "11-23"].indexOf(md) >= 0) return true;
+    var leap = Math.floor((y - 1980) / 4);
+    if(m === 3 && d === Math.floor(20.8431 + 0.242194 * (y - 1980) - leap)) return true;
+    if(m === 9 && d === Math.floor(23.2488 + 0.242194 * (y - 1980) - leap)) return true;
+    var nth = Math.ceil(d / 7);
+    return weekday(date) === "月" && ((nth === 2 && (m === 1 || m === 10)) || (nth === 3 && (m === 7 || m === 9)));
+  }
+  function isHoliday(date){
+    if(baseHoliday(date)) return true;
+    if(weekday(date) === "日") return false;
+    /* 振替休日：直前まで祝日が続き、その中に日曜がある */
+    for(var p = addDays(date, -1); baseHoliday(p); p = addDays(p, -1)) if(weekday(p) === "日") return true;
+    return baseHoliday(addDays(date, -1)) && baseHoliday(addDays(date, 1));   /* 祝日に挟まれた日 */
+  }
+  /* その日が終日閉室なら理由 {k, name}、登校日なら null */
+  function dayShut(date, rule){
+    rule = rule || OPEN;
+    var w = weekday(date), md = date.slice(5), i, r;
+    if(w === "土" || w === "日") return {k:"wknd"};
+    for(i = 0; i < (rule.breaks || []).length; i++){
+      r = rule.breaks[i];
+      if(asMD(r[1]) && asMD(r[2]) && inMD(md, asMD(r[1]), asMD(r[2]))) return {k:"break", name:r[0]};
+    }
+    r = parseDays(rule.days) || [];
+    for(i = 0; i < r.length; i++) if(inMD(md, r[i][0], r[i][1])) return {k:"day"};
+    return isHoliday(date) ? {k:"holiday"} : null;
+  }
+  /* いま閉じている理由。開いていれば null。graceMin は「閉まってからも少しの間は受ける」幅（分） */
+  function shutWhy(ms, rule, graceMin){
+    rule = rule || OPEN;
+    var p = jstParts(ms), m = p.h * 60 + p.mi, d = dayShut(jstDate(ms), rule);
+    if(d) return d;
+    return m < rule.from ? {k:"before"} : m >= rule.to + (graceMin || 0) ? {k:"after"} : null;
+  }
+  function openAt(ms, graceMin, rule){ return !shutWhy(ms, rule, graceMin); }
   /* 次に開閉が切りかわる時刻（ms）。係の画面が境目に予約を掛けるために使う。
-     窓の境界（8:00/14:00/休日）はここだけの決まりなので、同じ計算を画面側に
-     写させないように本体を置く */
-  function nextOpenChange(now){
-    var p = jstParts(now);
+     窓の境界はここだけの決まりなので、同じ計算を画面側に写させないように本体を置く */
+  function nextOpenChange(now, rule){
+    rule = rule || OPEN;
+    var p = jstParts(now), date = jstDate(now);
     var today0 = now - (p.h * 3600 + p.mi * 60 + p.s) * 1000;
     var m = p.h * 60 + p.mi + p.s / 60;
-    if(p.wd !== 0 && p.wd !== 6){
-      if(m < OPEN.from) return today0 + OPEN.from * 60000;   /* けさの 8:00 */
-      if(m < OPEN.to)   return today0 + OPEN.to * 60000;     /* きょうの 14:00 */
+    if(!dayShut(date, rule)){
+      if(m < rule.from) return today0 + rule.from * 60000;
+      if(m < rule.to)   return today0 + rule.to * 60000;
     }
-    /* あす以降で最初の平日の 8:00 */
-    var t = today0, wd = p.wd;
-    do{ t += 86400000; wd = (wd + 1) % 7; }while(wd === 0 || wd === 6);
-    return t + OPEN.from * 60000;
+    for(var i = 1; i < 400; i++)
+      if(!dayShut(addDays(date, i), rule)) return today0 + i * 86400000 + rule.from * 60000;
+    return today0 + 86400000;
   }
 
   /* IPv4 を数値に。読めなければ null（IPv6 はあつかわない） */
@@ -199,29 +251,6 @@ var Domain = (function(){
       if(((n & mask) >>> 0) === ((base & mask) >>> 0)) ok = true;
     });
     return ok;
-  }
-
-  /* 係の端末の IP の記録から、校内らしい IP を選ぶ。rows は [{ip, who, date}]。
-     別々の係 NET_PEOPLE 人以上が、合わせて NET_DAYS 日以上使った IP だけを候補にする
-     （1人だけの IP は家庭や個人の回線かもしれない）。2人・2日は仮の値で、根拠は無い */
-  var NET_PEOPLE = 2, NET_DAYS = 2;
-  function netCandidates(rows){
-    var by = {}, days = {}, fail = {};
-    rows.forEach(function(r){
-      if(!r.who || !r.date) return;
-      days[r.date] = true;
-      if(ip4num(r.ip) == null){ fail[r.who] = true; return; }
-      var o = by[r.ip] || (by[r.ip] = {ip:r.ip, who:{}, day:{}, last:""});
-      o.who[r.who] = true; o.day[r.date] = true;
-      if(r.date > o.last) o.last = r.date;
-    });
-    var all = Object.keys(by).map(function(k){
-      var o = by[k];
-      return {ip:o.ip, people:Object.keys(o.who).length, days:Object.keys(o.day).length, last:o.last};
-    });
-    var list = all.filter(function(o){ return o.people >= NET_PEOPLE && o.days >= NET_DAYS; })
-      .sort(function(a, b){ return b.people - a.people || b.days - a.days || (a.last < b.last ? 1 : -1); });
-    return {list:list.slice(0, 8), other:all.length - list.length, days:Object.keys(days).length, fail:Object.keys(fail).length};
   }
 
   /* 係の期限の上限。学期の終わり（3月末・8月末・12月末）のうち、
@@ -520,6 +549,7 @@ var Domain = (function(){
     stampMinutes:stampMinutes, hhmm:hhmm, isDate:isDate, asDate:asDate, asStamp:asStamp,
     addDays:addDays, weekday:weekday, toInt:toInt, termEnd:termEnd, termStart:termStart, yearStart:yearStart,
     nextSchoolDay:nextSchoolDay, schoolDay:schoolDay,
+    asMD:asMD, parseDays:parseDays, isHoliday:isHoliday, shutWhy:shutWhy,
     OPEN:OPEN, openAt:openAt, nextOpenChange:nextOpenChange,
     ip4num:ip4num, ipAllowed:ipAllowed, mean:mean, median:median,
     isExempt:isExempt, finalMarks:finalMarks, dayView:dayView, dayDetail:dayDetail,
@@ -527,7 +557,6 @@ var Domain = (function(){
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,
-    netCandidates:netCandidates, NET_PEOPLE:NET_PEOPLE, NET_DAYS:NET_DAYS,
     FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, DEFAULT_ROWS:DEFAULT_ROWS
   };
 })();

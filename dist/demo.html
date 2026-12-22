@@ -364,8 +364,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 @keyframes ldots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
 @media (prefers-reduced-motion:reduce){.ldots::after{animation:none;content:'...'}}
 /* 係の端末が閉じたときの IP の一覧：IP・回数・最後は折り返さない（説明の列だけ折り返す） */
-#net-seen{display:grid;gap:8px;justify-items:start}
-.net-h{margin:8px 0 0;font-size:20px}
 .tbl.netseen th:nth-child(-n+3),.tbl.netseen td:nth-child(-n+3){white-space:nowrap}
 
 /* ================= 品目の色（先生の画面） =================
@@ -398,6 +396,12 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .tab[aria-pressed="true"]{background:#fff;border:3px solid #16213D}
 @media (max-width:600px){.tgroups{flex-basis:100%}.tgroups button{font-size:15px;gap:4px;min-height:48px}.tgroups .ic{width:18px;height:18px}
   .teacher .tbar .btn{min-height:48px;font-size:16px;margin-left:auto}.teacher .tab{width:112px;font-size:15px}}
+
+/* 係の画面が開く日と時刻（設定） */
+.so-brk{display:grid;gap:8px;justify-items:start}
+.so-brk .line{align-items:center;margin:0}
+.so-brk b{width:4em}
+.so-brk input{width:6em;min-height:48px;padding:8px 10px;font-size:20px;font-weight:700;border-radius:12px;border:1.5px solid rgba(22,33,61,.3);background:rgba(255,255,255,.7)}
 /* ================= 記録の整理・分析の図（term.js） =================
    教師用・指とマウス・CZ1104 と Dynabook。押せるものは 48px（9mm × 5.3px/mm）、余白の単位 8px。
    品目の棒の色は「品目の枠」の列の色から決まる。薄い色のままでは棒が背景に沈むので濃い同系色にする
@@ -661,32 +665,84 @@ var Domain = (function(){
     return (weekday(date) === "土" || weekday(date) === "日") ? nextSchoolDay(date) : date;
   }
 
-  /* 係の画面を使える時間（日本時間）。平日の 8:00 から 14:00 まで。
-     土曜・日曜は終日「閉室中」。係の児童はこの間だけ見られる・書ける。
+  /* 係の画面を使える時間（日本時間）。登校日の OPEN.from から OPEN.to まで。
+     土日・祝日・長期休業・先生が決めた日は終日「閉室中」。係の児童はこの間だけ見られる・書ける。
      先生（教職員）はいつでも。
-     graceMin は「閉まってからも少しの間は受ける」幅（分）。 */
-  var OPEN = {from:8 * 60, to:14 * 60};
-  function openAt(ms, graceMin){
-    var p = jstParts(ms);
-    if(p.wd === 0 || p.wd === 6) return false;
-    var m = p.h * 60 + p.mi;
-    return m >= OPEN.from && m < OPEN.to + (graceMin || 0);
+     rule は先生の設定 {from, to（0時からの分）, breaks:[[名前,"12/26","1/7"],…], days:"11/4, 3/25〜4/7"}。
+     長期休業は毎年くり返す月日。はじまりは 12/26・7/28、おわりは仮の値で、どちらも設定で直せる */
+  var OPEN = {from:8 * 60, to:14 * 60,
+              breaks:[["冬休み", "12/26", "1/7"], ["夏休み", "7/28", "8/31"], ["春休み", "", ""]], days:""};
+  /* "7/28" → "07-28"。読めない・無い月日は "" */
+  function asMD(v){
+    var m = /^\s*(\d{1,2})\s*[\/月]\s*(\d{1,2})日?\s*$/.exec(String(v == null ? "" : v));
+    if(!m) return "";
+    var d = new Date(Date.UTC(2028, m[1] - 1, m[2]));   /* うるう年で確かめる（2/29 を通す） */
+    return d.getUTCMonth() + 1 === Number(m[1]) && d.getUTCDate() === Number(m[2]) ? pad(Number(m[1])) + "-" + pad(Number(m[2])) : "";
   }
+  /* 年をまたぐ期間（12/26〜1/7）も含むか見る */
+  function inMD(md, from, to){ return from <= to ? md >= from && md <= to : md >= from || md <= to; }
+  /* "11/4, 3/25〜4/7" → [["11-04","11-04"],["03-25","04-07"]]。1つでも読めなければ null */
+  function parseDays(text){
+    var out = [], bad = false;
+    String(text || "").split(/[,、\n]+/).forEach(function(t){
+      if(!t.trim()) return;
+      var p = t.split(/[〜～~\-]/), a = asMD(p[0]), b = p.length > 1 ? asMD(p[1]) : a;
+      if(p.length > 2 || !a || !b) bad = true; else out.push([a, b]);
+    });
+    return bad ? null : out;
+  }
+  /* 国民の祝日か（2022年からの法律の形。春分・秋分は 2099 年までの計算式） */
+  function baseHoliday(date){
+    var y = Number(date.slice(0, 4)), md = date.slice(5), m = Number(date.slice(5, 7)), d = Number(date.slice(8));
+    if(["01-01", "02-11", "02-23", "04-29", "05-03", "05-04", "05-05", "08-11", "11-03", "11-23"].indexOf(md) >= 0) return true;
+    var leap = Math.floor((y - 1980) / 4);
+    if(m === 3 && d === Math.floor(20.8431 + 0.242194 * (y - 1980) - leap)) return true;
+    if(m === 9 && d === Math.floor(23.2488 + 0.242194 * (y - 1980) - leap)) return true;
+    var nth = Math.ceil(d / 7);
+    return weekday(date) === "月" && ((nth === 2 && (m === 1 || m === 10)) || (nth === 3 && (m === 7 || m === 9)));
+  }
+  function isHoliday(date){
+    if(baseHoliday(date)) return true;
+    if(weekday(date) === "日") return false;
+    /* 振替休日：直前まで祝日が続き、その中に日曜がある */
+    for(var p = addDays(date, -1); baseHoliday(p); p = addDays(p, -1)) if(weekday(p) === "日") return true;
+    return baseHoliday(addDays(date, -1)) && baseHoliday(addDays(date, 1));   /* 祝日に挟まれた日 */
+  }
+  /* その日が終日閉室なら理由 {k, name}、登校日なら null */
+  function dayShut(date, rule){
+    rule = rule || OPEN;
+    var w = weekday(date), md = date.slice(5), i, r;
+    if(w === "土" || w === "日") return {k:"wknd"};
+    for(i = 0; i < (rule.breaks || []).length; i++){
+      r = rule.breaks[i];
+      if(asMD(r[1]) && asMD(r[2]) && inMD(md, asMD(r[1]), asMD(r[2]))) return {k:"break", name:r[0]};
+    }
+    r = parseDays(rule.days) || [];
+    for(i = 0; i < r.length; i++) if(inMD(md, r[i][0], r[i][1])) return {k:"day"};
+    return isHoliday(date) ? {k:"holiday"} : null;
+  }
+  /* いま閉じている理由。開いていれば null。graceMin は「閉まってからも少しの間は受ける」幅（分） */
+  function shutWhy(ms, rule, graceMin){
+    rule = rule || OPEN;
+    var p = jstParts(ms), m = p.h * 60 + p.mi, d = dayShut(jstDate(ms), rule);
+    if(d) return d;
+    return m < rule.from ? {k:"before"} : m >= rule.to + (graceMin || 0) ? {k:"after"} : null;
+  }
+  function openAt(ms, graceMin, rule){ return !shutWhy(ms, rule, graceMin); }
   /* 次に開閉が切りかわる時刻（ms）。係の画面が境目に予約を掛けるために使う。
-     窓の境界（8:00/14:00/休日）はここだけの決まりなので、同じ計算を画面側に
-     写させないように本体を置く */
-  function nextOpenChange(now){
-    var p = jstParts(now);
+     窓の境界はここだけの決まりなので、同じ計算を画面側に写させないように本体を置く */
+  function nextOpenChange(now, rule){
+    rule = rule || OPEN;
+    var p = jstParts(now), date = jstDate(now);
     var today0 = now - (p.h * 3600 + p.mi * 60 + p.s) * 1000;
     var m = p.h * 60 + p.mi + p.s / 60;
-    if(p.wd !== 0 && p.wd !== 6){
-      if(m < OPEN.from) return today0 + OPEN.from * 60000;   /* けさの 8:00 */
-      if(m < OPEN.to)   return today0 + OPEN.to * 60000;     /* きょうの 14:00 */
+    if(!dayShut(date, rule)){
+      if(m < rule.from) return today0 + rule.from * 60000;
+      if(m < rule.to)   return today0 + rule.to * 60000;
     }
-    /* あす以降で最初の平日の 8:00 */
-    var t = today0, wd = p.wd;
-    do{ t += 86400000; wd = (wd + 1) % 7; }while(wd === 0 || wd === 6);
-    return t + OPEN.from * 60000;
+    for(var i = 1; i < 400; i++)
+      if(!dayShut(addDays(date, i), rule)) return today0 + i * 86400000 + rule.from * 60000;
+    return today0 + 86400000;
   }
 
   /* IPv4 を数値に。読めなければ null（IPv6 はあつかわない） */
@@ -716,29 +772,6 @@ var Domain = (function(){
       if(((n & mask) >>> 0) === ((base & mask) >>> 0)) ok = true;
     });
     return ok;
-  }
-
-  /* 係の端末の IP の記録から、校内らしい IP を選ぶ。rows は [{ip, who, date}]。
-     別々の係 NET_PEOPLE 人以上が、合わせて NET_DAYS 日以上使った IP だけを候補にする
-     （1人だけの IP は家庭や個人の回線かもしれない）。2人・2日は仮の値で、根拠は無い */
-  var NET_PEOPLE = 2, NET_DAYS = 2;
-  function netCandidates(rows){
-    var by = {}, days = {}, fail = {};
-    rows.forEach(function(r){
-      if(!r.who || !r.date) return;
-      days[r.date] = true;
-      if(ip4num(r.ip) == null){ fail[r.who] = true; return; }
-      var o = by[r.ip] || (by[r.ip] = {ip:r.ip, who:{}, day:{}, last:""});
-      o.who[r.who] = true; o.day[r.date] = true;
-      if(r.date > o.last) o.last = r.date;
-    });
-    var all = Object.keys(by).map(function(k){
-      var o = by[k];
-      return {ip:o.ip, people:Object.keys(o.who).length, days:Object.keys(o.day).length, last:o.last};
-    });
-    var list = all.filter(function(o){ return o.people >= NET_PEOPLE && o.days >= NET_DAYS; })
-      .sort(function(a, b){ return b.people - a.people || b.days - a.days || (a.last < b.last ? 1 : -1); });
-    return {list:list.slice(0, 8), other:all.length - list.length, days:Object.keys(days).length, fail:Object.keys(fail).length};
   }
 
   /* 係の期限の上限。学期の終わり（3月末・8月末・12月末）のうち、
@@ -1037,6 +1070,7 @@ var Domain = (function(){
     stampMinutes:stampMinutes, hhmm:hhmm, isDate:isDate, asDate:asDate, asStamp:asStamp,
     addDays:addDays, weekday:weekday, toInt:toInt, termEnd:termEnd, termStart:termStart, yearStart:yearStart,
     nextSchoolDay:nextSchoolDay, schoolDay:schoolDay,
+    asMD:asMD, parseDays:parseDays, isHoliday:isHoliday, shutWhy:shutWhy,
     OPEN:OPEN, openAt:openAt, nextOpenChange:nextOpenChange,
     ip4num:ip4num, ipAllowed:ipAllowed, mean:mean, median:median,
     isExempt:isExempt, finalMarks:finalMarks, dayView:dayView, dayDetail:dayDetail,
@@ -1044,7 +1078,6 @@ var Domain = (function(){
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,
-    netCandidates:netCandidates, NET_PEOPLE:NET_PEOPLE, NET_DAYS:NET_DAYS,
     FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, DEFAULT_ROWS:DEFAULT_ROWS
   };
 })();
@@ -1224,8 +1257,34 @@ function readSettingRows(){
     streakMin: isFinite(streak) && streak >= 1 ? Math.round(streak) : 3,
     showNames: kv["係の画面に氏名を出す"] !== "出さない",
     from: Domain.asDate(kv["集計の開始日"] || ""),
-    netIps: kv["校内のIP"] || ""
+    netIps: kv["校内のIP"] || "",
+    open: readOpen(kv)
   };
+}
+/* 係の画面を開ける時刻と閉じる日。行が無ければ Domain.OPEN（初期値）、空の行は「決めない」 */
+function readOpen(kv){
+  var D = Domain.OPEN;
+  var from = Domain.stampMinutes(kv["係の画面を開ける時刻"]), to = Domain.stampMinutes(kv["係の画面を閉じる時刻"]);
+  if(from == null || to == null || from >= to){ from = D.from; to = D.to; }
+  return {from:from, to:to, days:kv["係の画面を閉じる日"] || "", breaks:D.breaks.map(function(b){
+    var v = kv["係の画面を閉じる：" + b[0]];
+    if(v === undefined) return b.slice();
+    var p = v.split("〜");
+    return [b[0], (p[0] || "").trim(), (p[1] || "").trim()];
+  })};
+}
+/* 係の児童に名簿を渡してよいか。渡せないときは {closed:true,…} を返す（先生と、開いているときは null）。
+   ・時刻と日：登校日の開いている時間だけ
+   ・欠席：その日「休み」になっている係には渡さない（休んだ児童が家で開けるのを防ぐ）
+   画面で隠すのでなく、ここで止めるので、名簿は端末に届かない */
+function helperShut(who, graceMin, absences){
+  if(who.role === "staff") return null;
+  var rule = readSettings().open, why = Domain.shutWhy(P.now(), rule, graceMin), d0 = today(), no = 0;
+  if(!why){
+    readRoster().forEach(function(s){ if(s.email && s.email === who.email) no = s.no; });
+    if((absences || readAbsences()).some(function(a){ return a.date === d0 && a.no === no; })) why = {k:"absent"};
+  }
+  return why ? {closed:true, v:API_VER, why:why, open:rule} : null;
 }
 
 function today(){ return Domain.jstDate(P.now()); }
@@ -1289,11 +1348,11 @@ function helperState(ctx){
           roster: roster.map(function(s){ return {no:s.no, name: st.showNames ? s.name : ""}; }),
           cells:dv.cells, excused:dv.excused,
           absent: absences.filter(function(a){ return a.date === date; }).map(function(a){ return a.no; }),
-          net:st.netIps || ""};
+          net:st.netIps || "", open:st.open};
   out.rev = stateRev(out);
   return out;
 }
-/* 係の画面を使えるのは 8:00〜14:00（日本時間）。閉じている間は closed を返す。
+/* 係の画面を使えるのは登校日の決まった時間だけ（helperShut）。閉じている間は closed を返す。
    先生（staff）はいつでも見られる。端末側でも同じ時刻で閉じるので、
    オフラインでも「閉室中」にかわる。
    lastRev が一致し変更が無ければ {unchanged:true} のみ返す（0 RPC・最小転送）。 */
@@ -1302,7 +1361,8 @@ function apiToday(opened, lastRev){
   /* 画面を開いた記録は doGet でなく最初の1回の呼び出しで書く
      （doGet がシートを開かずに画面を返せるので、表示が早くなる） */
   if(opened) try{ log("係の画面を開いた", "", who.email); }catch(err){}
-  if(who.role === "helper" && !Domain.openAt(P.now())) return {closed:true, v:API_VER};
+  var shut = helperShut(who);
+  if(shut) return shut;
   var date = today(), st = null;
   try{
     var hit = P.cacheGet("hstate");
@@ -1335,35 +1395,12 @@ function apiNetSeen(ip){
 }
 function apiNetSeenList(){
   teacher();
-  var log = P.tail("操作記録", NET_TAIL);
-  return {v:API_VER, list:readNetSeen(log), cand:readNetCand(log)};
-}
-/* 係の端末が開いたときの外向きの IP を、制限の有無や開けたかどうかに関係なく残す（校内の IP の候補を出すため）。
-   端末は1日1回送る。受けるのは係の児童の、係の画面が開いている時間（平日 8:00〜14:00）だけ。
-   先生の画面には IP・人数・日数だけを返し、だれの端末かは返さない */
-var NET_USE = "係の端末のIP", NET_TAIL = 2000, NET_SPAN = 30;
-function apiNetUse(ip){
-  var who = guard();
-  if(who.role !== "helper" || !Domain.openAt(P.now())) return {v:API_VER, ok:false};
-  ip = String(ip || "").trim();
-  if(Domain.ip4num(ip) == null) ip = "";
-  var key = "netuse|" + who.email + "|" + today() + "|" + ip;
-  try{ if(P.cacheGet(key)) return {v:API_VER, ok:true}; }catch(err){}
-  log(NET_USE, ip || "IPを調べられなかった", who.email);
-  try{ P.cachePut(key, "1", 21600); }catch(err){}
-  return {v:API_VER, ok:true};
-}
-/* 直近30日の記録から候補を出す。閉じたときの記録も、同じ「係の端末の IP」なので数に入れる */
-function readNetCand(logRows){
-  var lo = Domain.addDays(today(), -NET_SPAN);
-  return Domain.netCandidates(logRows.filter(function(r){ return String(r[1]) === NET_USE || String(r[1]) === NET_SEEN; })
-    .map(function(r){ return {ip:String(r[2]).trim(), who:String(r[3]), date:Domain.asStamp(r[0]).slice(0, 10)}; })
-    .filter(function(r){ return r.date >= lo; }));
+  return {v:API_VER, list:readNetSeen()};
 }
 /* 操作記録の終わりの方から、閉じたときの IP を IP ごとにまとめる（新しい順に8件まで） */
-function readNetSeen(logRows){
+function readNetSeen(){
   var by = {};
-  logRows.forEach(function(r){
+  P.tail("操作記録", 500).forEach(function(r){
     if(String(r[1]) !== NET_SEEN) return;
     var ip = Domain.ip4num(String(r[2]).trim()) == null ? "" : String(r[2]).trim();
     var at = Domain.asStamp(r[0]);
@@ -1395,7 +1432,7 @@ function apiLogOpen(kind){
    上書きされるだけなので増えない。
    sentAt は端末が送った時の端末の時計。サーバの時計との差で、記録に残す時刻を直す
    （端末の時計がずれていても、押した時刻が大きくずれて残らない）。
-   係が書けるのは開いている時間（8:00〜14:00＋10分の猶予）できょうの分だけ。
+   係が書けるのは開いている時間（＋10分の猶予）できょうの分だけ。
    きょう以外の日を直すのは先生（教職員のアカウント）だけで、今年度（4/1〜）の日に限る。 */
 function apiMark(events, sentAt, opts){
   var who = guard();
@@ -1410,7 +1447,12 @@ function apiMark(events, sentAt, opts){
       if(e.abs === true || e.abs === false) hasAbsEv = true;
     }
   });
-  if(!isTeacher && !Domain.openAt(now, MARK_GRACE)) return {closed:true, v:API_VER, processed:processed};
+  var shut = helperShut(who, MARK_GRACE);
+  if(shut){
+    /* 時間外の分は捨てる。欠席扱いの間の分は端末に残させる（まちがいの「休み」を直したあとで届く） */
+    shut.processed = shut.why.k === "absent" ? [] : processed;
+    return shut;
+  }
   var skew = Number(sentAt);
   skew = isFinite(skew) && sentAt !== null && sentAt !== "" ? now - skew : 0;
   if(Math.abs(skew) > 8 * 86400000) skew = 0;
@@ -1515,6 +1557,9 @@ function apiMark(events, sentAt, opts){
     }
   });
   if(!absList) absList = readAbsences();
+  /* 自分を「休み」にした係には、ここから先の名簿を返さない */
+  shut = helperShut(who, MARK_GRACE, absList);
+  if(shut){ shut.processed = processed; return shut; }
   var onlyDay = !!(opts && opts.onlyDay && isTeacher);
   var out = {v:API_VER, processed:processed};
   if(!onlyDay){
@@ -1667,10 +1712,9 @@ function readHelpers(raw){
 function apiSetup(raw){
   teacher();
   if(!raw) preloadAll(["係"]);
-  var netLog = P.tail("操作記録", NET_TAIL);
   return {v:API_VER, roster:readRoster(raw), slots:readSlots(raw), exemptions:readExemptions(raw),
           helpers:readHelpers(raw),
-          settings:readSettings(raw), netSeen:readNetSeen(netLog), netCand:readNetCand(netLog),
+          settings:readSettings(raw), netSeen:readNetSeen(),
           icons:Domain.ITEM_ICONS, sheetUrl:P.sheetUrl(), today:today()};
 }
 
@@ -1732,6 +1776,24 @@ function apiSaveHelpers(nos, until){
   P.lock(function(){ P.replace("係", rows); });
   return apiSetup();
 }
+/* 開閉の決まりを確かめて「設定」の行にする。読めない値は保存しない（黙って開いたままにしない） */
+function openRows(o){
+  var from = Number(o.from), to = Number(o.to);
+  if(!(from >= 0 && to <= 1440 && from < to)) throw new Error("閉じる時刻は、開ける時刻より後にしてください。");
+  var by = {};
+  (o.breaks || []).forEach(function(b){ by[b[0]] = b; });
+  var rows = [["係の画面を開ける時刻", Domain.hhmm(from)], ["係の画面を閉じる時刻", Domain.hhmm(to)]];
+  Domain.OPEN.breaks.forEach(function(d){
+    var b = by[d[0]] || d, f = String(b[1] || "").trim(), t = String(b[2] || "").trim();
+    if((f || t) && !(Domain.asMD(f) && Domain.asMD(t)))
+      throw new Error(d[0] + "の日付が読めません。12/26 の形で、はじめとおわりの両方を入れてください。");
+    rows.push(["係の画面を閉じる：" + d[0], f ? f + "〜" + t : ""]);
+  });
+  var days = String(o.days || "").trim().slice(0, 500);
+  if(!Domain.parseDays(days)) throw new Error("「ほかに閉じる日」が読めません。11/4, 3/25〜4/7 の形で入れてください。");
+  rows.push(["係の画面を閉じる日", days]);
+  return rows;
+}
 function apiSaveSettings(s){
   teacher();
   s = s || {};
@@ -1741,8 +1803,8 @@ function apiSaveSettings(s){
     ["続けて出ていない日の目安", isFinite(streak) && streak >= 1 ? Math.round(streak) : 3],
     ["係の画面に氏名を出す", s.showNames === false ? "出さない" : "出す"],
     ["集計の開始日", Domain.asDate(s.from || "")],
-    ["校内のIP", String(s.netIps || "").slice(0, 500)]
-  ];
+    ["校内のIP", String(s.netIps || "").slice(0, 200)]
+  ].concat(openRows(s.open || readSettings(1).open));
   P.lock(function(){ P.replace("設定", rows); });
   return apiSetup();
 }
@@ -1789,7 +1851,7 @@ function apiStats(from, to, item, bundle){
 }
 function apiLogs(){
   teacher();
-  return {v:API_VER, list:P.tail("操作記録", 200).filter(function(r){ return String(r[1]) !== NET_USE; }).slice(-60).reverse().map(function(r){
+  return {v:API_VER, list:P.tail("操作記録", 60).reverse().map(function(r){
     return {at:Domain.asStamp(r[0]), kind:String(r[1]), detail:String(r[2]), who:String(r[3])};
   })};
 }
@@ -1901,7 +1963,7 @@ function apiFormMove(id, to){
 /* デモ版と手元の検査で使う P（Platform.gs の代わり）。
    表は配列のまま持ち、ブラウザでは localStorage に残す。 */
 var P = (function(){
-  var KEY = "homework-scan/demo-v5";
+  var KEY = "homework-scan/demo-v6";
   var hasLS = (function(){ try{ return typeof localStorage !== "undefined" && !!localStorage; }catch(e){ return false; } })();
   var db = load();
   var offset = 0;
@@ -2114,11 +2176,6 @@ function demoSeed(){
     ["d9", "教材費の振込票", day(14), "書類", day(-1), "", "", "1,6,8,13", ""],
     ["d5", "緊急連絡カード", day(-40), "書類", day(-50), day(-38), "済", nos([]), ""]
   ]);
-  /* 係の端末の IP の記録。校内2つ（203.0.113.x）と、1人だけの家庭の回線 */
-  P.append("操作記録", days.slice(-5).map(function(dd, i){
-    return [dd + " 08:1" + i + ":00", NET_USE, i === 3 ? "203.0.113.6" : "203.0.113.5", (i % 2 ? "90000019" : "90000002") + "@kyoiku.edu.nishi.or.jp"];
-  }).concat([[days[days.length - 1] + " 08:20:00", NET_USE, "203.0.113.6", "90000002@kyoiku.edu.nishi.or.jp"],
-             [days[days.length - 2] + " 08:21:00", NET_USE, "198.51.100.7", "90000002@kyoiku.edu.nishi.or.jp"]]));
   P.replace("設定", Domain.DEFAULT_ROWS["設定"].map(function(r){ return r.slice(); }).map(function(r){
     if(r[0] === "集計の開始日") r[1] = days[0];
     return r;
@@ -2130,22 +2187,13 @@ demoSeed();
 /* デモ版の google.script.run。同じ名前のサーバ関数を少し遅らせて呼ぶ。
    引数と戻り値は JSON を通して、本物と同じく「値だけが渡る」ようにする。
    window.DEMO_OFFLINE = true にすると通信の失敗を真似る。 */
-/* IP を調べる窓口もデモでは外に聞きに行かず、架空の IP を返す（window.DEMO_IP で変えられる。"" は調べられない） */
-(function(){
-  var real = window.fetch;
-  window.fetch = function(url){
-    if(!/api\.ipify\.org|icanhazip\.com/.test(String(url))) return real.apply(window, arguments);
-    var ip = window.DEMO_IP === undefined ? "203.0.113.5" : window.DEMO_IP;
-    return ip && !window.DEMO_OFFLINE ? Promise.resolve(new Response(ip)) : Promise.reject(new Error("NetworkError"));
-  };
-})();
 var google = {script: {run: (function(){
   function runner(ok, ng){
     var r = {
       withSuccessHandler: function(f){ return runner(f, ng); },
       withFailureHandler: function(f){ return runner(ok, f); }
     };
-    ["apiToday", "apiLogOpen", "apiNetSeen", "apiNetUse", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
+    ["apiToday", "apiLogOpen", "apiNetSeen", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
      "apiSaveDay", "apiSaveDays", "apiTerm", "apiForms", "apiFormSave", "apiFormMark", "apiFormMove", "apiSetAbsent", "apiSetup", "apiSaveSlots",
      "apiSaveExemptions", "apiSaveSettings", "apiStats", "apiLogs", "apiSaveHelpers"].forEach(function(name){
       r[name] = function(){
@@ -2377,8 +2425,8 @@ function toast(msg, ng){
    ■ 免除のマスは ○ と同じ見た目（理由は係に見せない）。タップしても変わらない
    ■ タップした記録は、まずこの端末に貯めてからサーバへ送る。
      つながらなくても印は消えず、つながったときにまとめて送る。
-   ■ 係の画面が使えるのは平日の 8:00〜14:00（日本時間）。その外は「閉室中」。
-     端末の時計で決めるので、オフラインでも 14:00 になれば閉じる。
+   ■ 係の画面が使えるのは登校日の決まった時間（初期値 8:00〜14:00）。その外は「閉室中」。
+     端末の時計で決めるので、オフラインでも時刻になれば閉じる。閉じたら名簿を手放す。
      「校内のIP」がせっていに入っていると、校外のネットワークでは開けない
      （端末が自分の外IPを調べて、校内のIPと合うか見る。先生には関門なし）
 ================================================================== */
@@ -2399,7 +2447,8 @@ var MARK_SVG = {
 function markGlyph(s){ return MARK_SVG[s] || esc(MARK[s || ""].ch); }
 
 var Helper = (function(){
-  var QKEY = "homework-scan/queue-v1", DKEY = "homework-scan/device", SKEY = "homework-scan/state-v1";
+  var QKEY = "homework-scan/queue-v1", DKEY = "homework-scan/device", SKEY = "homework-scan/state-v1",
+      OKEY = "homework-scan/open-v1";
   var S = null;          /* サーバから来た当日の状態 */
   var queue = loadQueue();
   var online = true, busy = false, reqNo = 0, applied = 0, timer = null, backoff = 0, kickT = null;
@@ -2413,28 +2462,26 @@ var Helper = (function(){
   var netIp = null, netSent = {}, netSpec = null;   /* netSpec: netOk を決めたときの「校内のIP」 */   /* netIp: 調べた IP（"" は調べられなかった）。netSent: 先生へ知らせた結果 */
   var TAP_DEBOUNCE = 450;
 
-  function loadSavedState(){
-    try{
-      var raw = localStorage.getItem(SKEY);
-      if(!raw) return null;
-      var st = JSON.parse(raw);
-      return (st && st.date === Domain.jstDate(Date.now()) && st.v === WANT_VER) ? st : null;
-    }catch(e){ return null; }
+  /* 名簿（児童の氏名）は端末のどこにも保存しない。前の版が残した分も消す。
+     保存するのは、まだ送っていない印（番号だけ）と、開閉の決まり（時刻と日付だけ） */
+  try{ localStorage.removeItem(SKEY); }catch(e){}
+  var rule = null, why = null;   /* rule: 開閉の決まり。why: サーバが閉じた理由 */
+  try{ rule = JSON.parse(localStorage.getItem(OKEY) || "null"); }catch(e){}
+  function takeRule(o){
+    if(!o || JSON.stringify(o) === JSON.stringify(rule)) return;
+    rule = o;
+    try{ localStorage.setItem(OKEY, JSON.stringify(o)); }catch(e){}
+    gate();
   }
-  function saveState(st){
-    if(!st || !st.date) return;
-    try{ localStorage.setItem(SKEY, JSON.stringify(st)); }catch(e){}
-  }
-
   /* 開いているか＝係の役でなければ常に開放。係なら端末の時計（日本時間）で判断 */
-  function openNow(){ return !!opts.staff || Domain.openAt(Date.now()); }
+  function openNow(){ return !!opts.staff || Domain.openAt(Date.now(), 0, rule); }
   function closedNow(){ return !openNow() || closedServer; }
   /* 境目で閉じる・開ける。14:00 では、たまっている分を先に送ってから閉室中にする。
      境目の計算は Domain.nextOpenChange が正本（8:00/14:00/休日の決まりと同じ式） */
   function gate(){
     clearTimeout(gateT);
     if(!active || opts.staff) return;
-    var wait = Math.max(500, Domain.nextOpenChange(Date.now()) - Date.now());
+    var wait = Math.max(500, Domain.nextOpenChange(Date.now(), rule) - Date.now());
     gateT = setTimeout(function(){
       closedServer = false;
       if(openNow()){ kick(); netCheck(); }
@@ -2482,7 +2529,9 @@ var Helper = (function(){
     return call.apply(null, [name].concat(args || [])).then(function(r){
       var wasOnline = online;
       online = true; backoff = 0;
-      if(r && r.closed) closedServer = true;
+      closedServer = !!(r && r.closed);
+      why = closedServer ? r.why : null;
+      if(r && r.open) takeRule(r.open);
       if(r && r.unchanged){
         if(!wasOnline) render();
         return r;
@@ -2493,10 +2542,9 @@ var Helper = (function(){
         queue = queue.filter(function(e){ return !p[e.id]; });
         saveQueue();
       }
-      if(my > applied && st && st.date){ applied = my; S = st; saveState(st); }
+      if(my > applied && st && st.date){ applied = my; S = st; takeRule(st.open); }
       if(netRequired() && netOk === null) netCheck();   /* 「校内のIP」が入っていたら確かめる */
       else if(netRequired() && netIp !== null && S.net !== netSpec) netEval();   /* 先生が許可を変えたら、調べ直さずに判定し直す */
-      if(!netRequired()) netUseProbe();
       render();
       return r;
     }, function(err){
@@ -2521,14 +2569,17 @@ var Helper = (function(){
     var p;
     if(queue.length) p = request("apiMark", [queue.slice(0, 200), Date.now()]);
     else { p = request("apiToday", [false, S ? S.rev : ""]); }
-    return p.then(function(){ busy = false; if(queue.length) return sync(); },
+    return p.then(function(){ busy = false; if(queue.length && !closedServer) return sync(); },
                   function(){ busy = false; });
   }
   function schedule(){
     clearTimeout(timer);
     /* 閉室中・校外・画面が見えていない間はサーバを呼ばない。
        見えている画面に戻ったとき visibilitychange → kick で再開する（貯めた分もそこで送る） */
-    if(!active || closedNow() || netBlocked() || document.hidden) return;
+    if(!active || document.hidden) return;
+    /* 欠席扱いで閉じたときだけ、1分ごとに確かめる（まちがいを直したら自分で開く） */
+    if(openNow() && why && why.k === "absent"){ timer = setTimeout(kick, 60000); return; }
+    if(closedNow() || netBlocked()) return;
     timer = setTimeout(function(){ sync().then(schedule, schedule); }, backoff || (queue.length ? 1500 : 15000));
   }
   function kick(){ clearTimeout(kickT); kickT = null; sync().then(schedule, schedule); }
@@ -2558,7 +2609,6 @@ var Helper = (function(){
         netIp = ip; netSpec = S.net;
         netOk = Domain.ipAllowed(ip, S.net);
         if(!netOk) netReport(ip);
-        netUse(ip);
         /* 閉じるときは残りを送ってから。閉じている間も確かめ直すたびに表を取り直す
            （先生が許可に足したら、開きっぱなしの端末もここで開く。閉じている間は他の通信をしない） */
         if(netOk === false) sync().then(render, render);
@@ -2591,32 +2641,6 @@ var Helper = (function(){
     netSpec = S.net;
     netOk = netIp ? Domain.ipAllowed(netIp, S.net) : false;
     if(netOk && was === false) kick();
-  }
-
-  /* 校内の IP の候補を先生に出すため、開いた端末の IP を1日1回サーバに残す。
-     携帯回線と分かる端末は送らない（携帯会社の IP は変わり、校外の人とも共有される。
-     回線の種類を返さない端末では見分けられない） */
-  var useBusy = false;
-  function useKey(ip){ return Domain.jstDate(Date.now()) + "|" + ip; }
-  function useSent(ip){ try{ return localStorage.getItem("hs-netuse") === useKey(ip); }catch(e){ return false; } }
-  function onCellular(){ return !!navigator.connection && navigator.connection.type === "cellular"; }
-  function netUse(ip){
-    if(useSent(ip) || onCellular()) return Promise.resolve();
-    return call("apiNetUse", ip).then(function(r){
-      if(r && r.ok) try{ localStorage.setItem("hs-netuse", useKey(ip)); }catch(e){}
-    }).catch(function(){});   /* 記録できなくても係の入力には関係ない */
-  }
-  /* 制限が空のときだけ。調べるのは1日1回で、結果は画面を閉じるかどうかに使わない */
-  var useDay = "";
-  function netUseProbe(){
-    var d = Domain.jstDate(Date.now()), last = "";
-    if(!active || opts.staff || !S || useBusy || useDay === d || closedNow() || onCellular()) return;
-    try{ last = localStorage.getItem("hs-netuse") || ""; }catch(e){}
-    useDay = d;
-    if(last.indexOf(d + "|") === 0) return;
-    useBusy = true;
-    probeIp(0).catch(function(){ return probeIp(1); }).catch(function(){ return ""; })
-      .then(netUse).then(function(){ useBusy = false; });
   }
 
   /* 閉じたときの IP を先生の設定に出すため、サーバの操作記録に残す（同じ結果は1ページで1回）。
@@ -2785,15 +2809,17 @@ var Helper = (function(){
   }
 
   function closedHtml(){
-    var p = Domain.jstParts(Date.now());
-    var wknd = p.wd === 0 || p.wd === 6;
-    var before = p.h * 60 + p.mi < Domain.OPEN.from;
-    var msg = wknd ? 'きょうは おやすみです'
-      : before ? 'あけるのは 8:00 からです'
+    var o = rule || Domain.OPEN, w = Domain.shutWhy(Date.now(), rule) || why || {k:"after"};
+    var kana = {"冬休み":"ふゆやすみ", "夏休み":"なつやすみ", "春休み":"はるやすみ"};
+    var msg = w.k === "wknd" || w.k === "holiday" || w.k === "day" ? 'きょうは おやすみです'
+      : w.k === "break" ? 'いまは ' + (kana[w.name] || 'おやすみ') + 'です'
+      : w.k === "absent" ? 'きょうは「休み」に なっています'
+      : w.k === "before" ? 'あけるのは ' + Domain.hhmm(o.from) + ' からです'
       : 'きょうの うけつけは おわりました';
     return '<div class="helper"><div class="closed"><div class="mark">閉室中</div>'
       + '<p class="msg">' + msg + '</p>'
-      + '<p class="sub">つかえるのは 平日 8:00〜14:00</p></div></div>';
+      + '<p class="sub">' + (w.k === "absent" ? 'がっこうに きている人は、先生に いってください'
+          : 'つかえるのは 平日 ' + Domain.hhmm(o.from) + '〜' + Domain.hhmm(o.to)) + '</p></div></div>';
   }
   /* ── 差分描画 ─────────────────────────────────
      15秒ごとの状態確認では表の構造（日・品目・名簿・免除）がほぼ変わらない。
@@ -2878,7 +2904,7 @@ var Helper = (function(){
 
   function render(){
     if(!root || !active) return;
-    if(closedNow()){ root.innerHTML = closedHtml(); last = null; return; }
+    if(closedNow()){ S = null; root.innerHTML = closedHtml(); last = null; return; }   /* 閉じたら名簿を手放す */
     if(netBlocked()){ root.innerHTML = offnetHtml(); last = null; return; }
     if(!S){ root.innerHTML = '<div class="helper"><div class="none">' + icon("sync") + 'よみこみ中<span class="ldots" aria-hidden="true"></span></div></div>'; last = null; return; }
     var cells = view(), abs = absView();
@@ -2966,19 +2992,9 @@ var Helper = (function(){
 
   function mount(el, o){
     root = el; opts = o || {}; active = true; closedServer = false; netOk = null; last = null;
-    if(!S){
-      var bootInit = (typeof BOOT !== "undefined" && BOOT.init && BOOT.init.date === Domain.jstDate(Date.now())) ? BOOT.init : null;
-      S = bootInit || loadSavedState();
-      if(bootInit) saveState(bootInit);
-    }
     render();
     sendOpenLog();
-    if(S && typeof BOOT !== "undefined" && BOOT.init && S === BOOT.init && !queue.length){
-      BOOT.init = null;
-      schedule();
-    }else{
-      kick();
-    }
+    kick();
     gate(); netCheck();
   }
   function unmount(){
@@ -2995,7 +3011,7 @@ var Helper = (function(){
   document.addEventListener("visibilitychange", function(){
     if(!active) return;
     if(document.hidden){ if(queue.length) kick(); }
-    else kick();
+    else{ if(closedNow()) render(); kick(); }   /* 眠っている間に閉室になっていたら、通信を待たずに消す */
   });
   window.addEventListener("pagehide", function(){ if(queue.length) kick(); });
   window.addEventListener("online", function(){ if(active){ kick(); netCheck(); } });
@@ -4508,6 +4524,7 @@ var Teacher = (function(){
   }
 
   /* ────────── 設定 ────────── */
+  function hm5(min){ return ("0" + Domain.hhmm(min)).slice(-5); }
   function settingsHtml(){
     var s = SU.settings;
     var h = '<div class="sec"><h2>' + icon("paper") + '画面のデザイン（この端末のみ）</h2>'
@@ -4516,10 +4533,24 @@ var Teacher = (function(){
       + '<label class="field">提出率（%）がこれより低い児童に印<input type="number" id="se-rate" min="1" max="100" value="' + s.ratePct + '" style="width:7em"></label>'
       + '<label class="field">連続未提出がこの日数以上で印<input type="number" id="se-streak" min="1" max="30" value="' + s.streakMin + '" style="width:7em"></label>'
       + '<label class="field">集計の開始日<input type="date" id="se-from" value="' + esc(s.from) + '"></label></div></div>';
+    var o = s.open;
+    h += '<div class="sec"><h2>' + icon("calendar") + '係の画面が開く日と時刻</h2>'
+      + '<p class="note">この時間の外では、係の端末に名簿を送りません。土日と祝日は自動で閉じます。'
+      + '「休み」が付いている係の端末も、その日は閉じます。先生はいつでも開けます。</p>'
+      + '<div class="line"><label class="field">開ける時刻<input type="time" id="so-from" value="' + hm5(o.from) + '"></label>'
+      + '<label class="field">閉じる時刻<input type="time" id="so-to" value="' + hm5(o.to) + '"></label></div>'
+      + '<p class="note">閉じる期間（毎年くり返します。日付は 12/26 の形。使わない行は空欄）</p><div class="so-brk">'
+      + o.breaks.map(function(b, i){
+          return '<div class="line" data-brk="' + esc(b[0]) + '"><b>' + esc(b[0]) + '</b>'
+            + '<input aria-label="' + esc(b[0]) + 'のはじめ" value="' + esc(b[1]) + '" placeholder="月/日"><span>〜</span>'
+            + '<input aria-label="' + esc(b[0]) + 'のおわり" value="' + esc(b[2]) + '" placeholder="月/日"></div>';
+        }).join("") + '</div>'
+      + '<div class="line"><label class="field">ほかに閉じる日（振替休業日など）<input id="so-days" value="' + esc(o.days) + '" placeholder="例 11/4, 2/10〜2/12" style="width:22em"></label></div>'
+      + '<div class="line"><button class="btn primary" data-t="se-save">' + icon("save") + '設定を保存</button></div></div>';
     h += '<div class="sec"><h2>' + icon("shield") + '係の画面を開けるネットワーク</h2>'
       + '<div class="line"><label class="field">校内の IP<input id="se-net" value="' + esc(s.netIps || "") + '" placeholder="例 203.0.113.5, 203.0.113.0/24" style="width:22em"></label></div>'
       + '<p class="note">空欄ならどこからでも開けます。設定すると係の画面はこの IP（edu-net）内からしか開けません。'
-      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。下の候補から足すか、校内で調べた外向きの IP を入力してください</p>'
+      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。校内で調べた外向きの IP を入力してください</p>'
       + '<div id="net-seen">' + netSeenHtml(s.netIps || "") + '</div></div>';
     h += '<div class="sec"><h2>' + icon("users") + '係の画面の氏名</h2><div class="chips">'
       + '<button class="pick" data-names="1" aria-pressed="' + s.showNames + '">表示する</button>'
@@ -4588,28 +4619,7 @@ var Teacher = (function(){
   }
   /* 係の端末が校外として閉じたときの IP（サーバの操作記録から）。
      児童の端末は先生の端末と出口の IP が違うことがあるので、実際に閉じた IP をここで足せるようにする */
-  /* 校内らしい IP の候補（係の端末が開いたときの IP の記録から）。許可は先生が押したときだけ */
-  function netCandHtml(spec){
-    var c = SU && SU.netCand;
-    if(!c) return '';
-    var fresh = c.list.filter(function(x){ return !spec || !Domain.ipAllowed(x.ip, spec); });
-    var rule = '別々の係 ' + Domain.NET_PEOPLE + '人以上が、' + Domain.NET_DAYS + '日以上使った IP';
-    var h = '<h3 class="net-h">校内らしい IP の候補</h3>';
-    if(!c.list.length) h += '<p class="note">まだ候補がありません（直近30日のうち記録があるのは ' + c.days + '日）。' + rule + 'が、ここに出ます。</p>';
-    else h += '<p class="note">' + rule + 'です（直近30日）。' + (!spec && fresh.length ? '許可に追加すると制限が始まり、許可に無い IP からは開けなくなります。' : '') + '</p>'
-      + '<table class="tbl netseen"><thead><tr><th>IP</th><th class="num">係</th><th class="num">日数</th><th>最後</th><th></th></tr></thead><tbody>'
-      + c.list.map(function(x){
-          return '<tr><td>' + esc(x.ip) + '</td><td class="num">' + x.people + '人</td><td class="num">' + x.days + '日</td><td>' + esc(x.last.slice(5).replace("-", "/")) + '</td><td>'
-            + (fresh.indexOf(x) < 0 ? '許可済み' : '<button class="btn" data-t="net-add" data-ip="' + esc(x.ip) + '">' + icon("plus") + '許可に追加して保存</button>') + '</td></tr>';
-        }).join("") + '</tbody></table>'
-      + (fresh.length > 1 ? '<div class="line"><button class="btn primary" data-t="net-add" data-ip="' + fresh.map(function(x){ return esc(x.ip); }).join(",") + '">' + icon("plus") + '候補 ' + fresh.length + '件をまとめて許可に追加して保存</button></div>' : '');
-    return h + (c.other ? '<p class="note">ほかに ' + c.other + '件の IP がありましたが、人数か日数が足りないので候補にしていません。</p>' : '')
-      + (c.fail ? '<p class="note">IP を調べられなかった係が ' + c.fail + '人います。制限を始めると、その端末では開けないことがあります。</p>' : '');
-  }
   function netSeenHtml(spec){
-    return netCandHtml(spec) + netClosedHtml(spec);
-  }
-  function netClosedHtml(spec){
     var list = (SU && SU.netSeen) || [];
     if(!list.length) return '';
     return '<p class="note">係の端末が校外として閉じたとき、その端末から見えた IP（新しい順）</p>'
@@ -4630,7 +4640,7 @@ var Teacher = (function(){
   function netSeenRefresh(){
     call("apiNetSeenList").then(function(r){
       if(!SU || !r) return;
-      SU.netSeen = r.list; SU.netCand = r.cand;
+      SU.netSeen = r.list;
       var box = $("#net-seen", root), inp = $("#se-net", root);
       if(box && tab === "settings") box.innerHTML = netSeenHtml(inp ? inp.value.trim() : (SU.settings.netIps || ""));
     }).catch(function(){});
@@ -4685,17 +4695,21 @@ var Teacher = (function(){
       return tcall("apiSaveSlots", slots).then(function(r){ SU = r; D = H1 = H2 = null; dropStats(); show(); toast("品目を保存しました"); });
     }
     if(t === "net-add"){
-      var inp = $("#se-net");
-      b.getAttribute("data-ip").split(",").forEach(function(ip){
-        if(!Domain.ipAllowed(ip, inp.value.trim() || "0.0.0.0/32")) inp.value = inp.value.trim() ? inp.value.trim() + ", " + ip : ip;
-      });
+      var inp = $("#se-net"), ip = b.getAttribute("data-ip");
+      if(!Domain.ipAllowed(ip, inp.value.trim() || "0.0.0.0/32")) inp.value = inp.value.trim() ? inp.value.trim() + ", " + ip : ip;
       t = "se-save";
     }
     if(t === "se-save"){
       var sn = $('[data-names][aria-pressed="true"]', root);
       return tcall("apiSaveSettings", {ratePct:Number($("#se-rate").value), streakMin:Number($("#se-streak").value),
                                        from:$("#se-from").value, showNames: !sn || sn.getAttribute("data-names") === "1",
-                                       netIps:$("#se-net").value.trim()})
+                                       netIps:$("#se-net").value.trim(),
+                                       open:{from:Domain.stampMinutes($("#so-from").value), to:Domain.stampMinutes($("#so-to").value),
+                                             days:$("#so-days").value.trim(),
+                                             breaks:$$("[data-brk]", root).map(function(x){
+                                               var v = $$("input", x);
+                                               return [x.getAttribute("data-brk"), v[0].value.trim(), v[1].value.trim()];
+                                             })}})
         .then(function(r){ SU = r; dropStats(); show(); toast("設定を保存しました"); });
     }
     if(t === "logs") return tcall("apiLogs").then(function(r){ logs = r.list; show(); });

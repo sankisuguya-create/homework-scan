@@ -172,8 +172,34 @@ function readSettingRows(){
     streakMin: isFinite(streak) && streak >= 1 ? Math.round(streak) : 3,
     showNames: kv["係の画面に氏名を出す"] !== "出さない",
     from: Domain.asDate(kv["集計の開始日"] || ""),
-    netIps: kv["校内のIP"] || ""
+    netIps: kv["校内のIP"] || "",
+    open: readOpen(kv)
   };
+}
+/* 係の画面を開ける時刻と閉じる日。行が無ければ Domain.OPEN（初期値）、空の行は「決めない」 */
+function readOpen(kv){
+  var D = Domain.OPEN;
+  var from = Domain.stampMinutes(kv["係の画面を開ける時刻"]), to = Domain.stampMinutes(kv["係の画面を閉じる時刻"]);
+  if(from == null || to == null || from >= to){ from = D.from; to = D.to; }
+  return {from:from, to:to, days:kv["係の画面を閉じる日"] || "", breaks:D.breaks.map(function(b){
+    var v = kv["係の画面を閉じる：" + b[0]];
+    if(v === undefined) return b.slice();
+    var p = v.split("〜");
+    return [b[0], (p[0] || "").trim(), (p[1] || "").trim()];
+  })};
+}
+/* 係の児童に名簿を渡してよいか。渡せないときは {closed:true,…} を返す（先生と、開いているときは null）。
+   ・時刻と日：登校日の開いている時間だけ
+   ・欠席：その日「休み」になっている係には渡さない（休んだ児童が家で開けるのを防ぐ）
+   画面で隠すのでなく、ここで止めるので、名簿は端末に届かない */
+function helperShut(who, graceMin, absences){
+  if(who.role === "staff") return null;
+  var rule = readSettings().open, why = Domain.shutWhy(P.now(), rule, graceMin), d0 = today(), no = 0;
+  if(!why){
+    readRoster().forEach(function(s){ if(s.email && s.email === who.email) no = s.no; });
+    if((absences || readAbsences()).some(function(a){ return a.date === d0 && a.no === no; })) why = {k:"absent"};
+  }
+  return why ? {closed:true, v:API_VER, why:why, open:rule} : null;
 }
 
 function today(){ return Domain.jstDate(P.now()); }
@@ -237,11 +263,11 @@ function helperState(ctx){
           roster: roster.map(function(s){ return {no:s.no, name: st.showNames ? s.name : ""}; }),
           cells:dv.cells, excused:dv.excused,
           absent: absences.filter(function(a){ return a.date === date; }).map(function(a){ return a.no; }),
-          net:st.netIps || ""};
+          net:st.netIps || "", open:st.open};
   out.rev = stateRev(out);
   return out;
 }
-/* 係の画面を使えるのは 8:00〜14:00（日本時間）。閉じている間は closed を返す。
+/* 係の画面を使えるのは登校日の決まった時間だけ（helperShut）。閉じている間は closed を返す。
    先生（staff）はいつでも見られる。端末側でも同じ時刻で閉じるので、
    オフラインでも「閉室中」にかわる。
    lastRev が一致し変更が無ければ {unchanged:true} のみ返す（0 RPC・最小転送）。 */
@@ -250,7 +276,8 @@ function apiToday(opened, lastRev){
   /* 画面を開いた記録は doGet でなく最初の1回の呼び出しで書く
      （doGet がシートを開かずに画面を返せるので、表示が早くなる） */
   if(opened) try{ log("係の画面を開いた", "", who.email); }catch(err){}
-  if(who.role === "helper" && !Domain.openAt(P.now())) return {closed:true, v:API_VER};
+  var shut = helperShut(who);
+  if(shut) return shut;
   var date = today(), st = null;
   try{
     var hit = P.cacheGet("hstate");
@@ -283,35 +310,12 @@ function apiNetSeen(ip){
 }
 function apiNetSeenList(){
   teacher();
-  var log = P.tail("操作記録", NET_TAIL);
-  return {v:API_VER, list:readNetSeen(log), cand:readNetCand(log)};
-}
-/* 係の端末が開いたときの外向きの IP を、制限の有無や開けたかどうかに関係なく残す（校内の IP の候補を出すため）。
-   端末は1日1回送る。受けるのは係の児童の、係の画面が開いている時間（平日 8:00〜14:00）だけ。
-   先生の画面には IP・人数・日数だけを返し、だれの端末かは返さない */
-var NET_USE = "係の端末のIP", NET_TAIL = 2000, NET_SPAN = 30;
-function apiNetUse(ip){
-  var who = guard();
-  if(who.role !== "helper" || !Domain.openAt(P.now())) return {v:API_VER, ok:false};
-  ip = String(ip || "").trim();
-  if(Domain.ip4num(ip) == null) ip = "";
-  var key = "netuse|" + who.email + "|" + today() + "|" + ip;
-  try{ if(P.cacheGet(key)) return {v:API_VER, ok:true}; }catch(err){}
-  log(NET_USE, ip || "IPを調べられなかった", who.email);
-  try{ P.cachePut(key, "1", 21600); }catch(err){}
-  return {v:API_VER, ok:true};
-}
-/* 直近30日の記録から候補を出す。閉じたときの記録も、同じ「係の端末の IP」なので数に入れる */
-function readNetCand(logRows){
-  var lo = Domain.addDays(today(), -NET_SPAN);
-  return Domain.netCandidates(logRows.filter(function(r){ return String(r[1]) === NET_USE || String(r[1]) === NET_SEEN; })
-    .map(function(r){ return {ip:String(r[2]).trim(), who:String(r[3]), date:Domain.asStamp(r[0]).slice(0, 10)}; })
-    .filter(function(r){ return r.date >= lo; }));
+  return {v:API_VER, list:readNetSeen()};
 }
 /* 操作記録の終わりの方から、閉じたときの IP を IP ごとにまとめる（新しい順に8件まで） */
-function readNetSeen(logRows){
+function readNetSeen(){
   var by = {};
-  logRows.forEach(function(r){
+  P.tail("操作記録", 500).forEach(function(r){
     if(String(r[1]) !== NET_SEEN) return;
     var ip = Domain.ip4num(String(r[2]).trim()) == null ? "" : String(r[2]).trim();
     var at = Domain.asStamp(r[0]);
@@ -343,7 +347,7 @@ function apiLogOpen(kind){
    上書きされるだけなので増えない。
    sentAt は端末が送った時の端末の時計。サーバの時計との差で、記録に残す時刻を直す
    （端末の時計がずれていても、押した時刻が大きくずれて残らない）。
-   係が書けるのは開いている時間（8:00〜14:00＋10分の猶予）できょうの分だけ。
+   係が書けるのは開いている時間（＋10分の猶予）できょうの分だけ。
    きょう以外の日を直すのは先生（教職員のアカウント）だけで、今年度（4/1〜）の日に限る。 */
 function apiMark(events, sentAt, opts){
   var who = guard();
@@ -358,7 +362,12 @@ function apiMark(events, sentAt, opts){
       if(e.abs === true || e.abs === false) hasAbsEv = true;
     }
   });
-  if(!isTeacher && !Domain.openAt(now, MARK_GRACE)) return {closed:true, v:API_VER, processed:processed};
+  var shut = helperShut(who, MARK_GRACE);
+  if(shut){
+    /* 時間外の分は捨てる。欠席扱いの間の分は端末に残させる（まちがいの「休み」を直したあとで届く） */
+    shut.processed = shut.why.k === "absent" ? [] : processed;
+    return shut;
+  }
   var skew = Number(sentAt);
   skew = isFinite(skew) && sentAt !== null && sentAt !== "" ? now - skew : 0;
   if(Math.abs(skew) > 8 * 86400000) skew = 0;
@@ -463,6 +472,9 @@ function apiMark(events, sentAt, opts){
     }
   });
   if(!absList) absList = readAbsences();
+  /* 自分を「休み」にした係には、ここから先の名簿を返さない */
+  shut = helperShut(who, MARK_GRACE, absList);
+  if(shut){ shut.processed = processed; return shut; }
   var onlyDay = !!(opts && opts.onlyDay && isTeacher);
   var out = {v:API_VER, processed:processed};
   if(!onlyDay){
@@ -615,10 +627,9 @@ function readHelpers(raw){
 function apiSetup(raw){
   teacher();
   if(!raw) preloadAll(["係"]);
-  var netLog = P.tail("操作記録", NET_TAIL);
   return {v:API_VER, roster:readRoster(raw), slots:readSlots(raw), exemptions:readExemptions(raw),
           helpers:readHelpers(raw),
-          settings:readSettings(raw), netSeen:readNetSeen(netLog), netCand:readNetCand(netLog),
+          settings:readSettings(raw), netSeen:readNetSeen(),
           icons:Domain.ITEM_ICONS, sheetUrl:P.sheetUrl(), today:today()};
 }
 
@@ -680,6 +691,24 @@ function apiSaveHelpers(nos, until){
   P.lock(function(){ P.replace("係", rows); });
   return apiSetup();
 }
+/* 開閉の決まりを確かめて「設定」の行にする。読めない値は保存しない（黙って開いたままにしない） */
+function openRows(o){
+  var from = Number(o.from), to = Number(o.to);
+  if(!(from >= 0 && to <= 1440 && from < to)) throw new Error("閉じる時刻は、開ける時刻より後にしてください。");
+  var by = {};
+  (o.breaks || []).forEach(function(b){ by[b[0]] = b; });
+  var rows = [["係の画面を開ける時刻", Domain.hhmm(from)], ["係の画面を閉じる時刻", Domain.hhmm(to)]];
+  Domain.OPEN.breaks.forEach(function(d){
+    var b = by[d[0]] || d, f = String(b[1] || "").trim(), t = String(b[2] || "").trim();
+    if((f || t) && !(Domain.asMD(f) && Domain.asMD(t)))
+      throw new Error(d[0] + "の日付が読めません。12/26 の形で、はじめとおわりの両方を入れてください。");
+    rows.push(["係の画面を閉じる：" + d[0], f ? f + "〜" + t : ""]);
+  });
+  var days = String(o.days || "").trim().slice(0, 500);
+  if(!Domain.parseDays(days)) throw new Error("「ほかに閉じる日」が読めません。11/4, 3/25〜4/7 の形で入れてください。");
+  rows.push(["係の画面を閉じる日", days]);
+  return rows;
+}
 function apiSaveSettings(s){
   teacher();
   s = s || {};
@@ -689,8 +718,8 @@ function apiSaveSettings(s){
     ["続けて出ていない日の目安", isFinite(streak) && streak >= 1 ? Math.round(streak) : 3],
     ["係の画面に氏名を出す", s.showNames === false ? "出さない" : "出す"],
     ["集計の開始日", Domain.asDate(s.from || "")],
-    ["校内のIP", String(s.netIps || "").slice(0, 500)]
-  ];
+    ["校内のIP", String(s.netIps || "").slice(0, 200)]
+  ].concat(openRows(s.open || readSettings(1).open));
   P.lock(function(){ P.replace("設定", rows); });
   return apiSetup();
 }
@@ -737,7 +766,7 @@ function apiStats(from, to, item, bundle){
 }
 function apiLogs(){
   teacher();
-  return {v:API_VER, list:P.tail("操作記録", 200).filter(function(r){ return String(r[1]) !== NET_USE; }).slice(-60).reverse().map(function(r){
+  return {v:API_VER, list:P.tail("操作記録", 60).reverse().map(function(r){
     return {at:Domain.asStamp(r[0]), kind:String(r[1]), detail:String(r[2]), who:String(r[3])};
   })};
 }

@@ -749,6 +749,7 @@ var Teacher = (function(){
   }
 
   /* ────────── 設定 ────────── */
+  function hm5(min){ return ("0" + Domain.hhmm(min)).slice(-5); }
   function settingsHtml(){
     var s = SU.settings;
     var h = '<div class="sec"><h2>' + icon("paper") + '画面のデザイン（この端末のみ）</h2>'
@@ -757,10 +758,24 @@ var Teacher = (function(){
       + '<label class="field">提出率（%）がこれより低い児童に印<input type="number" id="se-rate" min="1" max="100" value="' + s.ratePct + '" style="width:7em"></label>'
       + '<label class="field">連続未提出がこの日数以上で印<input type="number" id="se-streak" min="1" max="30" value="' + s.streakMin + '" style="width:7em"></label>'
       + '<label class="field">集計の開始日<input type="date" id="se-from" value="' + esc(s.from) + '"></label></div></div>';
+    var o = s.open;
+    h += '<div class="sec"><h2>' + icon("calendar") + '係の画面が開く日と時刻</h2>'
+      + '<p class="note">この時間の外では、係の端末に名簿を送りません。土日と祝日は自動で閉じます。'
+      + '「休み」が付いている係の端末も、その日は閉じます。先生はいつでも開けます。</p>'
+      + '<div class="line"><label class="field">開ける時刻<input type="time" id="so-from" value="' + hm5(o.from) + '"></label>'
+      + '<label class="field">閉じる時刻<input type="time" id="so-to" value="' + hm5(o.to) + '"></label></div>'
+      + '<p class="note">閉じる期間（毎年くり返します。日付は 12/26 の形。使わない行は空欄）</p><div class="so-brk">'
+      + o.breaks.map(function(b, i){
+          return '<div class="line" data-brk="' + esc(b[0]) + '"><b>' + esc(b[0]) + '</b>'
+            + '<input aria-label="' + esc(b[0]) + 'のはじめ" value="' + esc(b[1]) + '" placeholder="月/日"><span>〜</span>'
+            + '<input aria-label="' + esc(b[0]) + 'のおわり" value="' + esc(b[2]) + '" placeholder="月/日"></div>';
+        }).join("") + '</div>'
+      + '<div class="line"><label class="field">ほかに閉じる日（振替休業日など）<input id="so-days" value="' + esc(o.days) + '" placeholder="例 11/4, 2/10〜2/12" style="width:22em"></label></div>'
+      + '<div class="line"><button class="btn primary" data-t="se-save">' + icon("save") + '設定を保存</button></div></div>';
     h += '<div class="sec"><h2>' + icon("shield") + '係の画面を開けるネットワーク</h2>'
       + '<div class="line"><label class="field">校内の IP<input id="se-net" value="' + esc(s.netIps || "") + '" placeholder="例 203.0.113.5, 203.0.113.0/24" style="width:22em"></label></div>'
       + '<p class="note">空欄ならどこからでも開けます。設定すると係の画面はこの IP（edu-net）内からしか開けません。'
-      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。下の候補から足すか、校内で調べた外向きの IP を入力してください</p>'
+      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。校内で調べた外向きの IP を入力してください</p>'
       + '<div id="net-seen">' + netSeenHtml(s.netIps || "") + '</div></div>';
     h += '<div class="sec"><h2>' + icon("users") + '係の画面の氏名</h2><div class="chips">'
       + '<button class="pick" data-names="1" aria-pressed="' + s.showNames + '">表示する</button>'
@@ -829,28 +844,7 @@ var Teacher = (function(){
   }
   /* 係の端末が校外として閉じたときの IP（サーバの操作記録から）。
      児童の端末は先生の端末と出口の IP が違うことがあるので、実際に閉じた IP をここで足せるようにする */
-  /* 校内らしい IP の候補（係の端末が開いたときの IP の記録から）。許可は先生が押したときだけ */
-  function netCandHtml(spec){
-    var c = SU && SU.netCand;
-    if(!c) return '';
-    var fresh = c.list.filter(function(x){ return !spec || !Domain.ipAllowed(x.ip, spec); });
-    var rule = '別々の係 ' + Domain.NET_PEOPLE + '人以上が、' + Domain.NET_DAYS + '日以上使った IP';
-    var h = '<h3 class="net-h">校内らしい IP の候補</h3>';
-    if(!c.list.length) h += '<p class="note">まだ候補がありません（直近30日のうち記録があるのは ' + c.days + '日）。' + rule + 'が、ここに出ます。</p>';
-    else h += '<p class="note">' + rule + 'です（直近30日）。' + (!spec && fresh.length ? '許可に追加すると制限が始まり、許可に無い IP からは開けなくなります。' : '') + '</p>'
-      + '<table class="tbl netseen"><thead><tr><th>IP</th><th class="num">係</th><th class="num">日数</th><th>最後</th><th></th></tr></thead><tbody>'
-      + c.list.map(function(x){
-          return '<tr><td>' + esc(x.ip) + '</td><td class="num">' + x.people + '人</td><td class="num">' + x.days + '日</td><td>' + esc(x.last.slice(5).replace("-", "/")) + '</td><td>'
-            + (fresh.indexOf(x) < 0 ? '許可済み' : '<button class="btn" data-t="net-add" data-ip="' + esc(x.ip) + '">' + icon("plus") + '許可に追加して保存</button>') + '</td></tr>';
-        }).join("") + '</tbody></table>'
-      + (fresh.length > 1 ? '<div class="line"><button class="btn primary" data-t="net-add" data-ip="' + fresh.map(function(x){ return esc(x.ip); }).join(",") + '">' + icon("plus") + '候補 ' + fresh.length + '件をまとめて許可に追加して保存</button></div>' : '');
-    return h + (c.other ? '<p class="note">ほかに ' + c.other + '件の IP がありましたが、人数か日数が足りないので候補にしていません。</p>' : '')
-      + (c.fail ? '<p class="note">IP を調べられなかった係が ' + c.fail + '人います。制限を始めると、その端末では開けないことがあります。</p>' : '');
-  }
   function netSeenHtml(spec){
-    return netCandHtml(spec) + netClosedHtml(spec);
-  }
-  function netClosedHtml(spec){
     var list = (SU && SU.netSeen) || [];
     if(!list.length) return '';
     return '<p class="note">係の端末が校外として閉じたとき、その端末から見えた IP（新しい順）</p>'
@@ -871,7 +865,7 @@ var Teacher = (function(){
   function netSeenRefresh(){
     call("apiNetSeenList").then(function(r){
       if(!SU || !r) return;
-      SU.netSeen = r.list; SU.netCand = r.cand;
+      SU.netSeen = r.list;
       var box = $("#net-seen", root), inp = $("#se-net", root);
       if(box && tab === "settings") box.innerHTML = netSeenHtml(inp ? inp.value.trim() : (SU.settings.netIps || ""));
     }).catch(function(){});
@@ -926,17 +920,21 @@ var Teacher = (function(){
       return tcall("apiSaveSlots", slots).then(function(r){ SU = r; D = H1 = H2 = null; dropStats(); show(); toast("品目を保存しました"); });
     }
     if(t === "net-add"){
-      var inp = $("#se-net");
-      b.getAttribute("data-ip").split(",").forEach(function(ip){
-        if(!Domain.ipAllowed(ip, inp.value.trim() || "0.0.0.0/32")) inp.value = inp.value.trim() ? inp.value.trim() + ", " + ip : ip;
-      });
+      var inp = $("#se-net"), ip = b.getAttribute("data-ip");
+      if(!Domain.ipAllowed(ip, inp.value.trim() || "0.0.0.0/32")) inp.value = inp.value.trim() ? inp.value.trim() + ", " + ip : ip;
       t = "se-save";
     }
     if(t === "se-save"){
       var sn = $('[data-names][aria-pressed="true"]', root);
       return tcall("apiSaveSettings", {ratePct:Number($("#se-rate").value), streakMin:Number($("#se-streak").value),
                                        from:$("#se-from").value, showNames: !sn || sn.getAttribute("data-names") === "1",
-                                       netIps:$("#se-net").value.trim()})
+                                       netIps:$("#se-net").value.trim(),
+                                       open:{from:Domain.stampMinutes($("#so-from").value), to:Domain.stampMinutes($("#so-to").value),
+                                             days:$("#so-days").value.trim(),
+                                             breaks:$$("[data-brk]", root).map(function(x){
+                                               var v = $$("input", x);
+                                               return [x.getAttribute("data-brk"), v[0].value.trim(), v[1].value.trim()];
+                                             })}})
         .then(function(r){ SU = r; dropStats(); show(); toast("設定を保存しました"); });
     }
     if(t === "logs") return tcall("apiLogs").then(function(r){ logs = r.list; show(); });

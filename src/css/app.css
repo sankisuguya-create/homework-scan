@@ -354,8 +354,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 @keyframes ldots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
 @media (prefers-reduced-motion:reduce){.ldots::after{animation:none;content:'...'}}
 /* 係の端末が閉じたときの IP の一覧：IP・回数・最後は折り返さない（説明の列だけ折り返す） */
-#net-seen{display:grid;gap:8px;justify-items:start}
-.net-h{margin:8px 0 0;font-size:20px}
 .tbl.netseen th:nth-child(-n+3),.tbl.netseen td:nth-child(-n+3){white-space:nowrap}
 
 /* ================= 品目の色（先生の画面） =================
@@ -388,3 +386,9 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .tab[aria-pressed="true"]{background:#fff;border:3px solid #16213D}
 @media (max-width:600px){.tgroups{flex-basis:100%}.tgroups button{font-size:15px;gap:4px;min-height:48px}.tgroups .ic{width:18px;height:18px}
   .teacher .tbar .btn{min-height:48px;font-size:16px;margin-left:auto}.teacher .tab{width:112px;font-size:15px}}
+
+/* 係の画面が開く日と時刻（設定） */
+.so-brk{display:grid;gap:8px;justify-items:start}
+.so-brk .line{align-items:center;margin:0}
+.so-brk b{width:4em}
+.so-brk input{width:6em;min-height:48px;padding:8px 10px;font-size:20px;font-weight:700;border-radius:12px;border:1.5px solid rgba(22,33,61,.3);background:rgba(255,255,255,.7)}

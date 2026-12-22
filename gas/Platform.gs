@@ -242,8 +242,8 @@ function setupSheets(){
 
 /* ------------------------------------------------------------------
    入口。通らない人には画面もデータも渡さない。
-   CacheService に今日の状態が載っていれば boot.init に埋め込み、
-   シートを開かずに初回表示の往復をゼロにする。
+   名簿はページに埋め込まない（ページの控えとして端末に残さないため）。
+   画面が開いてから apiToday で取り、サーバが時刻・休業日・欠席を見て渡すか決める。
 ------------------------------------------------------------------ */
 function doGet(e){
   var w = Gate.who();
@@ -251,15 +251,6 @@ function doGet(e){
   var q = (e && e.parameter) || {};
   var view = (w.role === "staff" && q.view === "teacher") ? "teacher" : "helper";
   var boot = {view:view, role:w.role, v:API_VER};
-  if(view === "helper" && (w.role === "staff" || Domain.openAt(P.now()))){
-    try{
-      var raw = P.cacheGet("hstate");
-      if(raw){
-        var st = JSON.parse(raw);
-        if(st && st.date === Domain.jstDate(P.now())) boot.init = st;
-      }
-    }catch(err){}
-  }
   var t = HtmlService.createTemplateFromFile("Index");
   t.boot = JSON.stringify(boot);
   return withIcon_(t.evaluate()
