@@ -312,7 +312,7 @@ console.log("■ 先生が品目・名簿・過去の日を直す");
   ok("設定を保存", se.settings.ratePct === 70 && se.settings.streakMin === 2 && se.settings.from === "2026-09-01"
      && se.settings.netIps === "203.0.113.0/24, 210.1.2.3", se.settings);
   ok("氏名を出さない設定では係の画面に名前が来ない", s.apiToday().roster.every(r => r.name === ""));
-  ok("係の画面に校内のIPの設定が届く", s.apiToday().net === "203.0.113.0/24, 210.1.2.3");
+  ok("校内のIPの設定は画面に送らない", !/203\.0\.113|210\.1\.2/.test(JSON.stringify(s.apiToday())));
 }
 
 console.log("■ 分析");
@@ -545,9 +545,10 @@ console.log("■ 欠席・休業日の係には名簿を送らない");
   const A = "12345678@kyoiku.edu.nishi.or.jp", B = "12345679@kyoiku.edu.nishi.or.jp", SEN = "tanaka@edu.nishi.or.jp";
   s.P.replace("名簿", [[A, 3, 1, 1, "あおの"], [B, 3, 1, 2, "いしの"], [3, "うえの"]]);
   s.EMAIL = SEN; s.apiSaveHelpers([1, 2]);
-  const hid = r => r.closed === true && !/の"/.test(JSON.stringify(r).replace(/冬|夏|春/g, "")) && !/あおの|いしの|うえの/.test(JSON.stringify(r));
+  s.apiSaveSettings({ratePct:80, streakMin:3, showNames:true, from:"", netIps:"203.0.113.5"});
+  const IN = "203.0.113.5", hid = r => r.closed === true && !/の"/.test(JSON.stringify(r).replace(/冬|夏|春/g, "")) && !/あおの|いしの|うえの/.test(JSON.stringify(r));
   s.EMAIL = A;
-  ok("登校していれば氏名つきで見える", /あおの/.test(JSON.stringify(s.apiToday())));
+  ok("登校していれば氏名つきで見える", /あおの/.test(JSON.stringify(s.apiToday(false, "", IN))));
   s.EMAIL = SEN; s.apiSetAbsent(day, [1]);
   s.EMAIL = A;
   const ab = s.apiToday();
@@ -577,6 +578,34 @@ console.log("■ 欠席・休業日の係には名簿を送らない");
   ok("読めない日付・逆の時刻は保存しない", /冬休み/.test(throws(() => set({breaks:[["冬休み", "12/26", ""]]})) || "") && /後にして/.test(throws(() => set({to:400})) || "")
      && /ほかに閉じる日/.test(throws(() => set({days:"あした"})) || "") && s.apiSetup().settings.open.to === 600);
   ok("ページに名簿を埋め込まない", !/hstate|boot\.init/.test(require("fs").readFileSync(__dirname + "/../gas/Platform.gs", "utf8").split("function doGet")[1]));
+}
+
+console.log("■ 係の氏名は校内と分かった端末にだけ送る");
+{
+  const s = load({gate:true}), day = "2026-09-25", KID = "12345678@kyoiku.edu.nishi.or.jp", SEN = "tanaka@edu.nishi.or.jp";
+  s.P._reset(); s.P._setNow(JST(day, "08:30"));
+  s.P.replace("名簿", [[KID, 3, 1, 1, "あおの"], [2, "いしの"]]);
+  s.EMAIL = SEN; s.apiSaveHelpers([1]);
+  const set = (ips, show) => { s.EMAIL = SEN; s.apiSaveSettings({ratePct:80, streakMin:3, showNames:show !== false, from:"", netIps:ips}); s.EMAIL = KID; };
+  const has = r => /あおの|いしの/.test(JSON.stringify(r)), IN = "203.0.113.5", OUT = "198.51.100.7";
+  s.EMAIL = KID;
+  let r = s.apiToday(false, "", IN);
+  ok("校内のIPが未登録なら番号だけ", !has(r) && r.names === "unset" && r.roster.length === 2 && r.roster[1].no === 2, r);
+  set(IN);
+  r = s.apiToday(false, "", IN);
+  ok("登録した IP の端末には氏名を送る", has(r) && r.names === "on");
+  const out = s.apiToday(false, r.rev, OUT);
+  ok("校外に移ると、変わりなしにせず番号だけを返す", !out.unchanged && !has(out) && out.names === "net", out);
+  ok("同じ状態なら変わりなし", s.apiToday(false, out.rev, OUT).unchanged === true);
+  ok("IP を伝えない・読めない・一覧をまねた文字は番号だけ", [undefined, "", "x", "203.0.113.5, 1.1.1.1", null, {}].every(v => !has(s.apiToday(false, "", v))));
+  ok("キャッシュに先生や校内の応答が載っていても漏れない", (s.EMAIL = SEN, has(s.apiToday())) && (s.EMAIL = KID, !has(s.apiToday(false, "", OUT))));
+  const ev = [{id:"n-000001", date:day, no:2, slot:1, op:"on", at:JST(day, "08:30")}];
+  const m = s.apiMark(ev, null, {ip:OUT});
+  ok("番号だけでも入力できる。応答にも氏名は無い", m.state.cells["2:1"] === "on" && !has(m), m);
+  ok("校内からの入力の応答には氏名がある", has(s.apiMark(ev, null, {ip:IN})) && !has(s.apiMark(ev)));
+  ok("登録した IP は端末に送らない", !JSON.stringify([out, m, s.apiToday(false, "", OUT)]).includes(IN));
+  set(IN, false);
+  ok("「表示しない」なら校内でも番号だけ", !has(s.apiToday(false, "", IN)));
 }
 
 console.log("■ 今日と明日を1回で（apiTeacherHome）");
@@ -612,7 +641,7 @@ console.log("■ 係の端末が校外として閉じたときの IP（apiNetSee
   ok("よそのアカウントは記録できない", !!throws(() => s.apiNetSeen("1.2.3.4")));
   s.EMAIL = SEN;
   const seen = s.apiSetup().netSeen;
-  ok("先生の設定に IP ごとにまとめて出る", seen.length === 2 && seen.some(x => x.ip === "198.51.100.7" && x.n === 1)
+  ok("先生の設定に IP ごとにまとめて出る", seen.length === 2 && seen.some(x => x.ip === "198.51.100.7" && x.n === 1 && x.people === 1)
      && seen.some(x => x.ip === "" && x.n === 1), seen);
   ok("設定タブ用の軽い取り直しも同じ一覧", JSON.stringify(s.apiNetSeenList().list) === JSON.stringify(seen));
   s.EMAIL = KID;

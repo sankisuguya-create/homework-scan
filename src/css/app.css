@@ -134,6 +134,7 @@ button{cursor:pointer;touch-action:manipulation}
 .helper .hbar{min-height:36px;gap:8px;padding:4px 8px;flex-shrink:0}
 .helper .hbar .date{font-size:17px}
 .helper .hbar .title{font-size:11px;gap:4px}
+.helper .net.numonly{background:var(--soft);font-size:13px}
 .helper .net{font-size:12px;gap:3px;padding:3px 6px}
 .helper .net .ic{width:16px;height:16px}
 .helper .tbtn{min-height:32px;font-size:12px;padding:2px 8px;gap:4px}

@@ -772,13 +772,13 @@ var Teacher = (function(){
         }).join("") + '</div>'
       + '<div class="line"><label class="field">ほかに閉じる日（振替休業日など）<input id="so-days" value="' + esc(o.days) + '" placeholder="例 11/4, 2/10〜2/12" style="width:22em"></label></div>'
       + '<div class="line"><button class="btn primary" data-t="se-save">' + icon("save") + '設定を保存</button></div></div>';
-    h += '<div class="sec"><h2>' + icon("shield") + '係の画面を開けるネットワーク</h2>'
+    h += '<div class="sec"><h2>' + icon("shield") + '係の画面に氏名を出すネットワーク</h2>'
       + '<div class="line"><label class="field">校内の IP<input id="se-net" value="' + esc(s.netIps || "") + '" placeholder="例 203.0.113.5, 203.0.113.0/24" style="width:22em"></label></div>'
-      + '<p class="note">空欄ならどこからでも開けます。設定すると係の画面はこの IP（edu-net）内からしか開けません。'
-      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。校内で調べた外向きの IP を入力してください</p>'
+      + '<p class="note">' + (s.netIps ? '係の画面は番号だけが基本で、この IP の端末にだけ氏名が出ます。' : '<b>未登録なので、係の画面は番号だけです。</b>校内の IP を登録すると、その端末にだけ氏名が出ます。')
+      + '校内 Wi-Fi の端末で係の画面を開くと、下に IP が出ます。手で入れるときはカンマ区切り、範囲は /24 の形です</p>'
       + '<div id="net-seen">' + netSeenHtml(s.netIps || "") + '</div></div>';
     h += '<div class="sec"><h2>' + icon("users") + '係の画面の氏名</h2><div class="chips">'
-      + '<button class="pick" data-names="1" aria-pressed="' + s.showNames + '">表示する</button>'
+      + '<button class="pick" data-names="1" aria-pressed="' + s.showNames + '">校内で表示する</button>'
       + '<button class="pick" data-names="0" aria-pressed="' + !s.showNames + '">表示しない（番号のみ）</button></div>'
       + '<div class="line"><button class="btn primary" data-t="se-save">' + icon("save") + '設定を保存</button></div></div>';
     h += '<div class="sec"><h2>' + icon("clock") + '操作記録（新しい順）</h2>'
@@ -847,16 +847,16 @@ var Teacher = (function(){
   function netSeenHtml(spec){
     var list = (SU && SU.netSeen) || [];
     if(!list.length) return '';
-    return '<p class="note">係の端末が校外として閉じたとき、その端末から見えた IP（新しい順）</p>'
-      + '<table class="tbl netseen"><thead><tr><th>IP</th><th class="num">回数</th><th>最後</th><th></th></tr></thead><tbody>'
+    return '<p class="note">番号だけになった係の端末の IP（新しい順）。校内で開いた時刻と合うものだけを登録してください。係が1人だけの IP は、家の回線かもしれません</p>'
+      + '<table class="tbl netseen"><thead><tr><th>IP</th><th class="num">係</th><th>最後</th><th></th></tr></thead><tbody>'
       + list.map(function(x){
           var last = esc(String(x.last).slice(5, 16).replace("-", "/"));
-          if(!x.ip) return '<tr><td>調べられなかった</td><td class="num">' + x.n + '</td><td>' + last + '</td>'
-            + '<td class="note">端末のフィルタが api.ipify.org と ipv4.icanhazip.com を止めていると、IP を調べられずに閉じます。'
-            + 'この2つを通してもらうか、上の欄を空にしてください</td></tr>';
+          if(!x.ip) return '<tr><td>調べられなかった</td><td class="num">' + x.people + '人</td><td>' + last + '</td>'
+            + '<td class="note">端末のフィルタが api.ipify.org と ipv4.icanhazip.com を止めていると、校内でも番号だけになります。'
+            + 'この2つを通してもらう必要があります</td></tr>';
           var ok = spec && Domain.ipAllowed(x.ip, spec);
-          return '<tr><td>' + esc(x.ip) + '</td><td class="num">' + x.n + '</td><td>' + last + '</td><td>'
-            + (ok ? '許可済み' : '<button class="btn" data-t="net-add" data-ip="' + esc(x.ip) + '">' + icon("plus") + '許可に追加して保存</button>')
+          return '<tr><td>' + esc(x.ip) + '</td><td class="num">' + x.people + '人</td><td>' + last + '</td><td>'
+            + (ok ? '登録済み' : '<button class="btn" data-t="net-add" data-ip="' + esc(x.ip) + '">' + icon("plus") + '校内として登録</button>')
             + '</td></tr>';
         }).join("") + '</tbody></table>';
   }

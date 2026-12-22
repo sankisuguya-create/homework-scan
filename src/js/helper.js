@@ -9,8 +9,8 @@
      つながらなくても印は消えず、つながったときにまとめて送る。
    ■ 係の画面が使えるのは登校日の決まった時間（初期値 8:00〜14:00）。その外は「閉室中」。
      端末の時計で決めるので、オフラインでも時刻になれば閉じる。閉じたら名簿を手放す。
-     「校内のIP」がせっていに入っていると、校外のネットワークでは開けない
-     （端末が自分の外IPを調べて、校内のIPと合うか見る。先生には関門なし）
+   ■ 氏名は、校内と分かった端末にだけサーバが送る。それまでは番号だけで使える
+     （端末が自分の外向きの IP を調べてサーバに伝える。判定はサーバの forHelper）
 ================================================================== */
 /* マスの状態の字と呼び名は Domain.MARKS が正本。
    「まだ」（空白）は画面だけの表示なのでここで足す */
@@ -36,12 +36,13 @@ var Helper = (function(){
   var online = true, busy = false, reqNo = 0, applied = 0, timer = null, backoff = 0, kickT = null;
   var root = null, active = false, n = 0, opts = {};
   var gateT = null, closedServer = false;
-  var netOk = null, netT = null;
+  var netT = null;
   var cellEls = {}, whoEls = {};
   /* 外向きの IP を調べる窓口。どちらも IPv4 だけを返す
      （icanhazip.com は IPv6 を返すことがあり、IPv4 の許可リストと合わずに閉じていた） */
   var NET_PROBE = ["https://api.ipify.org?format=json", "https://ipv4.icanhazip.com/"];
-  var netIp = null, netSent = {}, netSpec = null;   /* netSpec: netOk を決めたときの「校内のIP」 */   /* netIp: 調べた IP（"" は調べられなかった）。netSent: 先生へ知らせた結果 */
+  /* netIp: 調べた IP（null は まだ、"" は調べられない）。sentIp: 直前の通信で伝えた IP。netSent: 先生へ知らせた結果 */
+  var netIp = null, sentIp = "", netSent = {}, netAt = 0, netMiss = 0;
   var TAP_DEBOUNCE = 450;
 
   /* 名簿（児童の氏名）は端末のどこにも保存しない。前の版が残した分も消す。
@@ -125,8 +126,7 @@ var Helper = (function(){
         saveQueue();
       }
       if(my > applied && st && st.date){ applied = my; S = st; takeRule(st.open); }
-      if(netRequired() && netOk === null) netCheck();   /* 「校内のIP」が入っていたら確かめる */
-      else if(netRequired() && netIp !== null && S.net !== netSpec) netEval();   /* 先生が許可を変えたら、調べ直さずに判定し直す */
+      if(S && (S.names === "net" || S.names === "unset") && netIp !== null && sentIp === netIp) netReport(netIp);
       render();
       return r;
     }, function(err){
@@ -149,10 +149,15 @@ var Helper = (function(){
     if(busy) return Promise.resolve();
     busy = true;
     var p;
-    if(queue.length) p = request("apiMark", [queue.slice(0, 200), Date.now()]);
-    else { p = request("apiToday", [false, S ? S.rev : ""]); }
-    return p.then(function(){ busy = false; if(queue.length && !closedServer) return sync(); },
-                  function(){ busy = false; });
+    sentIp = netIp || "";
+    if(queue.length) p = request("apiMark", [queue.slice(0, 200), Date.now(), {ip:sentIp}]);
+    else { p = request("apiToday", [false, S ? S.rev : "", sentIp]); }
+    return p.then(function(){
+      busy = false;
+      if(closedServer) return;
+      /* 送っている間に IP が分かった（変わった）ら、続けて取り直す */
+      if(queue.length || (!opts.staff && (netIp || "") !== sentIp)) return sync();
+    }, function(){ busy = false; });
   }
   function schedule(){
     clearTimeout(timer);
@@ -161,7 +166,7 @@ var Helper = (function(){
     if(!active || document.hidden) return;
     /* 欠席扱いで閉じたときだけ、1分ごとに確かめる（まちがいを直したら自分で開く） */
     if(openNow() && why && why.k === "absent"){ timer = setTimeout(kick, 60000); return; }
-    if(closedNow() || netBlocked()) return;
+    if(closedNow()) return;
     timer = setTimeout(function(){ sync().then(schedule, schedule); }, backoff || (queue.length ? 1500 : 15000));
   }
   function kick(){ clearTimeout(kickT); kickT = null; sync().then(schedule, schedule); }
@@ -171,9 +176,7 @@ var Helper = (function(){
     kickT = setTimeout(kick, TAP_DEBOUNCE);
   }
 
-  /* ── 校内ネットワークの確認（係のみ。「校内のIP」が空なら制限なし） ── */
-  function netRequired(){ return !opts.staff && !!(S && S.net); }
-  function netBlocked(){ return netRequired() && netOk === false; }
+  /* ── 端末の外向きの IP（係のみ。サーバが校内かどうかを決める材料） ── */
   function probeIp(i){
     return fetch(NET_PROBE[i], {cache:"no-store"}).then(function(r){ return r.text(); }).then(function(t){
       var m = /\d{1,3}(?:\.\d{1,3}){3}/.exec(t);
@@ -182,51 +185,25 @@ var Helper = (function(){
     });
   }
   function netCheck(){
-    if(!active || opts.staff) return;
     clearTimeout(netT);
-    if(!netRequired()){ netOk = null; }
-    else if(!closedNow()){
-      probeIp(0).catch(function(){ return probeIp(1); }).then(function(ip){
-        var was = netOk;
-        netIp = ip; netSpec = S.net;
-        netOk = Domain.ipAllowed(ip, S.net);
-        if(!netOk) netReport(ip);
-        /* 閉じるときは残りを送ってから。閉じている間も確かめ直すたびに表を取り直す
-           （先生が許可に足したら、開きっぱなしの端末もここで開く。閉じている間は他の通信をしない） */
-        if(netOk === false) sync().then(render, render);
-        if(netOk === true && was === false) kick();
-        render();
-        netNext();
-      }, function(){
-        /* どの窓口にも届かない＝確かめられないので閉じる（切れていても同じ見え方） */
-        netIp = ""; netSpec = S.net;
-        netOk = false;
-        netReport("");
-        sync().then(render, render);   /* 先生が制限を空にしたら開く（つながっていなければ何も起きない） */
-        render();
-        netNext();
-      });
-      return;
-    }
-    netNext();
+    if(!active || opts.staff || closedNow()) return Promise.resolve();
+    netAt = Date.now();
+    return probeIp(0).catch(function(){ return probeIp(1); }).then(function(ip){
+      netMiss = 0; setIp(ip); netNext(600000);
+    }, function(){
+      /* 1回の失敗では氏名を消さない。2回続いたら校内と確かめられないものとして扱う */
+      if(++netMiss >= 2 || netIp === null) setIp("");
+      netNext(45000);
+    });
   }
-  /* 次に確かめる時刻は、結果が出てから決める（調べる前の netOk で決めると、
-     最初に閉じたあと10分待っていた）。閉じている間は45秒ごと、開いていれば10分ごと */
-  function netNext(){
-    clearTimeout(netT);
-    if(active) netT = setTimeout(netCheck, netOk === false ? 45000 : 600000);
+  function setIp(ip){
+    var was = netIp;
+    netIp = ip;
+    if(S && was !== ip) kick();
   }
+  function netNext(ms){ clearTimeout(netT); if(active) netT = setTimeout(netCheck, ms); }
 
-  /* 調べてある IP で、いまの「校内のIP」に合うか決め直す（通信なし） */
-  function netEval(){
-    var was = netOk;
-    netSpec = S.net;
-    netOk = netIp ? Domain.ipAllowed(netIp, S.net) : false;
-    if(netOk && was === false) kick();
-  }
-
-  /* 閉じたときの IP を先生の設定に出すため、サーバの操作記録に残す（同じ結果は1ページで1回）。
-     校外で通信できなければ届かないが、それでよい（校内で閉じたときを知りたい） */
+  /* 番号だけになったときの IP を先生の設定に出すため、サーバの操作記録に残す（同じ結果は1ページで1回） */
   function netReport(ip){
     if(netSent[ip]) return;
     netSent[ip] = true;
@@ -348,6 +325,10 @@ var Helper = (function(){
     return disp;
   }
 
+  /* 氏名が無いわけ。校内の Wi-Fi につなげば出るときだけ知らせる */
+  function numOnlyHtml(){
+    return S.names === "net" ? '<div class="net numonly">がっこうの Wi-Fi に つなぐと なまえが でます</div>' : '';
+  }
   function netHtml(){
     return online
       ? '<div class="net" title="保存できています">' + icon("cloud") + '<span class="sr">保存できています</span></div>'
@@ -409,7 +390,7 @@ var Helper = (function(){
      集計・接続表示だけを書き直す（字の大きさの自動調整 fitWho も走らせない）。 */
   var last = null;   /* {fp, cells, abs, sum, net}：いま画面に出ている状態 */
   function fingerprint(){
-    return S.date + "|" + (opts.staff ? "t" : "h")
+    return S.date + "|" + (opts.staff ? "t" : "h") + (S.names || "")
       + "|" + S.items.map(function(i){ return i.slot + "," + i.name + "," + i.icon + "," + (i.color || ""); }).join(";")
       + "|" + S.roster.map(function(r){ return r.no + "," + (r.name || ""); }).join(";")
       + "|" + Object.keys(S.excused || {}).sort().join(";");
@@ -479,7 +460,7 @@ var Helper = (function(){
     }
     if(online !== last.net){
       last.net = online;
-      var nel = root.querySelector(".net"); if(nel) nel.outerHTML = netHtml();
+      var nel = root.querySelector(".net:not(.numonly)"); if(nel) nel.outerHTML = netHtml();
     }
     for(var di = 0; di < dirtyPanes.length; di++) fitWho(dirtyPanes[di]);
   }
@@ -487,7 +468,6 @@ var Helper = (function(){
   function render(){
     if(!root || !active) return;
     if(closedNow()){ S = null; root.innerHTML = closedHtml(); last = null; return; }   /* 閉じたら名簿を手放す */
-    if(netBlocked()){ root.innerHTML = offnetHtml(); last = null; return; }
     if(!S){ root.innerHTML = '<div class="helper"><div class="none">' + icon("sync") + 'よみこみ中<span class="ldots" aria-hidden="true"></span></div></div>'; last = null; return; }
     var cells = view(), abs = absView();
     var fp = fingerprint();
@@ -495,7 +475,7 @@ var Helper = (function(){
 
     var head = '<div class="hbar"><div class="date">' + esc(dateLabel(S.date, S.wd)) + '</div>'
       + '<div class="title">' + icon("check") + 'しゅくだい チェック</div><div class="grow"></div>'
-      + (S.roster.length && S.items.length ? legend() : '') + netHtml()
+      + (S.roster.length && S.items.length ? legend() : '') + numOnlyHtml() + netHtml()
       + (opts.staff ? '<button class="btn tbtn" data-act="teacher">' + icon("gear") + '先生の画面</button>' : '') + '</div>';
 
     var body;
@@ -515,7 +495,8 @@ var Helper = (function(){
          デモ版の #selfcheck が3列・行容量・集計チップを機械で確かめる（src/js/selfcheck.js）
          元の名前列（1.8fr）の幅を半分にし、空いた幅を提出物へ配分する */
       var nameFr = .9 * S.items.length / (S.items.length + .9);
-      var cols = "22px minmax(36px," + nameFr + "fr) repeat(" + S.items.length + ",minmax(0,1fr))";
+      var nameCol = "minmax(36px," + nameFr + "fr)";   /* 番号だけの時は、名前の幅を番号に回して大きく見せる（品目の列は動かない） */
+      var cols = (named ? "22px " + nameCol : nameCol + " 22px") + " repeat(" + S.items.length + ",minmax(0,1fr))";
       var rows = Math.ceil(roster.length / 3);
       for(var i = 0; i < 3; i++){
         panes.push(paneHtml(roster.slice(i * rows, (i + 1) * rows), rows, cols, cells, named, abs, disp));
@@ -563,21 +544,14 @@ var Helper = (function(){
     }
   }
 
-  function offnetHtml(){
-    return '<div class="helper"><div class="closed"><div class="mark">閉室中</div>'
-      + '<p class="msg">がっこうの ネットワークから ひらいてください</p>'
-      + '<p class="sub">つかえるのは 校内（edu-net）からだけ</p>'
-      /* 先生が原因を見分けるための小さな表示（IP が許可と違う／調べる窓口に届かない） */
-      + (netIp === null ? '' : '<p class="sub netip">' + (netIp ? 'この たんまつの IP：' + esc(netIp) : 'IP を しらべられませんでした') + '</p>')
-      + '</div></div>';
-  }
-
   function mount(el, o){
-    root = el; opts = o || {}; active = true; closedServer = false; netOk = null; last = null;
+    root = el; opts = o || {}; active = true; closedServer = false; last = null;
     render();
     sendOpenLog();
-    kick();
-    gate(); netCheck();
+    gate();
+    /* IP が分かってから1回で氏名つきの表を取る。遅ければ待たずに番号だけで始める */
+    if(opts.staff) kick();
+    else Promise.race([netCheck(), new Promise(function(done){ setTimeout(done, 1200); })]).then(function(){ if(active) kick(); });
   }
   function unmount(){
     if(queue.length) kick();
@@ -593,7 +567,7 @@ var Helper = (function(){
   document.addEventListener("visibilitychange", function(){
     if(!active) return;
     if(document.hidden){ if(queue.length) kick(); }
-    else{ if(closedNow()) render(); kick(); }   /* 眠っている間に閉室になっていたら、通信を待たずに消す */
+    else{ if(closedNow()) render(); if(Date.now() - netAt > 60000) netCheck(); kick(); }   /* 眠っている間に閉室になっていたら、通信を待たずに消す */
   });
   window.addEventListener("pagehide", function(){ if(queue.length) kick(); });
   window.addEventListener("online", function(){ if(active){ kick(); netCheck(); } });

@@ -24,7 +24,7 @@ var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した
 /* サーバ側の版。画面（src/js/core.js の WANT_VER）と数を揃える。
    デプロイは Index.html＋.gs の手貼りなので、片方だけ古い組み合わせがあり得る。
    api の応答と boot に v で載せ、ずれていたら画面側が警告を出す */
-var API_VER = 3;
+var API_VER = 4;
 
 /* ── 関門 ───────────────────────────────── */
 /* 教職員、または「係」シートの児童（期限内）。どちらでもなければ例外 */
@@ -263,7 +263,7 @@ function helperState(ctx){
           roster: roster.map(function(s){ return {no:s.no, name: st.showNames ? s.name : ""}; }),
           cells:dv.cells, excused:dv.excused,
           absent: absences.filter(function(a){ return a.date === date; }).map(function(a){ return a.no; }),
-          net:st.netIps || "", open:st.open};
+          open:st.open};
   out.rev = stateRev(out);
   return out;
 }
@@ -271,7 +271,7 @@ function helperState(ctx){
    先生（staff）はいつでも見られる。端末側でも同じ時刻で閉じるので、
    オフラインでも「閉室中」にかわる。
    lastRev が一致し変更が無ければ {unchanged:true} のみ返す（0 RPC・最小転送）。 */
-function apiToday(opened, lastRev){
+function apiToday(opened, lastRev, ip){
   var who = guard();
   /* 画面を開いた記録は doGet でなく最初の1回の呼び出しで書く
      （doGet がシートを開かずに画面を返せるので、表示が早くなる） */
@@ -290,14 +290,29 @@ function apiToday(opened, lastRev){
     st = helperState();
     try{ P.cachePut("hstate", JSON.stringify(st), 120); }catch(err){}
   }
+  st = forHelper(st, who, ip);
   if(lastRev && st.rev === lastRev) return {v:API_VER, unchanged:true, rev:st.rev};
   return st;
 }
+/* 係に返す形にする。既定は番号だけで、氏名を付けるのは「校内と分かった端末」だけ。
+   端末が伝えた外向きの IP が、先生の登録した「校内のIP」に合ったら校内とみなす
+   （Apps Script はアクセス元を見られないので、IP は端末の申告。知識があれば偽れる）。
+   許可の一覧は端末に送らない。names は氏名が無い理由：
+     on=付けた／off=先生が表示しない設定／unset=校内のIPが未登録／net=校内と確かめられない */
+function forHelper(st, who, ip){
+  if(who.role === "staff") return st;
+  var se = readSettings(), out = {};
+  Object.keys(st).forEach(function(k){ out[k] = st[k]; });
+  out.names = !se.showNames ? "off" : !se.netIps ? "unset" : Domain.ipAllowed(ip, se.netIps) ? "on" : "net";
+  if(out.names !== "on") out.roster = st.roster.map(function(s){ return {no:s.no, name:""}; });
+  out.rev = st.rev + "-" + out.names;   /* 校内に入った・出たときは「変わりなし」にしない */
+  return out;
+}
 /* 画面を開いた記録を初回描画後に非同期で残すための軽量口 */
-/* 係の端末が「校内のIP」に合わずに閉じたとき、その端末から見えた外向きの IP を残す。
+/* 係の端末が校内と確かめられず番号だけになったとき、その端末から見えた外向きの IP を残す。
    ip が空なら、IP を調べる窓口に届かなかった（フィルタで止められている・つながっていない）。
    先生の設定に一覧で出し、ボタン1つで許可に足せるようにする（原因が画面から分かるように） */
-var NET_SEEN = "係の端末が校外として閉じた";
+var NET_SEEN = "係の端末のIPが未登録";
 function apiNetSeen(ip){
   var who = guard();
   ip = String(ip || "").trim();
@@ -312,18 +327,20 @@ function apiNetSeenList(){
   teacher();
   return {v:API_VER, list:readNetSeen()};
 }
-/* 操作記録の終わりの方から、閉じたときの IP を IP ごとにまとめる（新しい順に8件まで） */
+/* 操作記録の終わりの方から、未登録だった IP を IP ごとにまとめる（新しい順に8件まで）。
+   people は使った係の人数。1人だけなら家の回線かもしれない、と先生が見分けるため */
 function readNetSeen(){
   var by = {};
   P.tail("操作記録", 500).forEach(function(r){
     if(String(r[1]) !== NET_SEEN) return;
     var ip = Domain.ip4num(String(r[2]).trim()) == null ? "" : String(r[2]).trim();
     var at = Domain.asStamp(r[0]);
-    var o = by[ip] || (by[ip] = {ip:ip, n:0, last:""});
+    var o = by[ip] || (by[ip] = {ip:ip, n:0, last:"", who:{}, people:0});
     o.n++;
+    if(r[3] && !o.who[r[3]]){ o.who[r[3]] = true; o.people++; }
     if(at > o.last) o.last = at;
   });
-  return Object.keys(by).map(function(k){ return by[k]; })
+  return Object.keys(by).map(function(k){ delete by[k].who; return by[k]; })
     .sort(function(a, b){ return a.last < b.last ? 1 : a.last > b.last ? -1 : 0; }).slice(0, 8);
 }
 
@@ -480,7 +497,7 @@ function apiMark(events, sentAt, opts){
   if(!onlyDay){
     var hst = helperState({days:days, slots:slots, roster:rosterList, settings:settings,
                            events:events, absences:absList});
-    out.state = hst;
+    out.state = forHelper(hst, who, opts && opts.ip);
     try{ P.cachePut("hstate", JSON.stringify(hst), 120); }catch(err){}
   }
   /* 先生が「今日の表」から直したときは、直した日の表も一緒に返す
