@@ -364,6 +364,8 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 @keyframes ldots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
 @media (prefers-reduced-motion:reduce){.ldots::after{animation:none;content:'...'}}
 /* 係の端末が閉じたときの IP の一覧：IP・回数・最後は折り返さない（説明の列だけ折り返す） */
+#net-seen{display:grid;gap:8px;justify-items:start}
+.net-h{margin:8px 0 0;font-size:20px}
 .tbl.netseen th:nth-child(-n+3),.tbl.netseen td:nth-child(-n+3){white-space:nowrap}
 
 /* ================= 品目の色（先生の画面） =================
@@ -716,6 +718,29 @@ var Domain = (function(){
     return ok;
   }
 
+  /* 係の端末の IP の記録から、校内らしい IP を選ぶ。rows は [{ip, who, date}]。
+     別々の係 NET_PEOPLE 人以上が、合わせて NET_DAYS 日以上使った IP だけを候補にする
+     （1人だけの IP は家庭や個人の回線かもしれない）。2人・2日は仮の値で、根拠は無い */
+  var NET_PEOPLE = 2, NET_DAYS = 2;
+  function netCandidates(rows){
+    var by = {}, days = {}, fail = {};
+    rows.forEach(function(r){
+      if(!r.who || !r.date) return;
+      days[r.date] = true;
+      if(ip4num(r.ip) == null){ fail[r.who] = true; return; }
+      var o = by[r.ip] || (by[r.ip] = {ip:r.ip, who:{}, day:{}, last:""});
+      o.who[r.who] = true; o.day[r.date] = true;
+      if(r.date > o.last) o.last = r.date;
+    });
+    var all = Object.keys(by).map(function(k){
+      var o = by[k];
+      return {ip:o.ip, people:Object.keys(o.who).length, days:Object.keys(o.day).length, last:o.last};
+    });
+    var list = all.filter(function(o){ return o.people >= NET_PEOPLE && o.days >= NET_DAYS; })
+      .sort(function(a, b){ return b.people - a.people || b.days - a.days || (a.last < b.last ? 1 : -1); });
+    return {list:list.slice(0, 8), other:all.length - list.length, days:Object.keys(days).length, fail:Object.keys(fail).length};
+  }
+
   /* 係の期限の上限。学期の終わり（3月末・8月末・12月末）のうち、
      date 以上でいちばん近いものを返す。date は "YYYY-MM-DD" */
   function termEnd(date){
@@ -1019,6 +1044,7 @@ var Domain = (function(){
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,
+    netCandidates:netCandidates, NET_PEOPLE:NET_PEOPLE, NET_DAYS:NET_DAYS,
     FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, DEFAULT_ROWS:DEFAULT_ROWS
   };
 })();
@@ -1073,7 +1099,7 @@ function icon(name, cls){
 /* 画面が期待するサーバの版。gas/Api.gs の API_VER と数を揃える。
    デプロイはファイル一式の手貼りなので、片方だけ古いまま動き続けることがある。
    応答の v が合わなければ、両画面に「貼り直してほしい」帯を出す */
-var WANT_VER = 2;
+var WANT_VER = 3;
 var _verWarned = false;
 function verWarn(){
   if(_verWarned) return;
@@ -1283,6 +1309,7 @@ var Helper = (function(){
       if(my > applied && st && st.date){ applied = my; S = st; saveState(st); }
       if(netRequired() && netOk === null) netCheck();   /* 「校内のIP」が入っていたら確かめる */
       else if(netRequired() && netIp !== null && S.net !== netSpec) netEval();   /* 先生が許可を変えたら、調べ直さずに判定し直す */
+      if(!netRequired()) netUseProbe();
       render();
       return r;
     }, function(err){
@@ -1344,6 +1371,7 @@ var Helper = (function(){
         netIp = ip; netSpec = S.net;
         netOk = Domain.ipAllowed(ip, S.net);
         if(!netOk) netReport(ip);
+        netUse(ip);
         /* 閉じるときは残りを送ってから。閉じている間も確かめ直すたびに表を取り直す
            （先生が許可に足したら、開きっぱなしの端末もここで開く。閉じている間は他の通信をしない） */
         if(netOk === false) sync().then(render, render);
@@ -1376,6 +1404,32 @@ var Helper = (function(){
     netSpec = S.net;
     netOk = netIp ? Domain.ipAllowed(netIp, S.net) : false;
     if(netOk && was === false) kick();
+  }
+
+  /* 校内の IP の候補を先生に出すため、開いた端末の IP を1日1回サーバに残す。
+     携帯回線と分かる端末は送らない（携帯会社の IP は変わり、校外の人とも共有される。
+     回線の種類を返さない端末では見分けられない） */
+  var useBusy = false;
+  function useKey(ip){ return Domain.jstDate(Date.now()) + "|" + ip; }
+  function useSent(ip){ try{ return localStorage.getItem("hs-netuse") === useKey(ip); }catch(e){ return false; } }
+  function onCellular(){ return !!navigator.connection && navigator.connection.type === "cellular"; }
+  function netUse(ip){
+    if(useSent(ip) || onCellular()) return Promise.resolve();
+    return call("apiNetUse", ip).then(function(r){
+      if(r && r.ok) try{ localStorage.setItem("hs-netuse", useKey(ip)); }catch(e){}
+    }).catch(function(){});   /* 記録できなくても係の入力には関係ない */
+  }
+  /* 制限が空のときだけ。調べるのは1日1回で、結果は画面を閉じるかどうかに使わない */
+  var useDay = "";
+  function netUseProbe(){
+    var d = Domain.jstDate(Date.now()), last = "";
+    if(!active || opts.staff || !S || useBusy || useDay === d || closedNow() || onCellular()) return;
+    try{ last = localStorage.getItem("hs-netuse") || ""; }catch(e){}
+    useDay = d;
+    if(last.indexOf(d + "|") === 0) return;
+    useBusy = true;
+    probeIp(0).catch(function(){ return probeIp(1); }).catch(function(){ return ""; })
+      .then(netUse).then(function(){ useBusy = false; });
   }
 
   /* 閉じたときの IP を先生の設定に出すため、サーバの操作記録に残す（同じ結果は1ページで1回）。
@@ -3278,7 +3332,7 @@ var Teacher = (function(){
     h += '<div class="sec"><h2>' + icon("shield") + '係の画面を開けるネットワーク</h2>'
       + '<div class="line"><label class="field">校内の IP<input id="se-net" value="' + esc(s.netIps || "") + '" placeholder="例 203.0.113.5, 203.0.113.0/24" style="width:22em"></label></div>'
       + '<p class="note">空欄ならどこからでも開けます。設定すると係の画面はこの IP（edu-net）内からしか開けません。'
-      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。校内で調べた外向きの IP を入力してください</p>'
+      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。下の候補から足すか、校内で調べた外向きの IP を入力してください</p>'
       + '<div id="net-seen">' + netSeenHtml(s.netIps || "") + '</div></div>';
     h += '<div class="sec"><h2>' + icon("users") + '係の画面の氏名</h2><div class="chips">'
       + '<button class="pick" data-names="1" aria-pressed="' + s.showNames + '">表示する</button>'
@@ -3347,7 +3401,28 @@ var Teacher = (function(){
   }
   /* 係の端末が校外として閉じたときの IP（サーバの操作記録から）。
      児童の端末は先生の端末と出口の IP が違うことがあるので、実際に閉じた IP をここで足せるようにする */
+  /* 校内らしい IP の候補（係の端末が開いたときの IP の記録から）。許可は先生が押したときだけ */
+  function netCandHtml(spec){
+    var c = SU && SU.netCand;
+    if(!c) return '';
+    var fresh = c.list.filter(function(x){ return !spec || !Domain.ipAllowed(x.ip, spec); });
+    var rule = '別々の係 ' + Domain.NET_PEOPLE + '人以上が、' + Domain.NET_DAYS + '日以上使った IP';
+    var h = '<h3 class="net-h">校内らしい IP の候補</h3>';
+    if(!c.list.length) h += '<p class="note">まだ候補がありません（直近30日のうち記録があるのは ' + c.days + '日）。' + rule + 'が、ここに出ます。</p>';
+    else h += '<p class="note">' + rule + 'です（直近30日）。' + (!spec && fresh.length ? '許可に追加すると制限が始まり、許可に無い IP からは開けなくなります。' : '') + '</p>'
+      + '<table class="tbl netseen"><thead><tr><th>IP</th><th class="num">係</th><th class="num">日数</th><th>最後</th><th></th></tr></thead><tbody>'
+      + c.list.map(function(x){
+          return '<tr><td>' + esc(x.ip) + '</td><td class="num">' + x.people + '人</td><td class="num">' + x.days + '日</td><td>' + esc(x.last.slice(5).replace("-", "/")) + '</td><td>'
+            + (fresh.indexOf(x) < 0 ? '許可済み' : '<button class="btn" data-t="net-add" data-ip="' + esc(x.ip) + '">' + icon("plus") + '許可に追加して保存</button>') + '</td></tr>';
+        }).join("") + '</tbody></table>'
+      + (fresh.length > 1 ? '<div class="line"><button class="btn primary" data-t="net-add" data-ip="' + fresh.map(function(x){ return esc(x.ip); }).join(",") + '">' + icon("plus") + '候補 ' + fresh.length + '件をまとめて許可に追加して保存</button></div>' : '');
+    return h + (c.other ? '<p class="note">ほかに ' + c.other + '件の IP がありましたが、人数か日数が足りないので候補にしていません。</p>' : '')
+      + (c.fail ? '<p class="note">IP を調べられなかった係が ' + c.fail + '人います。制限を始めると、その端末では開けないことがあります。</p>' : '');
+  }
   function netSeenHtml(spec){
+    return netCandHtml(spec) + netClosedHtml(spec);
+  }
+  function netClosedHtml(spec){
     var list = (SU && SU.netSeen) || [];
     if(!list.length) return '';
     return '<p class="note">係の端末が校外として閉じたとき、その端末から見えた IP（新しい順）</p>'
@@ -3368,7 +3443,7 @@ var Teacher = (function(){
   function netSeenRefresh(){
     call("apiNetSeenList").then(function(r){
       if(!SU || !r) return;
-      SU.netSeen = r.list;
+      SU.netSeen = r.list; SU.netCand = r.cand;
       var box = $("#net-seen", root), inp = $("#se-net", root);
       if(box && tab === "settings") box.innerHTML = netSeenHtml(inp ? inp.value.trim() : (SU.settings.netIps || ""));
     }).catch(function(){});
@@ -3423,8 +3498,10 @@ var Teacher = (function(){
       return tcall("apiSaveSlots", slots).then(function(r){ SU = r; D = H1 = H2 = null; dropStats(); show(); toast("品目を保存しました"); });
     }
     if(t === "net-add"){
-      var inp = $("#se-net"), ip = b.getAttribute("data-ip");
-      if(!Domain.ipAllowed(ip, inp.value.trim() || "0.0.0.0/32")) inp.value = inp.value.trim() ? inp.value.trim() + ", " + ip : ip;
+      var inp = $("#se-net");
+      b.getAttribute("data-ip").split(",").forEach(function(ip){
+        if(!Domain.ipAllowed(ip, inp.value.trim() || "0.0.0.0/32")) inp.value = inp.value.trim() ? inp.value.trim() + ", " + ip : ip;
+      });
       t = "se-save";
     }
     if(t === "se-save"){

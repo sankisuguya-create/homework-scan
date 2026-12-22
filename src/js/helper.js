@@ -126,6 +126,7 @@ var Helper = (function(){
       if(my > applied && st && st.date){ applied = my; S = st; saveState(st); }
       if(netRequired() && netOk === null) netCheck();   /* 「校内のIP」が入っていたら確かめる */
       else if(netRequired() && netIp !== null && S.net !== netSpec) netEval();   /* 先生が許可を変えたら、調べ直さずに判定し直す */
+      if(!netRequired()) netUseProbe();
       render();
       return r;
     }, function(err){
@@ -187,6 +188,7 @@ var Helper = (function(){
         netIp = ip; netSpec = S.net;
         netOk = Domain.ipAllowed(ip, S.net);
         if(!netOk) netReport(ip);
+        netUse(ip);
         /* 閉じるときは残りを送ってから。閉じている間も確かめ直すたびに表を取り直す
            （先生が許可に足したら、開きっぱなしの端末もここで開く。閉じている間は他の通信をしない） */
         if(netOk === false) sync().then(render, render);
@@ -219,6 +221,32 @@ var Helper = (function(){
     netSpec = S.net;
     netOk = netIp ? Domain.ipAllowed(netIp, S.net) : false;
     if(netOk && was === false) kick();
+  }
+
+  /* 校内の IP の候補を先生に出すため、開いた端末の IP を1日1回サーバに残す。
+     携帯回線と分かる端末は送らない（携帯会社の IP は変わり、校外の人とも共有される。
+     回線の種類を返さない端末では見分けられない） */
+  var useBusy = false;
+  function useKey(ip){ return Domain.jstDate(Date.now()) + "|" + ip; }
+  function useSent(ip){ try{ return localStorage.getItem("hs-netuse") === useKey(ip); }catch(e){ return false; } }
+  function onCellular(){ return !!navigator.connection && navigator.connection.type === "cellular"; }
+  function netUse(ip){
+    if(useSent(ip) || onCellular()) return Promise.resolve();
+    return call("apiNetUse", ip).then(function(r){
+      if(r && r.ok) try{ localStorage.setItem("hs-netuse", useKey(ip)); }catch(e){}
+    }).catch(function(){});   /* 記録できなくても係の入力には関係ない */
+  }
+  /* 制限が空のときだけ。調べるのは1日1回で、結果は画面を閉じるかどうかに使わない */
+  var useDay = "";
+  function netUseProbe(){
+    var d = Domain.jstDate(Date.now()), last = "";
+    if(!active || opts.staff || !S || useBusy || useDay === d || closedNow() || onCellular()) return;
+    try{ last = localStorage.getItem("hs-netuse") || ""; }catch(e){}
+    useDay = d;
+    if(last.indexOf(d + "|") === 0) return;
+    useBusy = true;
+    probeIp(0).catch(function(){ return probeIp(1); }).catch(function(){ return ""; })
+      .then(netUse).then(function(){ useBusy = false; });
   }
 
   /* 閉じたときの IP を先生の設定に出すため、サーバの操作記録に残す（同じ結果は1ページで1回）。

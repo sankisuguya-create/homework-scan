@@ -3,7 +3,7 @@
 /* 画面が期待するサーバの版。gas/Api.gs の API_VER と数を揃える。
    デプロイはファイル一式の手貼りなので、片方だけ古いまま動き続けることがある。
    応答の v が合わなければ、両画面に「貼り直してほしい」帯を出す */
-var WANT_VER = 2;
+var WANT_VER = 3;
 var _verWarned = false;
 function verWarn(){
   if(_verWarned) return;

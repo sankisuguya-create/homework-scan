@@ -354,6 +354,8 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 @keyframes ldots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
 @media (prefers-reduced-motion:reduce){.ldots::after{animation:none;content:'...'}}
 /* 係の端末が閉じたときの IP の一覧：IP・回数・最後は折り返さない（説明の列だけ折り返す） */
+#net-seen{display:grid;gap:8px;justify-items:start}
+.net-h{margin:8px 0 0;font-size:20px}
 .tbl.netseen th:nth-child(-n+3),.tbl.netseen td:nth-child(-n+3){white-space:nowrap}
 
 /* ================= 品目の色（先生の画面） =================

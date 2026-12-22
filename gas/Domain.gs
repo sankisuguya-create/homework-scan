@@ -201,6 +201,29 @@ var Domain = (function(){
     return ok;
   }
 
+  /* 係の端末の IP の記録から、校内らしい IP を選ぶ。rows は [{ip, who, date}]。
+     別々の係 NET_PEOPLE 人以上が、合わせて NET_DAYS 日以上使った IP だけを候補にする
+     （1人だけの IP は家庭や個人の回線かもしれない）。2人・2日は仮の値で、根拠は無い */
+  var NET_PEOPLE = 2, NET_DAYS = 2;
+  function netCandidates(rows){
+    var by = {}, days = {}, fail = {};
+    rows.forEach(function(r){
+      if(!r.who || !r.date) return;
+      days[r.date] = true;
+      if(ip4num(r.ip) == null){ fail[r.who] = true; return; }
+      var o = by[r.ip] || (by[r.ip] = {ip:r.ip, who:{}, day:{}, last:""});
+      o.who[r.who] = true; o.day[r.date] = true;
+      if(r.date > o.last) o.last = r.date;
+    });
+    var all = Object.keys(by).map(function(k){
+      var o = by[k];
+      return {ip:o.ip, people:Object.keys(o.who).length, days:Object.keys(o.day).length, last:o.last};
+    });
+    var list = all.filter(function(o){ return o.people >= NET_PEOPLE && o.days >= NET_DAYS; })
+      .sort(function(a, b){ return b.people - a.people || b.days - a.days || (a.last < b.last ? 1 : -1); });
+    return {list:list.slice(0, 8), other:all.length - list.length, days:Object.keys(days).length, fail:Object.keys(fail).length};
+  }
+
   /* 係の期限の上限。学期の終わり（3月末・8月末・12月末）のうち、
      date 以上でいちばん近いものを返す。date は "YYYY-MM-DD" */
   function termEnd(date){
@@ -504,6 +527,7 @@ var Domain = (function(){
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,
+    netCandidates:netCandidates, NET_PEOPLE:NET_PEOPLE, NET_DAYS:NET_DAYS,
     FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, DEFAULT_ROWS:DEFAULT_ROWS
   };
 })();

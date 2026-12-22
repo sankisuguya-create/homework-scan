@@ -760,7 +760,7 @@ var Teacher = (function(){
     h += '<div class="sec"><h2>' + icon("shield") + '係の画面を開けるネットワーク</h2>'
       + '<div class="line"><label class="field">校内の IP<input id="se-net" value="' + esc(s.netIps || "") + '" placeholder="例 203.0.113.5, 203.0.113.0/24" style="width:22em"></label></div>'
       + '<p class="note">空欄ならどこからでも開けます。設定すると係の画面はこの IP（edu-net）内からしか開けません。'
-      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。校内で調べた外向きの IP を入力してください</p>'
+      + 'カンマで複数指定でき、範囲は /24 などの CIDR 表記に対応します。下の候補から足すか、校内で調べた外向きの IP を入力してください</p>'
       + '<div id="net-seen">' + netSeenHtml(s.netIps || "") + '</div></div>';
     h += '<div class="sec"><h2>' + icon("users") + '係の画面の氏名</h2><div class="chips">'
       + '<button class="pick" data-names="1" aria-pressed="' + s.showNames + '">表示する</button>'
@@ -829,7 +829,28 @@ var Teacher = (function(){
   }
   /* 係の端末が校外として閉じたときの IP（サーバの操作記録から）。
      児童の端末は先生の端末と出口の IP が違うことがあるので、実際に閉じた IP をここで足せるようにする */
+  /* 校内らしい IP の候補（係の端末が開いたときの IP の記録から）。許可は先生が押したときだけ */
+  function netCandHtml(spec){
+    var c = SU && SU.netCand;
+    if(!c) return '';
+    var fresh = c.list.filter(function(x){ return !spec || !Domain.ipAllowed(x.ip, spec); });
+    var rule = '別々の係 ' + Domain.NET_PEOPLE + '人以上が、' + Domain.NET_DAYS + '日以上使った IP';
+    var h = '<h3 class="net-h">校内らしい IP の候補</h3>';
+    if(!c.list.length) h += '<p class="note">まだ候補がありません（直近30日のうち記録があるのは ' + c.days + '日）。' + rule + 'が、ここに出ます。</p>';
+    else h += '<p class="note">' + rule + 'です（直近30日）。' + (!spec && fresh.length ? '許可に追加すると制限が始まり、許可に無い IP からは開けなくなります。' : '') + '</p>'
+      + '<table class="tbl netseen"><thead><tr><th>IP</th><th class="num">係</th><th class="num">日数</th><th>最後</th><th></th></tr></thead><tbody>'
+      + c.list.map(function(x){
+          return '<tr><td>' + esc(x.ip) + '</td><td class="num">' + x.people + '人</td><td class="num">' + x.days + '日</td><td>' + esc(x.last.slice(5).replace("-", "/")) + '</td><td>'
+            + (fresh.indexOf(x) < 0 ? '許可済み' : '<button class="btn" data-t="net-add" data-ip="' + esc(x.ip) + '">' + icon("plus") + '許可に追加して保存</button>') + '</td></tr>';
+        }).join("") + '</tbody></table>'
+      + (fresh.length > 1 ? '<div class="line"><button class="btn primary" data-t="net-add" data-ip="' + fresh.map(function(x){ return esc(x.ip); }).join(",") + '">' + icon("plus") + '候補 ' + fresh.length + '件をまとめて許可に追加して保存</button></div>' : '');
+    return h + (c.other ? '<p class="note">ほかに ' + c.other + '件の IP がありましたが、人数か日数が足りないので候補にしていません。</p>' : '')
+      + (c.fail ? '<p class="note">IP を調べられなかった係が ' + c.fail + '人います。制限を始めると、その端末では開けないことがあります。</p>' : '');
+  }
   function netSeenHtml(spec){
+    return netCandHtml(spec) + netClosedHtml(spec);
+  }
+  function netClosedHtml(spec){
     var list = (SU && SU.netSeen) || [];
     if(!list.length) return '';
     return '<p class="note">係の端末が校外として閉じたとき、その端末から見えた IP（新しい順）</p>'
@@ -850,7 +871,7 @@ var Teacher = (function(){
   function netSeenRefresh(){
     call("apiNetSeenList").then(function(r){
       if(!SU || !r) return;
-      SU.netSeen = r.list;
+      SU.netSeen = r.list; SU.netCand = r.cand;
       var box = $("#net-seen", root), inp = $("#se-net", root);
       if(box && tab === "settings") box.innerHTML = netSeenHtml(inp ? inp.value.trim() : (SU.settings.netIps || ""));
     }).catch(function(){});
@@ -905,8 +926,10 @@ var Teacher = (function(){
       return tcall("apiSaveSlots", slots).then(function(r){ SU = r; D = H1 = H2 = null; dropStats(); show(); toast("品目を保存しました"); });
     }
     if(t === "net-add"){
-      var inp = $("#se-net"), ip = b.getAttribute("data-ip");
-      if(!Domain.ipAllowed(ip, inp.value.trim() || "0.0.0.0/32")) inp.value = inp.value.trim() ? inp.value.trim() + ", " + ip : ip;
+      var inp = $("#se-net");
+      b.getAttribute("data-ip").split(",").forEach(function(ip){
+        if(!Domain.ipAllowed(ip, inp.value.trim() || "0.0.0.0/32")) inp.value = inp.value.trim() ? inp.value.trim() + ", " + ip : ip;
+      });
       t = "se-save";
     }
     if(t === "se-save"){

@@ -562,6 +562,39 @@ console.log("■ 係の端末が校外として閉じたときの IP（apiNetSee
   ok("最後の時刻を持つ", seen.every(x => /^2026-09-25 08:30/.test(x.last)), seen);
 }
 
+console.log("■ 校内らしい IP の候補（apiNetUse）");
+{
+  const s = load({gate:true});
+  s.P._reset(); s.P._setNow(JST("2026-09-24", "08:30"));
+  s.P.replace("名簿", [["12345678@kyoiku.edu.nishi.or.jp", 3, 1, 1, "あお"], ["12345679@kyoiku.edu.nishi.or.jp", 3, 1, 2, "いし"]]);
+  const SEN = "tanaka@edu.nishi.or.jp", A = "12345678@kyoiku.edu.nishi.or.jp", B = "12345679@kyoiku.edu.nishi.or.jp";
+  s.EMAIL = SEN; s.apiSaveHelpers([1, 2]);
+  const as = (who, ip) => { s.EMAIL = who; return s.apiNetUse(ip); };
+  const cand = () => { s.EMAIL = SEN; return s.apiNetSeenList().cand; };
+  const rows = () => s.P.rows("操作記録").filter(r => r[1] === s.NET_USE);
+  as(A, "203.0.113.5"); as(A, "203.0.113.5"); as(B, "203.0.113.5"); as(A, "198.51.100.7");
+  ok("制限が空でも残る。同じ係・同じ IP は1日1行", rows().length === 3, rows());
+  ok("2人でも1日だけなら候補にしない", cand().list.length === 0 && cand().other === 2 && cand().days === 1, cand());
+  s.P._setNow(JST("2026-09-25", "08:30"));
+  as(A, "203.0.113.5"); as(A, "198.51.100.7"); as(B, "<b>");
+  ok("2人・2日で候補になる", cand().list.length === 1 && cand().list[0].ip === "203.0.113.5" && cand().list[0].people === 2 && cand().list[0].days === 2, cand());
+  ok("1人だけの IP は何日使っても候補にしない", cand().other === 1, cand());
+  ok("調べられなかった係の人数が分かる", cand().fail === 1, cand());
+  ok("だれの端末かは返さない", !/@/.test(JSON.stringify(cand())));
+  ok("先生の設定にも同じ候補", JSON.stringify(s.apiSetup().netCand) === JSON.stringify(cand()));
+  ok("操作記録の一覧には並べない", s.apiLogs().list.every(l => l.kind !== s.NET_USE));
+  const n = rows().length;
+  as(SEN, "192.0.2.1");
+  ok("先生の端末は数えない", rows().length === n);
+  s.P._setNow(JST("2026-09-25", "15:00")); as(B, "192.0.2.1");
+  s.P._setNow(JST("2026-09-26", "09:00")); as(B, "192.0.2.1");
+  ok("時間外と土日は残さない", rows().length === n, rows());
+  s.EMAIL = "sensei@gmail.com";
+  ok("よそのアカウントは記録できない", !!throws(() => s.apiNetUse("1.2.3.4")));
+  s.P._setNow(JST("2026-11-02", "08:30"));
+  ok("30日より前の記録は使わない", cand().list.length === 0 && cand().days === 0, cand());
+}
+
 console.log("■ 学期の一覧（apiTerm）とまとめ直し（apiSaveDays）");
 {
   const s = fresh();

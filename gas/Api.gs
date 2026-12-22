@@ -24,7 +24,7 @@ var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した
 /* サーバ側の版。画面（src/js/core.js の WANT_VER）と数を揃える。
    デプロイは Index.html＋.gs の手貼りなので、片方だけ古い組み合わせがあり得る。
    api の応答と boot に v で載せ、ずれていたら画面側が警告を出す */
-var API_VER = 2;
+var API_VER = 3;
 
 /* ── 関門 ───────────────────────────────── */
 /* 教職員、または「係」シートの児童（期限内）。どちらでもなければ例外 */
@@ -283,12 +283,35 @@ function apiNetSeen(ip){
 }
 function apiNetSeenList(){
   teacher();
-  return {v:API_VER, list:readNetSeen()};
+  var log = P.tail("操作記録", NET_TAIL);
+  return {v:API_VER, list:readNetSeen(log), cand:readNetCand(log)};
+}
+/* 係の端末が開いたときの外向きの IP を、制限の有無や開けたかどうかに関係なく残す（校内の IP の候補を出すため）。
+   端末は1日1回送る。受けるのは係の児童の、係の画面が開いている時間（平日 8:00〜14:00）だけ。
+   先生の画面には IP・人数・日数だけを返し、だれの端末かは返さない */
+var NET_USE = "係の端末のIP", NET_TAIL = 2000, NET_SPAN = 30;
+function apiNetUse(ip){
+  var who = guard();
+  if(who.role !== "helper" || !Domain.openAt(P.now())) return {v:API_VER, ok:false};
+  ip = String(ip || "").trim();
+  if(Domain.ip4num(ip) == null) ip = "";
+  var key = "netuse|" + who.email + "|" + today() + "|" + ip;
+  try{ if(P.cacheGet(key)) return {v:API_VER, ok:true}; }catch(err){}
+  log(NET_USE, ip || "IPを調べられなかった", who.email);
+  try{ P.cachePut(key, "1", 21600); }catch(err){}
+  return {v:API_VER, ok:true};
+}
+/* 直近30日の記録から候補を出す。閉じたときの記録も、同じ「係の端末の IP」なので数に入れる */
+function readNetCand(logRows){
+  var lo = Domain.addDays(today(), -NET_SPAN);
+  return Domain.netCandidates(logRows.filter(function(r){ return String(r[1]) === NET_USE || String(r[1]) === NET_SEEN; })
+    .map(function(r){ return {ip:String(r[2]).trim(), who:String(r[3]), date:Domain.asStamp(r[0]).slice(0, 10)}; })
+    .filter(function(r){ return r.date >= lo; }));
 }
 /* 操作記録の終わりの方から、閉じたときの IP を IP ごとにまとめる（新しい順に8件まで） */
-function readNetSeen(){
+function readNetSeen(logRows){
   var by = {};
-  P.tail("操作記録", 500).forEach(function(r){
+  logRows.forEach(function(r){
     if(String(r[1]) !== NET_SEEN) return;
     var ip = Domain.ip4num(String(r[2]).trim()) == null ? "" : String(r[2]).trim();
     var at = Domain.asStamp(r[0]);
@@ -592,9 +615,10 @@ function readHelpers(raw){
 function apiSetup(raw){
   teacher();
   if(!raw) preloadAll(["係"]);
+  var netLog = P.tail("操作記録", NET_TAIL);
   return {v:API_VER, roster:readRoster(raw), slots:readSlots(raw), exemptions:readExemptions(raw),
           helpers:readHelpers(raw),
-          settings:readSettings(raw), netSeen:readNetSeen(),
+          settings:readSettings(raw), netSeen:readNetSeen(netLog), netCand:readNetCand(netLog),
           icons:Domain.ITEM_ICONS, sheetUrl:P.sheetUrl(), today:today()};
 }
 
@@ -665,7 +689,7 @@ function apiSaveSettings(s){
     ["続けて出ていない日の目安", isFinite(streak) && streak >= 1 ? Math.round(streak) : 3],
     ["係の画面に氏名を出す", s.showNames === false ? "出さない" : "出す"],
     ["集計の開始日", Domain.asDate(s.from || "")],
-    ["校内のIP", String(s.netIps || "").slice(0, 200)]
+    ["校内のIP", String(s.netIps || "").slice(0, 500)]
   ];
   P.lock(function(){ P.replace("設定", rows); });
   return apiSetup();
@@ -713,7 +737,7 @@ function apiStats(from, to, item, bundle){
 }
 function apiLogs(){
   teacher();
-  return {v:API_VER, list:P.tail("操作記録", 60).reverse().map(function(r){
+  return {v:API_VER, list:P.tail("操作記録", 200).filter(function(r){ return String(r[1]) !== NET_USE; }).slice(-60).reverse().map(function(r){
     return {at:Domain.asStamp(r[0]), kind:String(r[1]), detail:String(r[2]), who:String(r[3])};
   })};
 }

@@ -77,6 +77,11 @@ function demoSeed(){
     ["d9", "教材費の振込票", day(14), "書類", day(-1), "", "", "1,6,8,13", ""],
     ["d5", "緊急連絡カード", day(-40), "書類", day(-50), day(-38), "済", nos([]), ""]
   ]);
+  /* 係の端末の IP の記録。校内2つ（203.0.113.x）と、1人だけの家庭の回線 */
+  P.append("操作記録", days.slice(-5).map(function(dd, i){
+    return [dd + " 08:1" + i + ":00", NET_USE, i === 3 ? "203.0.113.6" : "203.0.113.5", (i % 2 ? "90000019" : "90000002") + "@kyoiku.edu.nishi.or.jp"];
+  }).concat([[days[days.length - 1] + " 08:20:00", NET_USE, "203.0.113.6", "90000002@kyoiku.edu.nishi.or.jp"],
+             [days[days.length - 2] + " 08:21:00", NET_USE, "198.51.100.7", "90000002@kyoiku.edu.nishi.or.jp"]]));
   P.replace("設定", Domain.DEFAULT_ROWS["設定"].map(function(r){ return r.slice(); }).map(function(r){
     if(r[0] === "集計の開始日") r[1] = days[0];
     return r;
