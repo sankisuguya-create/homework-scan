@@ -580,6 +580,26 @@ console.log("■ 欠席・休業日の係には名簿を送らない");
   ok("ページに名簿を埋め込まない", !/hstate|boot\.init/.test(require("fs").readFileSync(__dirname + "/../gas/Platform.gs", "utf8").split("function doGet")[1]));
 }
 
+console.log("■ 係の画面の見た目（先生が選び、係の端末すべてに届く）");
+{
+  const s = load({gate:true}), day = "2026-09-25", KID = "12345678@kyoiku.edu.nishi.or.jp", SEN = "tanaka@edu.nishi.or.jp";
+  s.P._reset(); s.P._setNow(JST(day, "08:30"));
+  s.P.replace("名簿", [[KID, 3, 1, 1, "あおの"]]);
+  s.EMAIL = SEN; s.apiSaveHelpers([1]);
+  s.apiSaveSettings({ratePct:70, streakMin:5, showNames:false, from:"2026-09-01", netIps:"203.0.113.5", open:Object.assign({}, s.apiSetup().settings.open, {days:"9/29"})});
+  const was = s.apiSetup().settings;
+  s.EMAIL = KID; const a = s.apiToday(false, "", "");
+  ok("初めは今までの見た目", a.look === "flat" && was.helperLook === "flat");
+  ok("係は見た目を変えられない", /先生/.test(throws(() => s.apiSaveHelperLook("neumo")) || ""));
+  s.EMAIL = SEN; const r = s.apiSaveHelperLook("neumo"), now = s.apiSetup().settings;
+  ok("選んだ見た目が残り、ほかの設定は変わらない", r.v === s.API_VER && r.helperLook === "neumo" && JSON.stringify(Object.assign({}, now, {helperLook:"flat"})) === JSON.stringify(was), now);
+  s.EMAIL = KID; const b = s.apiToday(false, a.rev, "");
+  ok("開いている係の端末に、変わりなしにせず届く", !b.unchanged && b.look === "neumo", b);
+  s.EMAIL = SEN; s.apiSaveSettings({ratePct:80, streakMin:3, showNames:true, from:"", netIps:""});
+  ok("ほかの設定を保存しても見た目は残る", s.apiSetup().settings.helperLook === "neumo");
+  ok("知らない値は今までの見た目にする", s.apiSaveHelperLook("x").helperLook === "flat");
+}
+
 console.log("■ 係の氏名は校内と分かった端末にだけ送る");
 {
   const s = load({gate:true}), day = "2026-09-25", KID = "12345678@kyoiku.edu.nishi.or.jp", SEN = "tanaka@edu.nishi.or.jp";

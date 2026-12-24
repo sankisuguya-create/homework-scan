@@ -125,7 +125,7 @@ var Helper = (function(){
         queue = queue.filter(function(e){ return !p[e.id]; });
         saveQueue();
       }
-      if(my > applied && st && st.date){ applied = my; S = st; takeRule(st.open); }
+      if(my > applied && st && st.date){ applied = my; S = st; takeRule(st.open); takeLook(st.look); }
       if(S && (S.names === "net" || S.names === "unset") && netIp !== null && sentIp === netIp) netReport(netIp);
       render();
       return r;
@@ -135,6 +135,13 @@ var Helper = (function(){
       render();
       throw err;
     });
+  }
+
+  /* 先生が選んだ係の画面の見た目。変わったら、次に届いた状態から切り替わる */
+  function takeLook(v){
+    if(!active) return;
+    var neu = v === "neumo";
+    Look.remember(neu); Look.set(neu);
   }
 
   var openedSent = false;
@@ -217,9 +224,22 @@ var Helper = (function(){
     queue = queue.filter(function(x){ return !(x.date === ev.date && x.no === ev.no && x.slot === ev.slot && typeof x.abs !== "boolean"); });
     queue.push(ev);
     saveQueue();
+    var full = allDone(slot);
     paintCell(no + ":" + slot, state);
     paintSummary();
+    if(!full && allDone(slot)){
+      Look.say(itemOf(slot).name + "　ぜんいん チェック");
+      Look.spark(root.querySelectorAll(".sum .chip")[S.items.indexOf(itemOf(slot))], true);
+    }else Look.say(whoName(no) + "　" + itemOf(slot).name + "　" + SAY[state || ""]);
     debounceKick();
+  }
+
+  /* 表示窓に出すことば（ニューモの見た目の時だけ見える） */
+  var SAY = {"":"まだ", on:"だした", rest:"やすみ", forgot:"わすれた", doing:"やっている"};
+  function whoName(no){ return dispMap()[no] || no + "ばん"; }
+  function allDone(slot){
+    var c = root.querySelectorAll(".sum .chip")[S.items.indexOf(itemOf(slot))];
+    return !!c && c.classList.contains("all");
   }
 
   /* 名前（番号）のところをタップすると、その子の 休み⇄出席 を切り替える。
@@ -236,6 +256,7 @@ var Helper = (function(){
     saveQueue();
     if(on) Sound.tick(); else Sound.undo();
     render();
+    Look.say(whoName(no) + "　" + (on ? "きょうは やすみ" : "しゅっせき"));
     debounceKick();
   }
 
@@ -244,7 +265,7 @@ var Helper = (function(){
     if(!c) return;
     var k = c.getAttribute("data-k"), p = k.split(":");
     if(S.excused[k]){ Sound.no(); flash(c); return; }
-    if(absView()[Number(p[0])]){ flash(c); return; }   /* 休みの子のマスは押せない */
+    if(absView()[Number(p[0])]){ flash(c); Look.say(whoName(Number(p[0])) + "　やすみの日です"); return; }   /* 休みの子のマスは押せない */
     var next = Domain.nextState(view()[k] || "");
     if(next === "on") Sound.ok(); else if(next === "") Sound.undo(); else Sound.tick();
     mark(Number(p[0]), Number(p[1]), next);
@@ -255,9 +276,11 @@ var Helper = (function(){
   }
   /* 品目の列の色。空白と △ のマスは列の色のまま、○・休・忘 は状態の色を優先する */
   function tintCls(it, s){ return it && it.color && (s === "" || s === "doing") ? " t-" + it.color : ""; }
+  /* 列の色の名前。押しても外れない（ニューモの見た目は、○のマスにも列の色を敷く） */
+  function colAttr(it){ return it.color ? ' data-tc="' + it.color + '"' : ""; }
   function cellHtml(no, it, state, excused){
     var s = excused ? "on" : (state || "");
-    return '<button class="cell s-' + (s || "none") + tintCls(it, s) + '" data-k="' + no + ':' + it.slot + '" '
+    return '<button class="cell s-' + (s || "none") + tintCls(it, s) + '" data-k="' + no + ':' + it.slot + '"' + colAttr(it) + ' '
          + 'aria-label="' + no + 'ばん ' + esc(it.name) + ' ' + MARK[s].label + '">' + cellInner(s) + '</button>';
   }
   function paintCell(k, state){
@@ -269,7 +292,7 @@ var Helper = (function(){
     c.setAttribute("aria-label", p[0] + "ばん " + it.name + " " + MARK[s].label);
     c.innerHTML = cellInner(s);
     if(last && last.cells) last.cells[k] = s;
-    flash(c);
+    if(Look.on() && s === "on") Look.spark(c); else flash(c);
   }
   function flash(c){
     if(c.animate){
@@ -336,15 +359,16 @@ var Helper = (function(){
   }
 
   function paneHtml(list, rows, cols, cells, named, abs, disp){
-    var h = '<div class="pane" style="--cols:' + cols + ';--rows:' + (rows + 1) + ';grid-template-rows:48px repeat(' + rows + ',minmax(0,1fr))">';
+    var many = S.items.length > 3;
+    var h = '<div class="pane' + (many ? ' many' : '') + (named ? '' : ' numonly') + '" style="--cols:' + cols + ';--rows:' + (rows + 1) + ';grid-template-rows:48px repeat(' + rows + ',minmax(0,1fr))">';
     h += '<div class="row head"><div>番号</div><div>' + (named ? '名前' : '') + '</div>'
-       + S.items.map(function(it){ return '<div class="' + (it.color ? "t-" + it.color : "") + '">' + icon(it.icon) + '<span>' + esc(it.name) + '</span></div>'; }).join("")
+       + S.items.map(function(it){ return '<div class="' + (it.color ? "t-" + it.color : "") + '"' + colAttr(it) + '>' + icon(it.icon) + '<span>' + esc(it.name) + '</span></div>'; }).join("")
        + '</div>';
     for(var i = 0; i < rows; i++){
       var st = list[i];
       if(!st){
         h += '<div class="row empty"><div class="who"></div><div class="who"></div>'
-           + S.items.map(function(it){ return '<div class="cell' + tintCls(it, "") + '"></div>'; }).join("") + '</div>';
+           + S.items.map(function(it){ return '<div class="cell' + tintCls(it, "") + '"' + colAttr(it) + '></div>'; }).join("") + '</div>';
         continue;
       }
       var ab = !!abs[st.no], lab = st.no + 'ばん 休みの切り替え';
@@ -390,7 +414,7 @@ var Helper = (function(){
      集計・接続表示だけを書き直す（字の大きさの自動調整 fitWho も走らせない）。 */
   var last = null;   /* {fp, cells, abs, sum, net}：いま画面に出ている状態 */
   function fingerprint(){
-    return S.date + "|" + (opts.staff ? "t" : "h") + (S.names || "")
+    return (Look.on() ? "n|" : "") + S.date + "|" + (opts.staff ? "t" : "h") + (S.names || "")
       + "|" + S.items.map(function(i){ return i.slot + "," + i.name + "," + i.icon + "," + (i.color || ""); }).join(";")
       + "|" + S.roster.map(function(r){ return r.no + "," + (r.name || ""); }).join(";")
       + "|" + Object.keys(S.excused || {}).sort().join(";");
@@ -473,7 +497,7 @@ var Helper = (function(){
     var fp = fingerprint();
     if(last && last.fp === fp){ diffApply(cells, abs); return; }
 
-    var head = '<div class="hbar"><div class="date">' + esc(dateLabel(S.date, S.wd)) + '</div>'
+    var head = '<div class="hbar"><div class="date">' + esc(dateLabel(S.date, S.wd)) + '</div>' + (S.roster.length && S.items.length ? Look.windowHtml() : "")
       + '<div class="title">' + icon("check") + 'しゅくだい チェック</div><div class="grow"></div>'
       + (S.roster.length && S.items.length ? legend() : '') + numOnlyHtml() + netHtml()
       + (opts.staff ? '<button class="btn tbtn" data-act="teacher">' + icon("gear") + '先生の画面</button>' : '') + '</div>';
@@ -495,8 +519,9 @@ var Helper = (function(){
          デモ版の #selfcheck が3列・行容量・集計チップを機械で確かめる（src/js/selfcheck.js）
          元の名前列（1.8fr）の幅を半分にし、空いた幅を提出物へ配分する */
       var nameFr = .9 * S.items.length / (S.items.length + .9);
-      var nameCol = "minmax(36px," + nameFr + "fr)";   /* 番号だけの時は、名前の幅を番号に回して大きく見せる（品目の列は動かない） */
-      var cols = (named ? "22px " + nameCol : nameCol + " 22px") + " repeat(" + S.items.length + ",minmax(0,1fr))";
+      var nameCol = "minmax(" + (Look.on() ? 60 : 36) + "px," + nameFr + "fr)";   /* 番号だけの時は、名前の幅を番号に回して大きく見せる（品目の列は動かない） */
+      var noCol = Look.on() ? "28px" : "22px";
+      var cols = (named ? noCol + " " + nameCol : nameCol + " " + noCol) + " repeat(" + S.items.length + ",minmax(0,1fr))";
       var rows = Math.ceil(roster.length / 3);
       for(var i = 0; i < 3; i++){
         panes.push(paneHtml(roster.slice(i * rows, (i + 1) * rows), rows, cols, cells, named, abs, disp));
@@ -527,7 +552,7 @@ var Helper = (function(){
         need += kids[j].scrollWidth;
       }
       var pad = w.classList.contains("wnm")
-        ? (w.parentElement.classList.contains("abs") ? 38 : 8)
+        ? (w.parentElement.classList.contains("abs") && !Look.on() ? 38 : 8)
         : 8;
       var have = w.clientWidth - pad;
       var rh = w.parentElement.clientHeight;
@@ -546,6 +571,8 @@ var Helper = (function(){
 
   function mount(el, o){
     root = el; opts = o || {}; active = true; closedServer = false; last = null;
+    Look.set(Look.remembered());
+    Look.say("だした マスを おしてください");
     render();
     sendOpenLog();
     gate();
