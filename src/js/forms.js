@@ -179,7 +179,7 @@ var Forms = (function(){
     call("apiForms").then(function(r){ if(my === req){ take(r); reorder(); draw(); } }).catch(function(err){
       if(my !== req) return;
       fail(err);
-      if(!F && el && el.isConnected) el.innerHTML = '<div class="empty-msg">読み込めませんでした <button class="btn" data-freload="1">もう一度読む</button></div>';
+      if(!F && el && el.isConnected){ el.innerHTML = troubleHtml(err, '<button class="btn" data-freload="1">もう一度読む</button>'); fileCheck(); }
     });
   }
   /* 溜めた印を送る。1本ずつ。失敗した印は未保存に戻して送り直す */

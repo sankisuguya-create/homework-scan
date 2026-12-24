@@ -3,17 +3,21 @@
 /* 画面が期待するサーバの版。gas/Api.gs の API_VER と数を揃える。
    デプロイはファイル一式の手貼りなので、片方だけ古いまま動き続けることがある。
    応答の v が合わなければ、両画面に「貼り直してほしい」帯を出す */
-var WANT_VER = 5;
+var WANT_VER = 6;
 var _verWarned = false;
-function verWarn(){
-  if(_verWarned) return;
+/* files: 古いと分かったファイルの名前（分からなければ省く）。名前が後から分かったら、帯の文を差し替える */
+function verWarn(files){
+  var named = !!(files && files.length);
+  if(_verWarned && !named) return;
   _verWarned = true;
+  var shown = $(".verwarn"); if(shown) shown.remove();
   var staff = typeof BOOT !== "undefined" && BOOT.role === "staff";
   var d = document.createElement("div");
   d.className = "verwarn";
   d.setAttribute("role", "alert");
   d.innerHTML = icon("alert") + "<span>" + esc(staff
-    ? "サーバと画面のファイルの版が合っていません。Index.html と .gs の4ファイルを一式そろえて貼り直してください。"
+    ? (named ? files.join("・") + " が古いままです。" : "サーバと画面のファイルの版が合っていません。")
+      + "Index.html・Api.gs・Domain.gs・Gate.gs・Platform.gs の5つを貼り直し、新しいバージョンでデプロイしてください。"
     : "アプリの ばんが あっていません。先生に つたえてください。") + "</span>";
   document.body.appendChild(d);
 }
@@ -25,11 +29,23 @@ function verCheck(r, strict){
   if(r.v !== WANT_VER && (typeof r.v === "number" || strict)) verWarn();
 }
 
+/* サーバに古いままのファイルがないかを聞く。読み込みに失敗した時に呼ぶ */
+function fileCheck(){ return call("apiFiles").then(function(r){ oldCheck(r); }).catch(function(){}); }
+function oldCheck(r){ if(r && r.old && r.old.length) verWarn(r.old); }
+/* 読み込めなかった時に「読み込み中」の代わりに出す。わけを添え、そのまま伝えてもらえるようにする */
+function troubleHtml(err, btn){
+  var raw = String(err && err.message || err || "").replace(/^Error:\s*/, "").slice(0, 200), t = errText(err);
+  return '<div class="empty-msg" role="alert">読み込めませんでした。' + (t === raw || /^うまくいきません/.test(t) ? "" : esc(t)) + ' ' + btn
+    + (raw ? '<p class="note">わけ：' + esc(raw) + '</p>' : '') + '</div>';
+}
+
 function call(name){
   var args = Array.prototype.slice.call(arguments, 1);
   return new Promise(function(resolve, reject){
     var r = google.script.run.withSuccessHandler(function(v){ verCheck(v, true); resolve(v); })
       .withFailureHandler(reject);
+    /* 古い Api.gs には新しい関数が無い */
+    if(typeof r[name] !== "function"){ verWarn(); reject(new Error("サーバに " + name + " がありません")); return; }
     r[name].apply(r, args);
   });
 }

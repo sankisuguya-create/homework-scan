@@ -184,6 +184,14 @@ console.log("■ 版ずれ検知（API_VER）と応答の棚卸し");
   ok("apiTeacherDay も", s.apiTeacherDay("").v === s.API_VER);
   ok("apiSetup も", s.apiSetup().v === s.API_VER);
   ok("apiStats も", s.apiStats().v === s.API_VER);
+  const src = n => require("fs").readFileSync(__dirname + "/../" + n, "utf8"), num = (n, k) => Number((new RegExp("^var " + k + " = (\\d+);", "m").exec(src(n)) || [])[1]);
+  const vers = [num("gas/Domain.gs", "DOMAIN_VER"), num("gas/Gate.gs", "GATE_VER"), num("gas/Platform.gs", "PLATFORM_VER"), num("src/js/core.js", "WANT_VER")];
+  ok("5つのファイルの版の数がそろっている", vers.every(v => v === s.API_VER), vers);
+  ok("そろっていれば、古いファイルは無い", s.apiFiles().old.length === 0 && s.apiLogOpen("helper").old.length === 0);
+  { const o = fresh(); o.DOMAIN_VER = undefined; o.PLATFORM_VER = 5; o.Domain = o.P = o.Gate = null;
+    ok("古いファイルの名前を、ほかが壊れていても返す", o.apiFiles().old.join() === "Domain.gs,Platform.gs", o.apiFiles()); }
+  const names = /\["apiToday"[\s\S]*?\]/.exec(src("src/js/mock-run.js"))[0].match(/api\w+/g);
+  ok("画面が呼ぶ関数は、すべて function で宣言されている", names.every(n => new RegExp("^function " + n + "\\(", "m").test(src("gas/Api.gs"))), names);
   const lg = s.apiLogs();
   ok("apiLogs は {v, list} の形", lg.v === s.API_VER && Array.isArray(lg.list), lg);
   ok("係の応答に未使用の now は無い", s.apiToday().now === undefined);

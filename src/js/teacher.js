@@ -43,7 +43,8 @@ var Teacher = (function(){
     if(b){ b.disabled = true; b.classList.add("busy"); b.innerHTML = icon("sync") + "処理中<span class=\"ldots\" aria-hidden=\"true\"></span>"; }
     return call.apply(null, arguments).catch(function(err){
       if(b && b.isConnected){ b.disabled = false; b.classList.remove("busy"); b.innerHTML = keep; }
-      toast(errText(err), true); throw err;
+      if(!trouble(err)) toast(errText(err), true);
+      throw err;
     });
   }
 
@@ -67,7 +68,16 @@ var Teacher = (function(){
       + sub
       + '<div class="tbody">' + body + '</div></div>';
   }
-  function loading(){ frame('<div class="empty-msg">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'); }
+  /* 「読み込み中」のまま失敗したら、わけと「もう一度読む」に替える */
+  function trouble(err){
+    var box = active && root && $(".empty-msg.loading", root);
+    if(!box) return false;
+    box.outerHTML = troubleHtml(err, '<button class="btn" data-t="retry">' + icon("sync") + 'もう一度読む</button>');
+    fileCheck();
+    return true;
+  }
+  window.addEventListener("unhandledrejection", function(e){ trouble(e.reason); });   /* 届いた後、描く時の失敗 */
+  function loading(){ frame('<div class="empty-msg loading">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'); }
 
   function show(){
     if(!active) return;
@@ -136,7 +146,7 @@ var Teacher = (function(){
   function sendOpenLog(){
     if(homeOpened) return;
     homeOpened = true;
-    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").catch(function(){}); }, 1200);
+    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").then(oldCheck).catch(function(){}); }, 1200);
   }
   function loadHome(raw){
     loading();
@@ -898,6 +908,7 @@ var Teacher = (function(){
     if(t === "today") return loadDay("");
     if(t === "save-day") return saveDay();
     if(t === "save-pane") return savePane(b.getAttribute("data-saveof"), b);
+    if(t === "retry") return show();
     if(t === "home-re") return loadHome(true);
     if(t === "slots-more"){ var g = b.closest(".slots, table"); if(g) g.classList.toggle("xopen"); return; }
     if(t === "save-abs") return saveAbs();

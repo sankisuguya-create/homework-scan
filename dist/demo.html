@@ -162,6 +162,7 @@ button{cursor:pointer;touch-action:manipulation}
 .none{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font-size:40px;font-weight:800}
 .none p{font-size:24px;margin:0}
 .none .ic{width:96px;height:96px}
+.none .btn .ic{width:28px;height:28px}
 
 /* 係の画面の閉室中（8:00〜14:00 以外） */
 .closed{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center}
@@ -711,6 +712,9 @@ var BOOT = (function(){var q = new URLSearchParams(location.search), h = locatio
        **最後の操作**で書きかわる（消えてから足すのではなく上書き）。
        集計では ○ と 休 を「提出」、忘・△・空白を「未提出」として数える。
 ================================================================== */
+/* このファイルの版。Api.gs の API_VER と同じ数にする（貼り忘れを画面の帯で知らせるため） */
+var DOMAIN_VER = 6;
+
 var Domain = (function(){
 
   var JST = 9 * 3600 * 1000;
@@ -1281,8 +1285,18 @@ var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した
 
 /* サーバ側の版。画面（src/js/core.js の WANT_VER）と数を揃える。
    デプロイは Index.html＋.gs の手貼りなので、片方だけ古い組み合わせがあり得る。
-   api の応答と boot に v で載せ、ずれていたら画面側が警告を出す */
-var API_VER = 5;
+   api の応答と boot に v で載せ、ずれていたら画面側が警告を出す。
+   数を上げる時は DOMAIN_VER・GATE_VER・PLATFORM_VER・WANT_VER も同じ数にする（試験が確かめる） */
+var API_VER = 6;
+/* 貼り忘れて古いままの .gs の名前。ほかのファイルが壊れていても答えられるよう、
+   ここでは Domain・Gate・P を使わない。返すのはファイル名だけなので、だれが呼んでもよい */
+function apiFiles(){
+  var old = [];
+  if(typeof DOMAIN_VER === "undefined" || DOMAIN_VER !== API_VER) old.push("Domain.gs");
+  if(typeof GATE_VER === "undefined" || GATE_VER !== API_VER) old.push("Gate.gs");
+  if(typeof PLATFORM_VER === "undefined" || PLATFORM_VER !== API_VER) old.push("Platform.gs");
+  return {v:API_VER, old:old};
+}
 
 /* ── 関門 ───────────────────────────────── */
 /* 教職員、または「係」シートの児童（期限内）。どちらでもなければ例外 */
@@ -1611,7 +1625,7 @@ function apiLogOpen(kind){
   }else{
     try{ log("係の画面を開いた", "", who.email); }catch(err){}
   }
-  return {v:API_VER, ok:true};
+  return {v:API_VER, ok:true, old:apiFiles().old};
 }
 
 /* マスの状態を変える。events は端末に貯めた分をまとめて送ってくる。
@@ -2163,6 +2177,7 @@ function apiFormMove(id, to){
 <script>
 /* デモ版と手元の検査で使う P（Platform.gs の代わり）。
    表は配列のまま持ち、ブラウザでは localStorage に残す。 */
+var GATE_VER = API_VER, PLATFORM_VER = API_VER;   /* デモには Gate.gs と Platform.gs が無い */
 var P = (function(){
   var KEY = "homework-scan/demo-v6";
   var hasLS = (function(){ try{ return typeof localStorage !== "undefined" && !!localStorage; }catch(e){ return false; } })();
@@ -2394,7 +2409,7 @@ var google = {script: {run: (function(){
       withSuccessHandler: function(f){ return runner(f, ng); },
       withFailureHandler: function(f){ return runner(ok, f); }
     };
-    ["apiToday", "apiLogOpen", "apiNetSeen", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
+    ["apiToday", "apiFiles", "apiLogOpen", "apiNetSeen", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
      "apiSaveDay", "apiSaveDays", "apiTerm", "apiForms", "apiFormSave", "apiFormMark", "apiFormMove", "apiSetAbsent", "apiSetup", "apiSaveSlots",
      "apiSaveExemptions", "apiSaveSettings", "apiSaveHelperLook", "apiStats", "apiLogs", "apiSaveHelpers"].forEach(function(name){
       r[name] = function(){
@@ -2535,17 +2550,21 @@ function icon(name, cls){
 /* 画面が期待するサーバの版。gas/Api.gs の API_VER と数を揃える。
    デプロイはファイル一式の手貼りなので、片方だけ古いまま動き続けることがある。
    応答の v が合わなければ、両画面に「貼り直してほしい」帯を出す */
-var WANT_VER = 5;
+var WANT_VER = 6;
 var _verWarned = false;
-function verWarn(){
-  if(_verWarned) return;
+/* files: 古いと分かったファイルの名前（分からなければ省く）。名前が後から分かったら、帯の文を差し替える */
+function verWarn(files){
+  var named = !!(files && files.length);
+  if(_verWarned && !named) return;
   _verWarned = true;
+  var shown = $(".verwarn"); if(shown) shown.remove();
   var staff = typeof BOOT !== "undefined" && BOOT.role === "staff";
   var d = document.createElement("div");
   d.className = "verwarn";
   d.setAttribute("role", "alert");
   d.innerHTML = icon("alert") + "<span>" + esc(staff
-    ? "サーバと画面のファイルの版が合っていません。Index.html と .gs の4ファイルを一式そろえて貼り直してください。"
+    ? (named ? files.join("・") + " が古いままです。" : "サーバと画面のファイルの版が合っていません。")
+      + "Index.html・Api.gs・Domain.gs・Gate.gs・Platform.gs の5つを貼り直し、新しいバージョンでデプロイしてください。"
     : "アプリの ばんが あっていません。先生に つたえてください。") + "</span>";
   document.body.appendChild(d);
 }
@@ -2557,11 +2576,23 @@ function verCheck(r, strict){
   if(r.v !== WANT_VER && (typeof r.v === "number" || strict)) verWarn();
 }
 
+/* サーバに古いままのファイルがないかを聞く。読み込みに失敗した時に呼ぶ */
+function fileCheck(){ return call("apiFiles").then(function(r){ oldCheck(r); }).catch(function(){}); }
+function oldCheck(r){ if(r && r.old && r.old.length) verWarn(r.old); }
+/* 読み込めなかった時に「読み込み中」の代わりに出す。わけを添え、そのまま伝えてもらえるようにする */
+function troubleHtml(err, btn){
+  var raw = String(err && err.message || err || "").replace(/^Error:\s*/, "").slice(0, 200), t = errText(err);
+  return '<div class="empty-msg" role="alert">読み込めませんでした。' + (t === raw || /^うまくいきません/.test(t) ? "" : esc(t)) + ' ' + btn
+    + (raw ? '<p class="note">わけ：' + esc(raw) + '</p>' : '') + '</div>';
+}
+
 function call(name){
   var args = Array.prototype.slice.call(arguments, 1);
   return new Promise(function(resolve, reject){
     var r = google.script.run.withSuccessHandler(function(v){ verCheck(v, true); resolve(v); })
       .withFailureHandler(reject);
+    /* 古い Api.gs には新しい関数が無い */
+    if(typeof r[name] !== "function"){ verWarn(); reject(new Error("サーバに " + name + " がありません")); return; }
     r[name].apply(r, args);
   });
 }
@@ -2735,6 +2766,7 @@ var Helper = (function(){
   var QKEY = "homework-scan/queue-v1", DKEY = "homework-scan/device", SKEY = "homework-scan/state-v1",
       OKEY = "homework-scan/open-v1";
   var S = null;          /* サーバから来た当日の状態 */
+  var failed = null;     /* 表を1度も出せないまま失敗した時の、そのわけ */
   var queue = loadQueue();
   var online = true, busy = false, reqNo = 0, applied = 0, timer = null, backoff = 0, kickT = null;
   var root = null, active = false, n = 0, opts = {};
@@ -2852,7 +2884,7 @@ var Helper = (function(){
     if(openedSent) return;
     openedSent = true;
     setTimeout(function(){
-      if(active) call("apiLogOpen", "helper").catch(function(){});
+      if(active) call("apiLogOpen", "helper").then(oldCheck).catch(function(){});
     }, 1500);
   }
   function sync(){
@@ -2863,11 +2895,16 @@ var Helper = (function(){
     if(queue.length) p = request("apiMark", [queue.slice(0, 200), Date.now(), {ip:sentIp}]);
     else { p = request("apiToday", [false, S ? S.rev : "", sentIp]); }
     return p.then(function(){
-      busy = false;
+      busy = false; failed = null;
       if(closedServer) return;
       /* 送っている間に IP が分かった（変わった）ら、続けて取り直す */
       if(queue.length || (!opts.staff && (netIp || "") !== sentIp)) return sync();
-    }, function(){ busy = false; });
+    }, function(err){
+      busy = false;
+      if(last || !active || closedNow()) return;   /* 表が出ている時は、上の「つながっていません」で知らせる */
+      if(!failed) fileCheck();
+      failed = err; root.innerHTML = failedHtml();
+    });
   }
   function schedule(){
     clearTimeout(timer);
@@ -3192,9 +3229,18 @@ var Helper = (function(){
     for(var di = 0; di < dirtyPanes.length; di++) fitWho(dirtyPanes[di]);
   }
 
+  /* 表を出せない時。「よみこみ中」のまま待たせない。読み直しは schedule が続ける */
+  function failedHtml(){
+    var raw = String(failed && failed.message || failed || "").replace(/^Error:\s*/, "").slice(0, 200);
+    return '<div class="helper"><div class="none" role="alert">' + icon("alert") + 'よみこめませんでした'
+      + '<p>' + (opts.staff ? 'すこし待つと、もう一度読みます。わけ：' + esc(raw) : 'すこし まっても かわらないときは、先生に つたえてください') + '</p>'
+      + (opts.staff ? '<button class="btn" data-act="teacher">' + icon("gear") + '先生の画面</button>' : '') + '</div></div>';
+  }
+
   function render(){
     if(!root || !active) return;
     if(closedNow()){ S = null; root.innerHTML = closedHtml(); last = null; return; }   /* 閉じたら名簿を手放す */
+    if(!S && failed){ root.innerHTML = failedHtml(); last = null; return; }
     if(!S){ root.innerHTML = '<div class="helper"><div class="none">' + icon("sync") + 'よみこみ中<span class="ldots" aria-hidden="true"></span></div></div>'; last = null; return; }
     var cells = view(), abs = absView();
     var fp = fingerprint();
@@ -3273,7 +3319,7 @@ var Helper = (function(){
   }
 
   function mount(el, o){
-    root = el; opts = o || {}; active = true; closedServer = false; last = null;
+    root = el; opts = o || {}; active = true; closedServer = false; last = null; failed = null;
     Look.set(Look.remembered());
     Look.say("だした マスを おしてください");
     render();
@@ -3678,7 +3724,7 @@ var Term = (function(){
     draw();
     call("apiTerm", range.from, range.to).then(function(r){ if(my === req){ take(r); draw(); } })
       .catch(function(err){ if(my !== req) return; hooks.fail(err);
-        if(el && el.isConnected) el.innerHTML = '<div class="empty-msg">読み込めませんでした <button class="btn" data-vreload="1">もう一度読む</button></div>'; });
+        if(el && el.isConnected) el.innerHTML = troubleHtml(err, '<button class="btn" data-vreload="1">もう一度読む</button>'); fileCheck(); });
   }
   function save(){
     if(busy) return;
@@ -3938,7 +3984,7 @@ var Forms = (function(){
     call("apiForms").then(function(r){ if(my === req){ take(r); reorder(); draw(); } }).catch(function(err){
       if(my !== req) return;
       fail(err);
-      if(!F && el && el.isConnected) el.innerHTML = '<div class="empty-msg">読み込めませんでした <button class="btn" data-freload="1">もう一度読む</button></div>';
+      if(!F && el && el.isConnected){ el.innerHTML = troubleHtml(err, '<button class="btn" data-freload="1">もう一度読む</button>'); fileCheck(); }
     });
   }
   /* 溜めた印を送る。1本ずつ。失敗した印は未保存に戻して送り直す */
@@ -4104,7 +4150,8 @@ var Teacher = (function(){
     if(b){ b.disabled = true; b.classList.add("busy"); b.innerHTML = icon("sync") + "処理中<span class=\"ldots\" aria-hidden=\"true\"></span>"; }
     return call.apply(null, arguments).catch(function(err){
       if(b && b.isConnected){ b.disabled = false; b.classList.remove("busy"); b.innerHTML = keep; }
-      toast(errText(err), true); throw err;
+      if(!trouble(err)) toast(errText(err), true);
+      throw err;
     });
   }
 
@@ -4128,7 +4175,16 @@ var Teacher = (function(){
       + sub
       + '<div class="tbody">' + body + '</div></div>';
   }
-  function loading(){ frame('<div class="empty-msg">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'); }
+  /* 「読み込み中」のまま失敗したら、わけと「もう一度読む」に替える */
+  function trouble(err){
+    var box = active && root && $(".empty-msg.loading", root);
+    if(!box) return false;
+    box.outerHTML = troubleHtml(err, '<button class="btn" data-t="retry">' + icon("sync") + 'もう一度読む</button>');
+    fileCheck();
+    return true;
+  }
+  window.addEventListener("unhandledrejection", function(e){ trouble(e.reason); });   /* 届いた後、描く時の失敗 */
+  function loading(){ frame('<div class="empty-msg loading">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'); }
 
   function show(){
     if(!active) return;
@@ -4197,7 +4253,7 @@ var Teacher = (function(){
   function sendOpenLog(){
     if(homeOpened) return;
     homeOpened = true;
-    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").catch(function(){}); }, 1200);
+    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").then(oldCheck).catch(function(){}); }, 1200);
   }
   function loadHome(raw){
     loading();
@@ -4959,6 +5015,7 @@ var Teacher = (function(){
     if(t === "today") return loadDay("");
     if(t === "save-day") return saveDay();
     if(t === "save-pane") return savePane(b.getAttribute("data-saveof"), b);
+    if(t === "retry") return show();
     if(t === "home-re") return loadHome(true);
     if(t === "slots-more"){ var g = b.closest(".slots, table"); if(g) g.classList.toggle("xopen"); return; }
     if(t === "save-abs") return saveAbs();

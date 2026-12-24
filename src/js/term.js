@@ -372,7 +372,7 @@ var Term = (function(){
     draw();
     call("apiTerm", range.from, range.to).then(function(r){ if(my === req){ take(r); draw(); } })
       .catch(function(err){ if(my !== req) return; hooks.fail(err);
-        if(el && el.isConnected) el.innerHTML = '<div class="empty-msg">読み込めませんでした <button class="btn" data-vreload="1">もう一度読む</button></div>'; });
+        if(el && el.isConnected) el.innerHTML = troubleHtml(err, '<button class="btn" data-vreload="1">もう一度読む</button>'); fileCheck(); });
   }
   function save(){
     if(busy) return;

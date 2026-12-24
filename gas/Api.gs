@@ -23,8 +23,18 @@ var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した
 
 /* サーバ側の版。画面（src/js/core.js の WANT_VER）と数を揃える。
    デプロイは Index.html＋.gs の手貼りなので、片方だけ古い組み合わせがあり得る。
-   api の応答と boot に v で載せ、ずれていたら画面側が警告を出す */
-var API_VER = 5;
+   api の応答と boot に v で載せ、ずれていたら画面側が警告を出す。
+   数を上げる時は DOMAIN_VER・GATE_VER・PLATFORM_VER・WANT_VER も同じ数にする（試験が確かめる） */
+var API_VER = 6;
+/* 貼り忘れて古いままの .gs の名前。ほかのファイルが壊れていても答えられるよう、
+   ここでは Domain・Gate・P を使わない。返すのはファイル名だけなので、だれが呼んでもよい */
+function apiFiles(){
+  var old = [];
+  if(typeof DOMAIN_VER === "undefined" || DOMAIN_VER !== API_VER) old.push("Domain.gs");
+  if(typeof GATE_VER === "undefined" || GATE_VER !== API_VER) old.push("Gate.gs");
+  if(typeof PLATFORM_VER === "undefined" || PLATFORM_VER !== API_VER) old.push("Platform.gs");
+  return {v:API_VER, old:old};
+}
 
 /* ── 関門 ───────────────────────────────── */
 /* 教職員、または「係」シートの児童（期限内）。どちらでもなければ例外 */
@@ -353,7 +363,7 @@ function apiLogOpen(kind){
   }else{
     try{ log("係の画面を開いた", "", who.email); }catch(err){}
   }
-  return {v:API_VER, ok:true};
+  return {v:API_VER, ok:true, old:apiFiles().old};
 }
 
 /* マスの状態を変える。events は端末に貯めた分をまとめて送ってくる。

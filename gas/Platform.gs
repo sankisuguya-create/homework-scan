@@ -5,6 +5,9 @@
    デモ版と手元の検査は、同じ名前の P を別に用意して Api.gs を動かす
    （src/js/mock-platform.js、tests/harness.js）。
 ================================================================== */
+/* このファイルの版。Api.gs の API_VER と同じ数にする（貼り忘れを画面の帯で知らせるため） */
+var PLATFORM_VER = 6;
+
 var P = (function(){
 
   function book(){ return SpreadsheetApp.getActive(); }

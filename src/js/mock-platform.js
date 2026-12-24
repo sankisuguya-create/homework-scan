@@ -1,5 +1,6 @@
 /* デモ版と手元の検査で使う P（Platform.gs の代わり）。
    表は配列のまま持ち、ブラウザでは localStorage に残す。 */
+var GATE_VER = API_VER, PLATFORM_VER = API_VER;   /* デモには Gate.gs と Platform.gs が無い */
 var P = (function(){
   var KEY = "homework-scan/demo-v6";
   var hasLS = (function(){ try{ return typeof localStorage !== "undefined" && !!localStorage; }catch(e){ return false; } })();

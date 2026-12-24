@@ -152,6 +152,7 @@ button{cursor:pointer;touch-action:manipulation}
 .none{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;font-size:40px;font-weight:800}
 .none p{font-size:24px;margin:0}
 .none .ic{width:96px;height:96px}
+.none .btn .ic{width:28px;height:28px}
 
 /* 係の画面の閉室中（8:00〜14:00 以外） */
 .closed{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center}
