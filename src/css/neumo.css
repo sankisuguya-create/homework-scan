@@ -1,0 +1,172 @@
+/* ================= ニューモ（浮き彫り）の見た目 =================
+   <html class="neu"> の時だけ効く（js/look.js が付け外しする）。面は1色で、影だけで部品を分ける。
+     浮く＝まだ・押せる／へこむ＝押した・選んだ・書き込む所
+   影だけに意味を持たせず、状態は ○・休・忘・△ の字と色でも必ず示す。
+   縦横をたどれるように、行は1行おきに灰色、列は品目の色（data-tc）を上から下まで敷く。
+   --lo/--hi は地の上の影、--lo2/--hi2 は色の付いた面でも使える半透明の影 */
+:root{--g:#e6e3dc;--hi:#fff;--lo:#b9b3a6;--b:#0033a0;--lo2:#3c321e59;--hi2:#ffffffd9}
+[data-tc=red]{--c1:#f5d8d4;--c2:#dfbfbb}[data-tc=blue]{--c1:#d3e3f4;--c2:#b8cbe0}[data-tc=green]{--c1:#dcebd2;--c2:#c2d3b7}
+.saywin{display:none}
+.spark{position:fixed;pointer-events:none;z-index:99;width:0;height:0}
+.spark i{position:absolute;left:-9px;top:-2px;width:18px;height:4px;border-radius:2px;background:var(--b)}
+.spark i:nth-child(even){background:#c0330a}
+.neu,.neu body{background:var(--g);--paper:var(--g);--soft:var(--g);--ink:#1f2328}
+
+/* 係の画面 */
+.neu .saywin{display:flex;align-items:center;flex:1;min-width:200px;height:48px;padding:0 16px;border-radius:14px;font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;box-shadow:inset 4px 4px 8px var(--lo),inset -4px -4px 8px var(--hi)}
+.neu .saywin i{width:3px;height:24px;background:var(--b);margin-left:3px;flex:none}
+.neu .helper .hbar{border:0;min-height:64px;padding:8px 16px 0;gap:12px}
+.neu .helper .hbar .date{font-size:20px;white-space:nowrap}
+.neu .helper .hbar .title,.neu .helper .hbar .grow{display:none}
+.neu .helper .net{font-size:14px;line-height:1.3;max-width:340px}
+.neu .helper .tbtn{min-height:48px;font-size:15px;padding:0 14px;border:0;border-radius:12px;background:var(--g);box-shadow:4px 4px 8px var(--lo),-4px -4px 8px var(--hi)}
+.neu .helper .tbtn:active{transform:none;box-shadow:inset 3px 3px 6px var(--lo),inset -3px -3px 6px var(--hi)}
+.neu .helper .sumbar{border:0;padding:8px 16px 0}
+.neu .helper .sum{gap:12px}
+.neu .helper .chip{border:0;height:36px;padding:0 14px;font-size:15px;gap:6px;background:var(--g);box-shadow:3px 3px 6px var(--lo),-3px -3px 6px var(--hi)}
+.neu .helper .chip.t-red{background:#f5d8d4}.neu .helper .chip.t-blue{background:#d3e3f4}.neu .helper .chip.t-green{background:#dcebd2}
+.neu .helper .chip .ic{width:18px;height:18px}.neu .helper .chip .left{font-size:17px}
+.neu .helper .chip .fg,.neu .helper .chip .dg{border:0;font-size:14px;padding:0 6px}
+.neu .helper .chip .dg{box-shadow:inset 1px 1px 3px var(--lo)}
+.neu .helper .chip.all{color:var(--b);box-shadow:inset 3px 3px 6px var(--lo),inset -3px -3px 6px var(--hi)}
+.neu .helper .legend{font-size:14px;gap:4px;white-space:nowrap}
+.neu .helper .legend .lg{width:28px;height:28px;border:0;border-radius:8px;font-size:15px;background:var(--g);box-shadow:inset 2px 2px 4px var(--lo),inset -2px -2px 4px var(--hi)}
+.neu .helper .legend .s-none{box-shadow:2px 2px 4px var(--lo),-2px -2px 4px var(--hi)}
+.neu .helper .legend .s-on{color:var(--b)}.neu .helper .legend .s-rest{background:#aaa69d}.neu .helper .legend .s-forgot{background:var(--warn)}
+.neu .helper .legend .arr{font-size:14px}
+.neu .helper .closed .mark{border:0;border-radius:24px;box-shadow:inset 5px 5px 10px var(--lo),inset -5px -5px 10px var(--hi)}
+
+.neu .panes{gap:24px;padding:12px 16px 8px}
+.neu .pane{--gap:10px;border:0;border-radius:0;overflow:visible;isolation:isolate}
+.neu .pane.many{--gap:6px}
+.neu .pane .row{--c:#e6e3dc;position:relative;border:0;gap:var(--gap);padding:4px 0}
+.neu .pane .row:nth-child(odd):not(.head){--c:#d0cec9}
+.neu .pane .row:not(.head)::before{content:"";position:absolute;inset:0 calc(var(--gap) / -2);background:var(--c);z-index:-2}
+.neu .pane .head{background:none;color:var(--ink);padding:0}
+.neu .pane .head>div{flex-direction:row;gap:4px;font-size:14px;white-space:nowrap}
+.neu .pane .head>div:nth-child(n+3){margin:0 calc(var(--gap) / -2);border-radius:12px 12px 0 0}
+.neu .pane .head>div[data-tc]{background:var(--c2)}
+.neu .pane .head .ic{width:16px;height:16px}
+.neu .pane.many .head>div{flex-direction:column;gap:0;font-size:12px;white-space:normal;line-height:1.1}
+.neu .pane .cell[data-tc]{--c:var(--c1)}
+.neu .pane .row:nth-child(odd) .cell[data-tc]{--c:var(--c2)}
+.neu .pane .row .cell{position:relative;border:0;border-radius:12px;background:var(--c);color:var(--ink);overflow:visible;box-shadow:3px 3px 6px var(--lo2),-3px -3px 6px var(--hi2)}
+.neu .pane .row .cell::before{content:"";position:absolute;inset:-4px calc(var(--gap) / -2);background:var(--c);z-index:-1}
+.neu .pane .row .cell:is(:active,.s-on,.s-rest,.s-forgot,.s-doing){box-shadow:inset 3px 3px 7px var(--lo2),inset -3px -3px 6px var(--hi2)}
+.neu .pane .row .cell.s-on{color:var(--b)}
+.neu .pane .row .cell.s-rest{background:#aaa69d}
+.neu .pane .row .cell.s-forgot{background:var(--warn);box-shadow:inset 3px 3px 7px #b98500,inset -3px -3px 7px #ffe48a}
+.neu .pane .row.abs .cell{opacity:1}
+.neu .pane .row.empty .cell{box-shadow:none}
+.neu .pane .row.empty .who{background:none}
+.neu .pane .who .ab{display:none}
+.neu .pane .no{font-size:.93em}
+.neu .pane button.who{border-radius:10px}
+.neu .pane .row.abs .wnm{padding:0 3px;color:var(--sub)}
+.neu .pane button.who:active,.neu .pane:not(.numonly) .row.abs .wnm,.neu .pane.numonly .row.abs .wno{background:none;box-shadow:inset 3px 3px 6px var(--lo2),inset -3px -3px 6px var(--hi2)}
+@media(max-width:600px){   /* 電話の幅：3列を縦に積み、表示窓は下に固定する */
+  .neu .helper{height:auto;overflow:visible;padding-bottom:80px}
+  .neu .helper .hbar{flex-wrap:wrap}.neu .helper .tbtn{margin-left:auto}
+  .neu .helper .legend{order:3;font-size:12px;gap:2px}.neu .helper .legend .lg{width:24px;height:24px}.neu .helper .net{order:4}
+  .neu .helper .panes{display:block}.neu .helper .pane{--gap:8px;height:calc(48px + (var(--rows) - 1)*60px);margin-bottom:24px}
+  .neu .pane .head>div{flex-direction:column;gap:0;font-size:12px}
+  .neu .saywin{position:fixed;left:12px;right:12px;bottom:12px;z-index:50;font-size:17px;background:var(--g);box-shadow:inset 4px 4px 8px var(--lo),inset -4px -4px 8px var(--hi),0 0 0 6px var(--g),0 -6px 16px 6px #0003}
+}
+
+/* ===== 先生の画面。係の画面と同じ約束：浮く＝押せる、へこむ＝選んだ・書き込む所 =====
+   入力の枠だけは細い線も引く（影だけでは、どこに書けるかが弱いため） */
+.neu .teacher{--ink:#1f2328;--sub:#3f444b;--done:#0033a0;--warn:#ffc20e;--soft:var(--g);--paper:var(--g);
+--up:3px 3px 6px var(--lo2),-3px -3px 6px var(--hi2);--dn:inset 3px 3px 6px var(--lo2),inset -3px -3px 6px var(--hi2);--edge:1px solid #827c70;--row2:#d0cec9;--tb:#d3e3f4;--tr:#f5d8d4;--tg:#dcebd2;color:var(--ink)}
+.neu .teacher[data-bg]{background:var(--g)}.neu .teacher[data-bg]::before{display:none}
+.neu .teacher .tbar{background:var(--g);border:0;box-shadow:0 4px 8px #3c321e2b;gap:16px}
+.neu .teacher .tabs{background:none;padding:12px 16px 4px;gap:12px;overflow:visible;flex-wrap:wrap}
+.neu .teacher .tbody{padding:12px 16px 32px;gap:20px}
+/* 押せるもの */
+.neu .teacher :is(.tgroups button,.tab,.btn,.pick,.fold>summary,.slotmore,.tv-btn,.fv-tag){border:0;border-radius:12px;background:var(--g);color:var(--ink);box-shadow:var(--up)}
+.neu .teacher .tgroups{gap:12px}.neu .teacher .tgroups button{min-height:48px}
+.neu .teacher :is(.tgroups button,.tab,.btn,.pick,.fold>summary,.slotmore,.tv-btn,.fv-tag):active:not(:disabled){transform:none;box-shadow:var(--dn)}
+.neu .teacher :is(.tgroups [aria-current],.tab[aria-pressed=true],.pick[aria-pressed=true],.fv-tag[aria-pressed=true]){background:#dbd8d0;color:var(--b);box-shadow:var(--dn)}
+.neu .teacher :is(.tgroups [aria-current],.pick[aria-pressed=true]) .ic{color:var(--b)}
+.neu .teacher :is(.btn.primary,.tv-btn.main){background:var(--b);color:#fff}
+.neu .teacher :is(.btn.primary,.tv-btn.main):active:not(:disabled){box-shadow:inset 3px 3px 7px #000a}
+.neu .teacher .sec[data-pane=tomorrow] .btn.primary{background:#0f5f2c}
+.neu .teacher :is(.btn,.tv-btn):disabled{background:none;box-shadow:none;border:1px dashed #827c70;color:#55514a}
+.neu .teacher span.pick{box-shadow:none}
+/* 面 */
+.neu .teacher :is(.sec,.tv){background:var(--g);border:0;border-radius:20px;box-shadow:6px 6px 14px var(--lo2),-6px -6px 14px var(--hi2)}
+.neu .teacher .sec .sd-card{box-shadow:none;padding:0;background:none}
+.neu .teacher .sec[data-pane=today]{background:#dce3e9}.neu .teacher .sec[data-pane=tomorrow]{background:#e0e6d8}
+.neu .teacher .sec[data-pane] :is(.btn:not(.primary),.slotmore,.slot:not(.on)){background:none}
+.neu .teacher .empty-msg{border:0;background:none;box-shadow:var(--dn)}
+.neu .teacher .tv-save{border:0;background:none;box-shadow:var(--dn)}
+/* 提出物の枠。選ぶとへこみ、列の色が付く */
+.neu .teacher .slot{border:0;border-radius:12px;background:var(--g);box-shadow:var(--up)}
+.neu .teacher .slot[class*=" t-"]:not(.on){box-shadow:var(--up)}
+.neu .teacher .sec .slot.on{box-shadow:var(--dn)}
+.neu .teacher .slotmore{border:0}
+/* 書き込む所 */
+.neu .teacher :is(.field input,.field select,.tbl input:not([type=checkbox]),.tbl select,.slot input[type=text],.daynav input,.so-brk input,.tv-range input,.tv-item input,.fv-form input,textarea,.sd-ctl input,.sd-sel){border:var(--edge);border-radius:8px;background-color:#f4f2ed;box-shadow:inset 2px 2px 4px #3c321e33}
+.neu .teacher .tv-item input{border-left:8px solid var(--c)}
+/* 切り替えの並び：溝の中で、選んだ所が浮く代わりに青い字で沈む */
+.neu .teacher .tv-seg{border:0;border-radius:12px;background:var(--g);box-shadow:var(--up)}
+.neu .teacher .tv-seg button+button{border-left:1px solid #b9b3a6}
+.neu .teacher .tv-seg [aria-pressed=true]{background:#d3d0c8;color:var(--b);box-shadow:var(--dn)}
+/* 表：係の画面と同じ1行おきの灰色 */
+.neu .teacher .tbl{border:0;border-radius:12px;background:none;box-shadow:0 0 0 1px #b9b3a6}
+.neu .teacher .tbl :is(th,td){border:0}
+.neu .teacher .tbl thead th{background:#bfbbb1;color:var(--ink)}
+.neu .teacher .tbl tbody tr:nth-child(even)>*{background-color:var(--row2)}
+.neu .teacher .tbl tbody tr.flag>*{background-color:#ffe9a6}
+.neu .teacher .tbl thead th.th-item[class*=" t-"]{border:0;box-shadow:inset 0 -4px 0 var(--ic)}
+.neu .teacher .tbl.sdtbl{box-shadow:0 0 0 1px #b9b3a6}
+.neu .teacher .sd-cmpItem{border:0;background:none;box-shadow:var(--dn);border-radius:10px;padding:4px 12px}
+.neu .teacher .bar{border:0;border-radius:9px;background:#c9c5bb;box-shadow:inset 2px 2px 4px var(--lo2)}.neu .teacher .bar i{border-radius:9px}
+/* 今日の表のマス */
+.neu .teacher .mat td.cellw{padding:5px}
+.neu .teacher .mat .c{height:48px;border:0;border-radius:12px;background:none;box-shadow:var(--up);color:var(--ink)}
+.neu .teacher .mat .c:is(.s-on,.s-rest,.s-forgot,.s-doing,.ex){box-shadow:var(--dn)}
+.neu .teacher .mat .c.s-on{color:var(--b)}.neu .teacher .mat .c.s-rest{background:#aaa69d}.neu .teacher .mat .c.s-forgot{background:var(--warn)}
+.neu .teacher .mat .c.ex{outline:1px dashed #827c70;outline-offset:-5px}
+.neu .teacher .mat .c:active{box-shadow:var(--dn)}
+/* 一回の提出物の表 */
+.neu .teacher .fv-box{border:0;border-radius:12px;background:var(--g);box-shadow:0 0 0 1px #b9b3a6}
+.neu .teacher .fv-tbl :is(th,td){background:var(--g);border-color:#0000}
+.neu .teacher .fv-tbl tbody tr:nth-child(even)>:is(th,td){background:var(--row2)}
+.neu .teacher .fv-tbl thead th{border-bottom:2px solid #827c70}
+.neu .teacher .fv-tbl .nm{border-right:2px solid #827c70}
+.neu .teacher .fv-tbl .fv-end{background:none}
+.neu .teacher .fv-tbl td:has(>.fv-c){padding:4px 5px}
+.neu .teacher .fv-c{min-height:40px;height:40px;border-radius:10px;background:none;box-shadow:var(--up)}
+.neu .teacher .fv-c:is(.ok,.na){background:none;color:var(--b);box-shadow:var(--dn)}.neu .teacher .fv-c.na{color:var(--ink);background:#c4c0b6}
+.neu .teacher .fv-c.over{background:var(--warn)}
+.neu .teacher .fv-c:active:not(:disabled){box-shadow:var(--dn)}
+.neu .teacher :is(.fv-pins button,.fv-pin){background:#d9d6ce}.neu .teacher .fv-pin[aria-pressed=true]{background:#f5d8d4}
+.neu .teacher .fv-pins button:disabled{color:#a39d90}
+.neu .teacher .fv-pin::after{border-color:#827c70}
+.neu .teacher .fv-col [data-fsel][aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--b)}
+.neu .teacher .fv-panel{border-color:#b9b3a6}
+.neu .teacher .fv .tv-side{padding:6px 8px 8px;margin:-6px -8px -8px}
+/* 図と暦。図の地だけは明るい1色にして、棒と点の読み取りを守る */
+.neu .teacher .tv-cal{gap:12px}
+.neu .teacher .tv-mon{gap:6px}
+.neu .teacher .tv-day{height:64px;margin:0;border:0;border-radius:8px;background:#f4f2ed;box-shadow:2px 2px 4px var(--lo2),-2px -2px 4px var(--hi2)}
+.neu .teacher .tv-day.free{background:none;box-shadow:none}
+.neu .teacher .tv-day.sus{background:var(--warn)}
+.neu .teacher .tv-day:active{transform:none;box-shadow:var(--dn)}
+.neu .teacher .tv-day[aria-pressed=true]{outline:3px solid var(--b);outline-offset:-1px;box-shadow:var(--dn)}
+.neu .teacher .tv svg{background:#f4f2ed;border-radius:8px;box-shadow:0 0 0 6px #f4f2ed,2px 2px 6px 6px var(--lo2)}
+.neu .teacher .tv :is(button,.tv-facts) svg,.neu .teacher .tv svg.ic{background:none;box-shadow:none}
+.neu .teacher .tv-heat .c{border-radius:10px;box-shadow:2px 2px 4px var(--lo2)}
+.neu .teacher .itag{border-radius:6px}
+.neu body>.toast{background:var(--g);color:var(--b);border-radius:14px;box-shadow:0 0 0 1px #827c70,6px 6px 16px #3c321e80}
+.neu body>.toast.ng{background:var(--warn);color:#1f2328}
+@media(max-width:900px){.neu .teacher .tgroups{gap:8px}.neu .teacher .tbar{gap:8px}}
+.neu .teacher .tv-wk svg{box-shadow:none;border-radius:0;background:none}
+.neu .teacher .fv{padding:12px 16px}.neu .teacher .tbody:has(.fv){padding-bottom:12px}
+@media(min-width:901px){.neu .teacher :is(.fv-box,.fv .tv-side){max-height:max(400px,calc(100vh - 124px))}}
+.neu .teacher td:has(>.bar){white-space:nowrap}
+.neu .teacher .tbar .btn{width:168px;min-height:48px;height:48px;padding:0 8px}
+/* 今日の表の列の色（係の画面と同じ） */
+.neu .teacher .tbl.mat thead th.th-item[data-tc]{background:var(--c2);box-shadow:none}
+.neu .teacher .tbl.mat tbody td[data-tc]{background-color:var(--c1)}
+.neu .teacher .tbl.mat tbody tr:nth-child(even) td[data-tc]{background-color:var(--c2)}

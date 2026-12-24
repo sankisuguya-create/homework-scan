@@ -17,7 +17,7 @@ var Teacher = (function(){
   var D = null, SU = null, ST = null, SD = null, sdNo = null, date = "", sortBy = "no", logs = null;
   var H1 = null, H2 = null;   /* きょうとあした：H1=きょう（休日なら次の登校日）、H2=その次の登校日 */
   var statsCache = null;      /* {from, to, byItem:{itemName: statsObj}} 分析・児童タブ共有キャッシュ */
-  var bgTheme = "grad";       /* 先生の画面の背景（この端末だけに効く） */
+  var bgTheme = "grad";       /* 先生の画面の見た目（この端末だけに効く）。neumo は look.js と neumo.css */
   var statsView = "table";     /* 分析の見せ方：table=表、band / turn / task=図（term.js） */
   function dropStats(){ ST = null; SD = null; statsCache = null; Term.drop(); }
   /* 最上部は4系統だけ。中の画面は2段目に出す（中が1つの系統は2段目を出さない）。
@@ -33,6 +33,7 @@ var Teacher = (function(){
   /* 品目の色。「品目の枠」で決めた列の色を、先生の画面のどこでも同じ品目に付ける。
      色は場所と品目名の上に重ねるだけで、色が無くても読める */
   function tint(c){ return c ? " t-" + c : ""; }
+  function colAttr(slot){ var c = D.slots[slot - 1].color; return c ? ' data-tc="' + c + '"' : ""; }
   function itemTag(name, c, more){ return '<span class="itag' + tint(c) + '">' + esc(name) + (more || "") + '</span>'; }
 
   /* サーバを呼び、失敗したら知らせる。押したボタンがあれば処理中の見た目にする */
@@ -205,10 +206,15 @@ var Teacher = (function(){
       + '</div>'
       + '<div class="line"><button class="btn" data-t="home-re">' + icon("sync") + '現在の状態に更新</button></div>';
   }
-  /* 背景の切り替え。この端末（ブラウザ）だけに効く。設定タブに置く */
+  /* 係の画面の見た目。サーバの設定なので、係の端末すべてに効く。押したらすぐ保存する */
+  function helperLookHtml(v){
+    return '<div class="chips">' + [["flat", "いつもの"], ["neumo", "ニューモ"]].map(function(b){
+      return '<button class="pick" data-hlook="' + b[0] + '" aria-pressed="' + (v === b[0]) + '">' + b[1] + '</button>'; }).join("") + '</div>';
+  }
+  /* 見た目の切り替え。この端末（ブラウザ）だけに効く。設定タブに置く */
   function bgPickHtml(){
     return '<div class="chips">'
-      + [["grad", "やわらか"], ["geo", "幾何学"], ["white", "白"]].map(function(b){
+      + [["neumo", "ニューモ"], ["grad", "やわらか"], ["geo", "幾何学"], ["white", "白"]].map(function(b){
           return '<button class="pick" data-bgv="' + b[0] + '" aria-pressed="' + (bgTheme === b[0]) + '">' + b[1] + '</button>';
         }).join("") + '</div>';
   }
@@ -311,11 +317,11 @@ var Teacher = (function(){
       + '<button class="btn primary" data-t="save-marks"' + (tapPending.length ? '' : ' disabled') + '>' + icon("save") + '保存</button></div>'
       + '<p class="note">マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。押し終えて2秒たつか「保存」を押すと保存します。</p>'
       + '<div style="overflow-x:auto"><table class="tbl mat"><thead><tr><th class="num">番号</th><th>氏名</th>'
-      + D.items.map(function(it){ return '<th class="th-item' + tint(D.slots[it.slot - 1].color) + '">' + icon(D.slots[it.slot - 1].icon) + ' ' + esc(it.name) + '</th>'; }).join("")
+      + D.items.map(function(it){ return '<th class="th-item' + tint(D.slots[it.slot - 1].color) + '"' + colAttr(it.slot) + '>' + icon(D.slots[it.slot - 1].icon) + ' ' + esc(it.name) + '</th>'; }).join("")
       + '</tr></thead><tbody>' + D.roster.map(function(r){
           return '<tr><td class="num">' + r.no + '</td><td>' + esc(r.name) + '</td>' + D.items.map(function(it){
             var c = D.cells[r.no + ":" + it.slot] || {};
-            return '<td class="cellw">' + matCell(r.no, it.slot, c) + '</td>';
+            return '<td class="cellw"' + colAttr(it.slot) + '>' + matCell(r.no, it.slot, c) + '</td>';
           }).join("") + '</tr>';
         }).join("") + '</tbody></table></div></div>';
     return h;
@@ -752,8 +758,9 @@ var Teacher = (function(){
   function hm5(min){ return ("0" + Domain.hhmm(min)).slice(-5); }
   function settingsHtml(){
     var s = SU.settings;
-    var h = '<div class="sec"><h2>' + icon("paper") + '画面のデザイン（この端末のみ）</h2>'
-      + '<p class="note">先生の画面の背景を切り替えます。係の画面には影響しません。</p>' + bgPickHtml() + '</div>';
+    var h = '<div class="sec"><h2>' + icon("paper") + '画面のデザイン</h2>'
+      + '<div class="field" role="group" aria-label="先生の画面のデザイン">先生の画面（この端末だけ）' + bgPickHtml() + '</div>'
+      + '<div class="field" role="group" aria-label="係の画面のデザイン">係の画面（係の端末すべて。開いている端末は15秒ほどで変わります）' + helperLookHtml(s.helperLook) + '</div></div>';
     h += '<div class="sec"><h2>' + icon("chart") + '分析の目安</h2><div class="line">'
       + '<label class="field">提出率（%）がこれより低い児童に印<input type="number" id="se-rate" min="1" max="100" value="' + s.ratePct + '" style="width:7em"></label>'
       + '<label class="field">連続未提出がこの日数以上で印<input type="number" id="se-streak" min="1" max="30" value="' + s.streakMin + '" style="width:7em"></label>'
@@ -824,6 +831,18 @@ var Teacher = (function(){
     }
     var nm = e.target.closest("[data-names]");
     if(nm){ $$("[data-names]", root).forEach(function(b){ b.setAttribute("aria-pressed", b === nm); }); return; }
+    var hl = e.target.closest("[data-hlook]");
+    if(hl){
+      if(hl.getAttribute("aria-pressed") === "true") return;
+      var press = function(v){ $$("[data-hlook]", root).forEach(function(x){ x.setAttribute("aria-pressed", x.getAttribute("data-hlook") === v); }); };
+      var was = SU.settings.helperLook, want = hl.getAttribute("data-hlook");
+      press(want);
+      /* 画面は建て直さない（下の欄に書きかけがあっても消さない） */
+      tcall("apiSaveHelperLook", want).then(function(r){
+        SU.settings.helperLook = r.helperLook; Look.remember(r.helperLook === "neumo"); press(r.helperLook); toast("係の画面を「" + (r.helperLook === "neumo" ? "ニューモ" : "いつもの") + "」にしました");
+      }, function(){ press(was); });
+      return;
+    }
     var bg = e.target.closest("[data-bgv]");
     if(bg){
       bgTheme = bg.getAttribute("data-bgv");
@@ -831,6 +850,7 @@ var Teacher = (function(){
       var tw = $(".teacher", root);
       if(tw){
         tw.setAttribute("data-bg", bgTheme);
+        Look.set(bgTheme === "neumo");
         $$("[data-bgv]", root).forEach(function(x){ x.setAttribute("aria-pressed", x === bg); });
       }else show();
       return;
@@ -973,6 +993,7 @@ var Teacher = (function(){
     if(H1 && H1.today !== todayNow){ D = SU = H1 = H2 = null; dropStats(); date = ""; }
     clearTimeout(homeT);
     try{ bgTheme = localStorage.getItem("hs-bg") || "grad"; }catch(ignored){ bgTheme = "grad"; }
+    Look.set(bgTheme === "neumo");
     show();
     if(H1 && H2) homeTick();
   }

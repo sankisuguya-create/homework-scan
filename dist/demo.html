@@ -512,6 +512,178 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .fv-tags .fv-tag{width:96px;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fv-left{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:15px}
 @media (max-width:900px){.fv-tbl .nm{width:144px;font-size:14px;text-overflow:ellipsis}.fv-box{max-height:70vh}.fv .tv-side{max-height:none;overflow:visible}}
+/* ================= ニューモ（浮き彫り）の見た目 =================
+   <html class="neu"> の時だけ効く（js/look.js が付け外しする）。面は1色で、影だけで部品を分ける。
+     浮く＝まだ・押せる／へこむ＝押した・選んだ・書き込む所
+   影だけに意味を持たせず、状態は ○・休・忘・△ の字と色でも必ず示す。
+   縦横をたどれるように、行は1行おきに灰色、列は品目の色（data-tc）を上から下まで敷く。
+   --lo/--hi は地の上の影、--lo2/--hi2 は色の付いた面でも使える半透明の影 */
+:root{--g:#e6e3dc;--hi:#fff;--lo:#b9b3a6;--b:#0033a0;--lo2:#3c321e59;--hi2:#ffffffd9}
+[data-tc=red]{--c1:#f5d8d4;--c2:#dfbfbb}[data-tc=blue]{--c1:#d3e3f4;--c2:#b8cbe0}[data-tc=green]{--c1:#dcebd2;--c2:#c2d3b7}
+.saywin{display:none}
+.spark{position:fixed;pointer-events:none;z-index:99;width:0;height:0}
+.spark i{position:absolute;left:-9px;top:-2px;width:18px;height:4px;border-radius:2px;background:var(--b)}
+.spark i:nth-child(even){background:#c0330a}
+.neu,.neu body{background:var(--g);--paper:var(--g);--soft:var(--g);--ink:#1f2328}
+
+/* 係の画面 */
+.neu .saywin{display:flex;align-items:center;flex:1;min-width:200px;height:48px;padding:0 16px;border-radius:14px;font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;box-shadow:inset 4px 4px 8px var(--lo),inset -4px -4px 8px var(--hi)}
+.neu .saywin i{width:3px;height:24px;background:var(--b);margin-left:3px;flex:none}
+.neu .helper .hbar{border:0;min-height:64px;padding:8px 16px 0;gap:12px}
+.neu .helper .hbar .date{font-size:20px;white-space:nowrap}
+.neu .helper .hbar .title,.neu .helper .hbar .grow{display:none}
+.neu .helper .net{font-size:14px;line-height:1.3;max-width:340px}
+.neu .helper .tbtn{min-height:48px;font-size:15px;padding:0 14px;border:0;border-radius:12px;background:var(--g);box-shadow:4px 4px 8px var(--lo),-4px -4px 8px var(--hi)}
+.neu .helper .tbtn:active{transform:none;box-shadow:inset 3px 3px 6px var(--lo),inset -3px -3px 6px var(--hi)}
+.neu .helper .sumbar{border:0;padding:8px 16px 0}
+.neu .helper .sum{gap:12px}
+.neu .helper .chip{border:0;height:36px;padding:0 14px;font-size:15px;gap:6px;background:var(--g);box-shadow:3px 3px 6px var(--lo),-3px -3px 6px var(--hi)}
+.neu .helper .chip.t-red{background:#f5d8d4}.neu .helper .chip.t-blue{background:#d3e3f4}.neu .helper .chip.t-green{background:#dcebd2}
+.neu .helper .chip .ic{width:18px;height:18px}.neu .helper .chip .left{font-size:17px}
+.neu .helper .chip .fg,.neu .helper .chip .dg{border:0;font-size:14px;padding:0 6px}
+.neu .helper .chip .dg{box-shadow:inset 1px 1px 3px var(--lo)}
+.neu .helper .chip.all{color:var(--b);box-shadow:inset 3px 3px 6px var(--lo),inset -3px -3px 6px var(--hi)}
+.neu .helper .legend{font-size:14px;gap:4px;white-space:nowrap}
+.neu .helper .legend .lg{width:28px;height:28px;border:0;border-radius:8px;font-size:15px;background:var(--g);box-shadow:inset 2px 2px 4px var(--lo),inset -2px -2px 4px var(--hi)}
+.neu .helper .legend .s-none{box-shadow:2px 2px 4px var(--lo),-2px -2px 4px var(--hi)}
+.neu .helper .legend .s-on{color:var(--b)}.neu .helper .legend .s-rest{background:#aaa69d}.neu .helper .legend .s-forgot{background:var(--warn)}
+.neu .helper .legend .arr{font-size:14px}
+.neu .helper .closed .mark{border:0;border-radius:24px;box-shadow:inset 5px 5px 10px var(--lo),inset -5px -5px 10px var(--hi)}
+
+.neu .panes{gap:24px;padding:12px 16px 8px}
+.neu .pane{--gap:10px;border:0;border-radius:0;overflow:visible;isolation:isolate}
+.neu .pane.many{--gap:6px}
+.neu .pane .row{--c:#e6e3dc;position:relative;border:0;gap:var(--gap);padding:4px 0}
+.neu .pane .row:nth-child(odd):not(.head){--c:#d0cec9}
+.neu .pane .row:not(.head)::before{content:"";position:absolute;inset:0 calc(var(--gap) / -2);background:var(--c);z-index:-2}
+.neu .pane .head{background:none;color:var(--ink);padding:0}
+.neu .pane .head>div{flex-direction:row;gap:4px;font-size:14px;white-space:nowrap}
+.neu .pane .head>div:nth-child(n+3){margin:0 calc(var(--gap) / -2);border-radius:12px 12px 0 0}
+.neu .pane .head>div[data-tc]{background:var(--c2)}
+.neu .pane .head .ic{width:16px;height:16px}
+.neu .pane.many .head>div{flex-direction:column;gap:0;font-size:12px;white-space:normal;line-height:1.1}
+.neu .pane .cell[data-tc]{--c:var(--c1)}
+.neu .pane .row:nth-child(odd) .cell[data-tc]{--c:var(--c2)}
+.neu .pane .row .cell{position:relative;border:0;border-radius:12px;background:var(--c);color:var(--ink);overflow:visible;box-shadow:3px 3px 6px var(--lo2),-3px -3px 6px var(--hi2)}
+.neu .pane .row .cell::before{content:"";position:absolute;inset:-4px calc(var(--gap) / -2);background:var(--c);z-index:-1}
+.neu .pane .row .cell:is(:active,.s-on,.s-rest,.s-forgot,.s-doing){box-shadow:inset 3px 3px 7px var(--lo2),inset -3px -3px 6px var(--hi2)}
+.neu .pane .row .cell.s-on{color:var(--b)}
+.neu .pane .row .cell.s-rest{background:#aaa69d}
+.neu .pane .row .cell.s-forgot{background:var(--warn);box-shadow:inset 3px 3px 7px #b98500,inset -3px -3px 7px #ffe48a}
+.neu .pane .row.abs .cell{opacity:1}
+.neu .pane .row.empty .cell{box-shadow:none}
+.neu .pane .row.empty .who{background:none}
+.neu .pane .who .ab{display:none}
+.neu .pane .no{font-size:.93em}
+.neu .pane button.who{border-radius:10px}
+.neu .pane .row.abs .wnm{padding:0 3px;color:var(--sub)}
+.neu .pane button.who:active,.neu .pane:not(.numonly) .row.abs .wnm,.neu .pane.numonly .row.abs .wno{background:none;box-shadow:inset 3px 3px 6px var(--lo2),inset -3px -3px 6px var(--hi2)}
+@media(max-width:600px){   /* 電話の幅：3列を縦に積み、表示窓は下に固定する */
+  .neu .helper{height:auto;overflow:visible;padding-bottom:80px}
+  .neu .helper .hbar{flex-wrap:wrap}.neu .helper .tbtn{margin-left:auto}
+  .neu .helper .legend{order:3;font-size:12px;gap:2px}.neu .helper .legend .lg{width:24px;height:24px}.neu .helper .net{order:4}
+  .neu .helper .panes{display:block}.neu .helper .pane{--gap:8px;height:calc(48px + (var(--rows) - 1)*60px);margin-bottom:24px}
+  .neu .pane .head>div{flex-direction:column;gap:0;font-size:12px}
+  .neu .saywin{position:fixed;left:12px;right:12px;bottom:12px;z-index:50;font-size:17px;background:var(--g);box-shadow:inset 4px 4px 8px var(--lo),inset -4px -4px 8px var(--hi),0 0 0 6px var(--g),0 -6px 16px 6px #0003}
+}
+
+/* ===== 先生の画面。係の画面と同じ約束：浮く＝押せる、へこむ＝選んだ・書き込む所 =====
+   入力の枠だけは細い線も引く（影だけでは、どこに書けるかが弱いため） */
+.neu .teacher{--ink:#1f2328;--sub:#3f444b;--done:#0033a0;--warn:#ffc20e;--soft:var(--g);--paper:var(--g);
+--up:3px 3px 6px var(--lo2),-3px -3px 6px var(--hi2);--dn:inset 3px 3px 6px var(--lo2),inset -3px -3px 6px var(--hi2);--edge:1px solid #827c70;--row2:#d0cec9;--tb:#d3e3f4;--tr:#f5d8d4;--tg:#dcebd2;color:var(--ink)}
+.neu .teacher[data-bg]{background:var(--g)}.neu .teacher[data-bg]::before{display:none}
+.neu .teacher .tbar{background:var(--g);border:0;box-shadow:0 4px 8px #3c321e2b;gap:16px}
+.neu .teacher .tabs{background:none;padding:12px 16px 4px;gap:12px;overflow:visible;flex-wrap:wrap}
+.neu .teacher .tbody{padding:12px 16px 32px;gap:20px}
+/* 押せるもの */
+.neu .teacher :is(.tgroups button,.tab,.btn,.pick,.fold>summary,.slotmore,.tv-btn,.fv-tag){border:0;border-radius:12px;background:var(--g);color:var(--ink);box-shadow:var(--up)}
+.neu .teacher .tgroups{gap:12px}.neu .teacher .tgroups button{min-height:48px}
+.neu .teacher :is(.tgroups button,.tab,.btn,.pick,.fold>summary,.slotmore,.tv-btn,.fv-tag):active:not(:disabled){transform:none;box-shadow:var(--dn)}
+.neu .teacher :is(.tgroups [aria-current],.tab[aria-pressed=true],.pick[aria-pressed=true],.fv-tag[aria-pressed=true]){background:#dbd8d0;color:var(--b);box-shadow:var(--dn)}
+.neu .teacher :is(.tgroups [aria-current],.pick[aria-pressed=true]) .ic{color:var(--b)}
+.neu .teacher :is(.btn.primary,.tv-btn.main){background:var(--b);color:#fff}
+.neu .teacher :is(.btn.primary,.tv-btn.main):active:not(:disabled){box-shadow:inset 3px 3px 7px #000a}
+.neu .teacher .sec[data-pane=tomorrow] .btn.primary{background:#0f5f2c}
+.neu .teacher :is(.btn,.tv-btn):disabled{background:none;box-shadow:none;border:1px dashed #827c70;color:#55514a}
+.neu .teacher span.pick{box-shadow:none}
+/* 面 */
+.neu .teacher :is(.sec,.tv){background:var(--g);border:0;border-radius:20px;box-shadow:6px 6px 14px var(--lo2),-6px -6px 14px var(--hi2)}
+.neu .teacher .sec .sd-card{box-shadow:none;padding:0;background:none}
+.neu .teacher .sec[data-pane=today]{background:#dce3e9}.neu .teacher .sec[data-pane=tomorrow]{background:#e0e6d8}
+.neu .teacher .sec[data-pane] :is(.btn:not(.primary),.slotmore,.slot:not(.on)){background:none}
+.neu .teacher .empty-msg{border:0;background:none;box-shadow:var(--dn)}
+.neu .teacher .tv-save{border:0;background:none;box-shadow:var(--dn)}
+/* 提出物の枠。選ぶとへこみ、列の色が付く */
+.neu .teacher .slot{border:0;border-radius:12px;background:var(--g);box-shadow:var(--up)}
+.neu .teacher .slot[class*=" t-"]:not(.on){box-shadow:var(--up)}
+.neu .teacher .sec .slot.on{box-shadow:var(--dn)}
+.neu .teacher .slotmore{border:0}
+/* 書き込む所 */
+.neu .teacher :is(.field input,.field select,.tbl input:not([type=checkbox]),.tbl select,.slot input[type=text],.daynav input,.so-brk input,.tv-range input,.tv-item input,.fv-form input,textarea,.sd-ctl input,.sd-sel){border:var(--edge);border-radius:8px;background-color:#f4f2ed;box-shadow:inset 2px 2px 4px #3c321e33}
+.neu .teacher .tv-item input{border-left:8px solid var(--c)}
+/* 切り替えの並び：溝の中で、選んだ所が浮く代わりに青い字で沈む */
+.neu .teacher .tv-seg{border:0;border-radius:12px;background:var(--g);box-shadow:var(--up)}
+.neu .teacher .tv-seg button+button{border-left:1px solid #b9b3a6}
+.neu .teacher .tv-seg [aria-pressed=true]{background:#d3d0c8;color:var(--b);box-shadow:var(--dn)}
+/* 表：係の画面と同じ1行おきの灰色 */
+.neu .teacher .tbl{border:0;border-radius:12px;background:none;box-shadow:0 0 0 1px #b9b3a6}
+.neu .teacher .tbl :is(th,td){border:0}
+.neu .teacher .tbl thead th{background:#bfbbb1;color:var(--ink)}
+.neu .teacher .tbl tbody tr:nth-child(even)>*{background-color:var(--row2)}
+.neu .teacher .tbl tbody tr.flag>*{background-color:#ffe9a6}
+.neu .teacher .tbl thead th.th-item[class*=" t-"]{border:0;box-shadow:inset 0 -4px 0 var(--ic)}
+.neu .teacher .tbl.sdtbl{box-shadow:0 0 0 1px #b9b3a6}
+.neu .teacher .sd-cmpItem{border:0;background:none;box-shadow:var(--dn);border-radius:10px;padding:4px 12px}
+.neu .teacher .bar{border:0;border-radius:9px;background:#c9c5bb;box-shadow:inset 2px 2px 4px var(--lo2)}.neu .teacher .bar i{border-radius:9px}
+/* 今日の表のマス */
+.neu .teacher .mat td.cellw{padding:5px}
+.neu .teacher .mat .c{height:48px;border:0;border-radius:12px;background:none;box-shadow:var(--up);color:var(--ink)}
+.neu .teacher .mat .c:is(.s-on,.s-rest,.s-forgot,.s-doing,.ex){box-shadow:var(--dn)}
+.neu .teacher .mat .c.s-on{color:var(--b)}.neu .teacher .mat .c.s-rest{background:#aaa69d}.neu .teacher .mat .c.s-forgot{background:var(--warn)}
+.neu .teacher .mat .c.ex{outline:1px dashed #827c70;outline-offset:-5px}
+.neu .teacher .mat .c:active{box-shadow:var(--dn)}
+/* 一回の提出物の表 */
+.neu .teacher .fv-box{border:0;border-radius:12px;background:var(--g);box-shadow:0 0 0 1px #b9b3a6}
+.neu .teacher .fv-tbl :is(th,td){background:var(--g);border-color:#0000}
+.neu .teacher .fv-tbl tbody tr:nth-child(even)>:is(th,td){background:var(--row2)}
+.neu .teacher .fv-tbl thead th{border-bottom:2px solid #827c70}
+.neu .teacher .fv-tbl .nm{border-right:2px solid #827c70}
+.neu .teacher .fv-tbl .fv-end{background:none}
+.neu .teacher .fv-tbl td:has(>.fv-c){padding:4px 5px}
+.neu .teacher .fv-c{min-height:40px;height:40px;border-radius:10px;background:none;box-shadow:var(--up)}
+.neu .teacher .fv-c:is(.ok,.na){background:none;color:var(--b);box-shadow:var(--dn)}.neu .teacher .fv-c.na{color:var(--ink);background:#c4c0b6}
+.neu .teacher .fv-c.over{background:var(--warn)}
+.neu .teacher .fv-c:active:not(:disabled){box-shadow:var(--dn)}
+.neu .teacher :is(.fv-pins button,.fv-pin){background:#d9d6ce}.neu .teacher .fv-pin[aria-pressed=true]{background:#f5d8d4}
+.neu .teacher .fv-pins button:disabled{color:#a39d90}
+.neu .teacher .fv-pin::after{border-color:#827c70}
+.neu .teacher .fv-col [data-fsel][aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--b)}
+.neu .teacher .fv-panel{border-color:#b9b3a6}
+.neu .teacher .fv .tv-side{padding:6px 8px 8px;margin:-6px -8px -8px}
+/* 図と暦。図の地だけは明るい1色にして、棒と点の読み取りを守る */
+.neu .teacher .tv-cal{gap:12px}
+.neu .teacher .tv-mon{gap:6px}
+.neu .teacher .tv-day{height:64px;margin:0;border:0;border-radius:8px;background:#f4f2ed;box-shadow:2px 2px 4px var(--lo2),-2px -2px 4px var(--hi2)}
+.neu .teacher .tv-day.free{background:none;box-shadow:none}
+.neu .teacher .tv-day.sus{background:var(--warn)}
+.neu .teacher .tv-day:active{transform:none;box-shadow:var(--dn)}
+.neu .teacher .tv-day[aria-pressed=true]{outline:3px solid var(--b);outline-offset:-1px;box-shadow:var(--dn)}
+.neu .teacher .tv svg{background:#f4f2ed;border-radius:8px;box-shadow:0 0 0 6px #f4f2ed,2px 2px 6px 6px var(--lo2)}
+.neu .teacher .tv :is(button,.tv-facts) svg,.neu .teacher .tv svg.ic{background:none;box-shadow:none}
+.neu .teacher .tv-heat .c{border-radius:10px;box-shadow:2px 2px 4px var(--lo2)}
+.neu .teacher .itag{border-radius:6px}
+.neu body>.toast{background:var(--g);color:var(--b);border-radius:14px;box-shadow:0 0 0 1px #827c70,6px 6px 16px #3c321e80}
+.neu body>.toast.ng{background:var(--warn);color:#1f2328}
+@media(max-width:900px){.neu .teacher .tgroups{gap:8px}.neu .teacher .tbar{gap:8px}}
+.neu .teacher .tv-wk svg{box-shadow:none;border-radius:0;background:none}
+.neu .teacher .fv{padding:12px 16px}.neu .teacher .tbody:has(.fv){padding-bottom:12px}
+@media(min-width:901px){.neu .teacher :is(.fv-box,.fv .tv-side){max-height:max(400px,calc(100vh - 124px))}}
+.neu .teacher td:has(>.bar){white-space:nowrap}
+.neu .teacher .tbar .btn{width:168px;min-height:48px;height:48px;padding:0 8px}
+/* 今日の表の列の色（係の画面と同じ） */
+.neu .teacher .tbl.mat thead th.th-item[data-tc]{background:var(--c2);box-shadow:none}
+.neu .teacher .tbl.mat tbody td[data-tc]{background-color:var(--c1)}
+.neu .teacher .tbl.mat tbody tr:nth-child(even) td[data-tc]{background-color:var(--c2)}
 </style>
 </head>
 <body>
@@ -1110,7 +1282,7 @@ var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した
 /* サーバ側の版。画面（src/js/core.js の WANT_VER）と数を揃える。
    デプロイは Index.html＋.gs の手貼りなので、片方だけ古い組み合わせがあり得る。
    api の応答と boot に v で載せ、ずれていたら画面側が警告を出す */
-var API_VER = 4;
+var API_VER = 5;
 
 /* ── 関門 ───────────────────────────────── */
 /* 教職員、または「係」シートの児童（期限内）。どちらでもなければ例外 */
@@ -1259,6 +1431,7 @@ function readSettingRows(){
     showNames: kv["係の画面に氏名を出す"] !== "出さない",
     from: Domain.asDate(kv["集計の開始日"] || ""),
     netIps: kv["校内のIP"] || "",
+    helperLook: kv["係の画面の見た目"] === "ニューモ" ? "neumo" : "flat",
     open: readOpen(kv)
   };
 }
@@ -1349,7 +1522,7 @@ function helperState(ctx){
           roster: roster.map(function(s){ return {no:s.no, name: st.showNames ? s.name : ""}; }),
           cells:dv.cells, excused:dv.excused,
           absent: absences.filter(function(a){ return a.date === date; }).map(function(a){ return a.no; }),
-          open:st.open};
+          open:st.open, look:st.helperLook};
   out.rev = stateRev(out);
   return out;
 }
@@ -1821,10 +1994,20 @@ function apiSaveSettings(s){
     ["続けて出ていない日の目安", isFinite(streak) && streak >= 1 ? Math.round(streak) : 3],
     ["係の画面に氏名を出す", s.showNames === false ? "出さない" : "出す"],
     ["集計の開始日", Domain.asDate(s.from || "")],
-    ["校内のIP", String(s.netIps || "").slice(0, 200)]
+    ["校内のIP", String(s.netIps || "").slice(0, 200)],
+    ["係の画面の見た目", (s.helperLook === undefined ? readSettings(1).helperLook : s.helperLook) === "neumo" ? "ニューモ" : "いつもの"]
   ].concat(openRows(s.open || readSettings(1).open));
   P.lock(function(){ P.replace("設定", rows); });
   return apiSetup();
+}
+
+/* 係の画面の見た目だけを変える。ほかの設定は今の値のまま書き戻す */
+function apiSaveHelperLook(look){
+  teacher();
+  var s = readSettings(1);
+  s.helperLook = look === "neumo" ? "neumo" : "flat";
+  apiSaveSettings(s);
+  return {v:API_VER, helperLook:s.helperLook};
 }
 
 /* 分析。既定は「集計の開始日」から、きのうまで（きょうはまだ途中なので入れない）。
@@ -2213,7 +2396,7 @@ var google = {script: {run: (function(){
     };
     ["apiToday", "apiLogOpen", "apiNetSeen", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
      "apiSaveDay", "apiSaveDays", "apiTerm", "apiForms", "apiFormSave", "apiFormMark", "apiFormMove", "apiSetAbsent", "apiSetup", "apiSaveSlots",
-     "apiSaveExemptions", "apiSaveSettings", "apiStats", "apiLogs", "apiSaveHelpers"].forEach(function(name){
+     "apiSaveExemptions", "apiSaveSettings", "apiSaveHelperLook", "apiStats", "apiLogs", "apiSaveHelpers"].forEach(function(name){
       r[name] = function(){
         var args = JSON.parse(JSON.stringify(Array.prototype.slice.call(arguments)));
         setTimeout(function(){
@@ -2352,7 +2535,7 @@ function icon(name, cls){
 /* 画面が期待するサーバの版。gas/Api.gs の API_VER と数を揃える。
    デプロイはファイル一式の手貼りなので、片方だけ古いまま動き続けることがある。
    応答の v が合わなければ、両画面に「貼り直してほしい」帯を出す */
-var WANT_VER = 4;
+var WANT_VER = 5;
 var _verWarned = false;
 function verWarn(){
   if(_verWarned) return;
@@ -2432,8 +2615,92 @@ function toast(msg, ng){
   t.setAttribute("role", "status");
   t.innerHTML = icon(ng ? "alert" : "check") + "<span>" + esc(msg) + "</span>";
   document.body.appendChild(t);
+  if(!ng) Look.typeToast(t);   /* できなかった知らせは、すぐ全文を出す */
   setTimeout(function(){ t.remove(); }, ng ? 5000 : 2200);
 }
+/* ニューモ（浮き彫り）の見た目。<html class="neu"> の時だけ css/neumo.css と下の動きが効く。
+     係の画面   … 先生が「設定 → 全般」で選び、サーバの設定から全部の係の端末に届く（helper.js）
+     先生の画面 … その端末だけの設定（teacher.js の bgTheme）
+   動きは2つ。say＝表示窓に1文字ずつ、spark＝部品のまわりに短い線。どちらも 0.5 秒以内で、
+   入力を止めない。動きを減らす設定の端末では、線は出さず文字は一度に出す。 */
+var Look = (function(){
+  var text = "", timer = null, KEY = "hs-look";
+  function on(){ return document.documentElement.classList.contains("neu"); }
+  function set(v){ document.documentElement.classList.toggle("neu", !!v); }
+  function calm(){ return window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches; }
+
+  /* 前に開いた時の係の見た目。サーバの返事が来る前に、違う見た目がちらつくのを防ぐ */
+  function remembered(){ try{ return localStorage.getItem(KEY) === "neumo"; }catch(e){ return false; } }
+  function remember(v){ try{ localStorage.setItem(KEY, v ? "neumo" : "flat"); }catch(e){} }
+
+  function reveal(s, draw){
+    var a = Array.from(s), t0 = Date.now(), per = Math.min(35, 450 / Math.max(1, a.length));
+    if(calm()){ draw(s, ""); return null; }
+    draw("", s);
+    var iv = setInterval(function(){
+      var k = Math.min(a.length, Math.ceil((Date.now() - t0) / per));
+      draw(a.slice(0, k).join(""), a.slice(k).join(""));
+      if(k >= a.length) clearInterval(iv);
+    }, 16);
+    return iv;
+  }
+  /* 係の画面の表示窓。表を建て直しても、最後の文を出したままにする */
+  function windowHtml(){
+    return '<div class="saywin"><span class="say" aria-hidden="true">' + esc(text) + '</span><i></i><span class="sr" role="status"></span></div>';
+  }
+  function say(s){
+    clearInterval(timer);
+    text = s;
+    if(!on()) return;
+    var live = $(".saywin [role=status]"); if(live) live.textContent = s;
+    timer = reveal(s, function(shown){ var el = $(".saywin .say"); if(el) el.textContent = shown; });
+  }
+  /* 知らせ（toast）を1文字ずつ出す。先に全文の幅を取るので、出ている間に箱が動かない */
+  function typeToast(t){
+    if(!on() || calm()) return;
+    var el = t.querySelector("span:last-child"), s = el.textContent, a = document.createElement("span"), b = document.createElement("span");
+    el.textContent = ""; b.style.opacity = 0; el.appendChild(a); el.appendChild(b);
+    reveal(s, function(shown, rest){ a.textContent = shown; b.textContent = rest; });
+    spark(t, true);
+  }
+  /* 部品の縁を1周する等間隔の点から、短い線が外へ飛び出す */
+  function spark(el, big){
+    if(!el || !el.animate || !on() || calm()) return;
+    var r = el.getBoundingClientRect(), box = document.createElement("span"), n = big ? 20 : 12, far = big ? 26 : 14, last;
+    box.className = "spark"; box.setAttribute("aria-hidden", "true");
+    box.style.left = r.left + r.width / 2 + "px"; box.style.top = r.top + r.height / 2 + "px";
+    for(var i = 0; i < n; i++){
+      var u = (i + .5) / n * 2 * (r.width + r.height), x, y;
+      if(u < r.width){ x = u; y = 0; }
+      else if((u -= r.width) < r.height){ x = r.width; y = u; }
+      else if((u -= r.height) < r.width){ x = r.width - u; y = r.height; }
+      else{ x = 0; y = r.height - (u - r.width); }
+      last = line(box, x - r.width / 2, y - r.height / 2, r, far, big ? 500 : 350);
+    }
+    document.body.appendChild(box);
+    last.onfinish = function(){ box.remove(); };
+  }
+  function line(box, x, y, r, far, ms){
+    var q = Math.atan2(y / r.height, x / r.width), c = Math.cos(q), d = Math.sin(q), b = document.createElement("i");
+    function at(o, w){ return "translate(" + (x + c * o) + "px," + (y + d * o) + "px) rotate(" + q + "rad) scaleX(" + w + ")"; }
+    box.appendChild(b);
+    return b.animate([{transform:at(-4, .2), opacity:1}, {transform:at(far * .6, 1), opacity:1, offset:.55}, {transform:at(far, 0), opacity:0}],
+                     {duration:ms, easing:"ease-out", fill:"both"});
+  }
+  /* 先生の表で ○ が付いた時の線。押すと表が描き直されるので、同じ場所に今ある部品を見る */
+  function marked(x){ return x.matches(".s-on,.ok"); }
+  document.addEventListener("click", function(e){
+    var c = on() && e.target.closest(".mat .c, .fv-c");
+    if(!c || marked(c)) return;
+    var r = c.getBoundingClientRect();
+    setTimeout(function(){
+      var p = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2), n = p && p.closest(".mat .c, .fv-c");
+      if(n && marked(n)) spark(n);
+    }, 40);
+  }, true);
+
+  return {on:on, set:set, remembered:remembered, remember:remember, windowHtml:windowHtml, say:say, typeToast:typeToast, spark:spark};
+})();
 /* ==================================================================
    係の画面。当日の「だれが・何を出したか」の表だけを出す。
 
@@ -2561,7 +2828,7 @@ var Helper = (function(){
         queue = queue.filter(function(e){ return !p[e.id]; });
         saveQueue();
       }
-      if(my > applied && st && st.date){ applied = my; S = st; takeRule(st.open); }
+      if(my > applied && st && st.date){ applied = my; S = st; takeRule(st.open); takeLook(st.look); }
       if(S && (S.names === "net" || S.names === "unset") && netIp !== null && sentIp === netIp) netReport(netIp);
       render();
       return r;
@@ -2571,6 +2838,13 @@ var Helper = (function(){
       render();
       throw err;
     });
+  }
+
+  /* 先生が選んだ係の画面の見た目。変わったら、次に届いた状態から切り替わる */
+  function takeLook(v){
+    if(!active) return;
+    var neu = v === "neumo";
+    Look.remember(neu); Look.set(neu);
   }
 
   var openedSent = false;
@@ -2653,9 +2927,22 @@ var Helper = (function(){
     queue = queue.filter(function(x){ return !(x.date === ev.date && x.no === ev.no && x.slot === ev.slot && typeof x.abs !== "boolean"); });
     queue.push(ev);
     saveQueue();
+    var full = allDone(slot);
     paintCell(no + ":" + slot, state);
     paintSummary();
+    if(!full && allDone(slot)){
+      Look.say(itemOf(slot).name + "　ぜんいん チェック");
+      Look.spark(root.querySelectorAll(".sum .chip")[S.items.indexOf(itemOf(slot))], true);
+    }else Look.say(whoName(no) + "　" + itemOf(slot).name + "　" + SAY[state || ""]);
     debounceKick();
+  }
+
+  /* 表示窓に出すことば（ニューモの見た目の時だけ見える） */
+  var SAY = {"":"まだ", on:"だした", rest:"やすみ", forgot:"わすれた", doing:"やっている"};
+  function whoName(no){ return dispMap()[no] || no + "ばん"; }
+  function allDone(slot){
+    var c = root.querySelectorAll(".sum .chip")[S.items.indexOf(itemOf(slot))];
+    return !!c && c.classList.contains("all");
   }
 
   /* 名前（番号）のところをタップすると、その子の 休み⇄出席 を切り替える。
@@ -2672,6 +2959,7 @@ var Helper = (function(){
     saveQueue();
     if(on) Sound.tick(); else Sound.undo();
     render();
+    Look.say(whoName(no) + "　" + (on ? "きょうは やすみ" : "しゅっせき"));
     debounceKick();
   }
 
@@ -2680,7 +2968,7 @@ var Helper = (function(){
     if(!c) return;
     var k = c.getAttribute("data-k"), p = k.split(":");
     if(S.excused[k]){ Sound.no(); flash(c); return; }
-    if(absView()[Number(p[0])]){ flash(c); return; }   /* 休みの子のマスは押せない */
+    if(absView()[Number(p[0])]){ flash(c); Look.say(whoName(Number(p[0])) + "　やすみの日です"); return; }   /* 休みの子のマスは押せない */
     var next = Domain.nextState(view()[k] || "");
     if(next === "on") Sound.ok(); else if(next === "") Sound.undo(); else Sound.tick();
     mark(Number(p[0]), Number(p[1]), next);
@@ -2691,9 +2979,11 @@ var Helper = (function(){
   }
   /* 品目の列の色。空白と △ のマスは列の色のまま、○・休・忘 は状態の色を優先する */
   function tintCls(it, s){ return it && it.color && (s === "" || s === "doing") ? " t-" + it.color : ""; }
+  /* 列の色の名前。押しても外れない（ニューモの見た目は、○のマスにも列の色を敷く） */
+  function colAttr(it){ return it.color ? ' data-tc="' + it.color + '"' : ""; }
   function cellHtml(no, it, state, excused){
     var s = excused ? "on" : (state || "");
-    return '<button class="cell s-' + (s || "none") + tintCls(it, s) + '" data-k="' + no + ':' + it.slot + '" '
+    return '<button class="cell s-' + (s || "none") + tintCls(it, s) + '" data-k="' + no + ':' + it.slot + '"' + colAttr(it) + ' '
          + 'aria-label="' + no + 'ばん ' + esc(it.name) + ' ' + MARK[s].label + '">' + cellInner(s) + '</button>';
   }
   function paintCell(k, state){
@@ -2705,7 +2995,7 @@ var Helper = (function(){
     c.setAttribute("aria-label", p[0] + "ばん " + it.name + " " + MARK[s].label);
     c.innerHTML = cellInner(s);
     if(last && last.cells) last.cells[k] = s;
-    flash(c);
+    if(Look.on() && s === "on") Look.spark(c); else flash(c);
   }
   function flash(c){
     if(c.animate){
@@ -2772,15 +3062,16 @@ var Helper = (function(){
   }
 
   function paneHtml(list, rows, cols, cells, named, abs, disp){
-    var h = '<div class="pane" style="--cols:' + cols + ';--rows:' + (rows + 1) + ';grid-template-rows:48px repeat(' + rows + ',minmax(0,1fr))">';
+    var many = S.items.length > 3;
+    var h = '<div class="pane' + (many ? ' many' : '') + (named ? '' : ' numonly') + '" style="--cols:' + cols + ';--rows:' + (rows + 1) + ';grid-template-rows:48px repeat(' + rows + ',minmax(0,1fr))">';
     h += '<div class="row head"><div>番号</div><div>' + (named ? '名前' : '') + '</div>'
-       + S.items.map(function(it){ return '<div class="' + (it.color ? "t-" + it.color : "") + '">' + icon(it.icon) + '<span>' + esc(it.name) + '</span></div>'; }).join("")
+       + S.items.map(function(it){ return '<div class="' + (it.color ? "t-" + it.color : "") + '"' + colAttr(it) + '>' + icon(it.icon) + '<span>' + esc(it.name) + '</span></div>'; }).join("")
        + '</div>';
     for(var i = 0; i < rows; i++){
       var st = list[i];
       if(!st){
         h += '<div class="row empty"><div class="who"></div><div class="who"></div>'
-           + S.items.map(function(it){ return '<div class="cell' + tintCls(it, "") + '"></div>'; }).join("") + '</div>';
+           + S.items.map(function(it){ return '<div class="cell' + tintCls(it, "") + '"' + colAttr(it) + '></div>'; }).join("") + '</div>';
         continue;
       }
       var ab = !!abs[st.no], lab = st.no + 'ばん 休みの切り替え';
@@ -2826,7 +3117,7 @@ var Helper = (function(){
      集計・接続表示だけを書き直す（字の大きさの自動調整 fitWho も走らせない）。 */
   var last = null;   /* {fp, cells, abs, sum, net}：いま画面に出ている状態 */
   function fingerprint(){
-    return S.date + "|" + (opts.staff ? "t" : "h") + (S.names || "")
+    return (Look.on() ? "n|" : "") + S.date + "|" + (opts.staff ? "t" : "h") + (S.names || "")
       + "|" + S.items.map(function(i){ return i.slot + "," + i.name + "," + i.icon + "," + (i.color || ""); }).join(";")
       + "|" + S.roster.map(function(r){ return r.no + "," + (r.name || ""); }).join(";")
       + "|" + Object.keys(S.excused || {}).sort().join(";");
@@ -2909,7 +3200,7 @@ var Helper = (function(){
     var fp = fingerprint();
     if(last && last.fp === fp){ diffApply(cells, abs); return; }
 
-    var head = '<div class="hbar"><div class="date">' + esc(dateLabel(S.date, S.wd)) + '</div>'
+    var head = '<div class="hbar"><div class="date">' + esc(dateLabel(S.date, S.wd)) + '</div>' + (S.roster.length && S.items.length ? Look.windowHtml() : "")
       + '<div class="title">' + icon("check") + 'しゅくだい チェック</div><div class="grow"></div>'
       + (S.roster.length && S.items.length ? legend() : '') + numOnlyHtml() + netHtml()
       + (opts.staff ? '<button class="btn tbtn" data-act="teacher">' + icon("gear") + '先生の画面</button>' : '') + '</div>';
@@ -2931,8 +3222,9 @@ var Helper = (function(){
          デモ版の #selfcheck が3列・行容量・集計チップを機械で確かめる（src/js/selfcheck.js）
          元の名前列（1.8fr）の幅を半分にし、空いた幅を提出物へ配分する */
       var nameFr = .9 * S.items.length / (S.items.length + .9);
-      var nameCol = "minmax(36px," + nameFr + "fr)";   /* 番号だけの時は、名前の幅を番号に回して大きく見せる（品目の列は動かない） */
-      var cols = (named ? "22px " + nameCol : nameCol + " 22px") + " repeat(" + S.items.length + ",minmax(0,1fr))";
+      var nameCol = "minmax(" + (Look.on() ? 60 : 36) + "px," + nameFr + "fr)";   /* 番号だけの時は、名前の幅を番号に回して大きく見せる（品目の列は動かない） */
+      var noCol = Look.on() ? "28px" : "22px";
+      var cols = (named ? noCol + " " + nameCol : nameCol + " " + noCol) + " repeat(" + S.items.length + ",minmax(0,1fr))";
       var rows = Math.ceil(roster.length / 3);
       for(var i = 0; i < 3; i++){
         panes.push(paneHtml(roster.slice(i * rows, (i + 1) * rows), rows, cols, cells, named, abs, disp));
@@ -2963,7 +3255,7 @@ var Helper = (function(){
         need += kids[j].scrollWidth;
       }
       var pad = w.classList.contains("wnm")
-        ? (w.parentElement.classList.contains("abs") ? 38 : 8)
+        ? (w.parentElement.classList.contains("abs") && !Look.on() ? 38 : 8)
         : 8;
       var have = w.clientWidth - pad;
       var rh = w.parentElement.clientHeight;
@@ -2982,6 +3274,8 @@ var Helper = (function(){
 
   function mount(el, o){
     root = el; opts = o || {}; active = true; closedServer = false; last = null;
+    Look.set(Look.remembered());
+    Look.say("だした マスを おしてください");
     render();
     sendOpenLog();
     gate();
@@ -3784,7 +4078,7 @@ var Teacher = (function(){
   var D = null, SU = null, ST = null, SD = null, sdNo = null, date = "", sortBy = "no", logs = null;
   var H1 = null, H2 = null;   /* きょうとあした：H1=きょう（休日なら次の登校日）、H2=その次の登校日 */
   var statsCache = null;      /* {from, to, byItem:{itemName: statsObj}} 分析・児童タブ共有キャッシュ */
-  var bgTheme = "grad";       /* 先生の画面の背景（この端末だけに効く） */
+  var bgTheme = "grad";       /* 先生の画面の見た目（この端末だけに効く）。neumo は look.js と neumo.css */
   var statsView = "table";     /* 分析の見せ方：table=表、band / turn / task=図（term.js） */
   function dropStats(){ ST = null; SD = null; statsCache = null; Term.drop(); }
   /* 最上部は4系統だけ。中の画面は2段目に出す（中が1つの系統は2段目を出さない）。
@@ -3800,6 +4094,7 @@ var Teacher = (function(){
   /* 品目の色。「品目の枠」で決めた列の色を、先生の画面のどこでも同じ品目に付ける。
      色は場所と品目名の上に重ねるだけで、色が無くても読める */
   function tint(c){ return c ? " t-" + c : ""; }
+  function colAttr(slot){ var c = D.slots[slot - 1].color; return c ? ' data-tc="' + c + '"' : ""; }
   function itemTag(name, c, more){ return '<span class="itag' + tint(c) + '">' + esc(name) + (more || "") + '</span>'; }
 
   /* サーバを呼び、失敗したら知らせる。押したボタンがあれば処理中の見た目にする */
@@ -3972,10 +4267,15 @@ var Teacher = (function(){
       + '</div>'
       + '<div class="line"><button class="btn" data-t="home-re">' + icon("sync") + '現在の状態に更新</button></div>';
   }
-  /* 背景の切り替え。この端末（ブラウザ）だけに効く。設定タブに置く */
+  /* 係の画面の見た目。サーバの設定なので、係の端末すべてに効く。押したらすぐ保存する */
+  function helperLookHtml(v){
+    return '<div class="chips">' + [["flat", "いつもの"], ["neumo", "ニューモ"]].map(function(b){
+      return '<button class="pick" data-hlook="' + b[0] + '" aria-pressed="' + (v === b[0]) + '">' + b[1] + '</button>'; }).join("") + '</div>';
+  }
+  /* 見た目の切り替え。この端末（ブラウザ）だけに効く。設定タブに置く */
   function bgPickHtml(){
     return '<div class="chips">'
-      + [["grad", "やわらか"], ["geo", "幾何学"], ["white", "白"]].map(function(b){
+      + [["neumo", "ニューモ"], ["grad", "やわらか"], ["geo", "幾何学"], ["white", "白"]].map(function(b){
           return '<button class="pick" data-bgv="' + b[0] + '" aria-pressed="' + (bgTheme === b[0]) + '">' + b[1] + '</button>';
         }).join("") + '</div>';
   }
@@ -4078,11 +4378,11 @@ var Teacher = (function(){
       + '<button class="btn primary" data-t="save-marks"' + (tapPending.length ? '' : ' disabled') + '>' + icon("save") + '保存</button></div>'
       + '<p class="note">マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。押し終えて2秒たつか「保存」を押すと保存します。</p>'
       + '<div style="overflow-x:auto"><table class="tbl mat"><thead><tr><th class="num">番号</th><th>氏名</th>'
-      + D.items.map(function(it){ return '<th class="th-item' + tint(D.slots[it.slot - 1].color) + '">' + icon(D.slots[it.slot - 1].icon) + ' ' + esc(it.name) + '</th>'; }).join("")
+      + D.items.map(function(it){ return '<th class="th-item' + tint(D.slots[it.slot - 1].color) + '"' + colAttr(it.slot) + '>' + icon(D.slots[it.slot - 1].icon) + ' ' + esc(it.name) + '</th>'; }).join("")
       + '</tr></thead><tbody>' + D.roster.map(function(r){
           return '<tr><td class="num">' + r.no + '</td><td>' + esc(r.name) + '</td>' + D.items.map(function(it){
             var c = D.cells[r.no + ":" + it.slot] || {};
-            return '<td class="cellw">' + matCell(r.no, it.slot, c) + '</td>';
+            return '<td class="cellw"' + colAttr(it.slot) + '>' + matCell(r.no, it.slot, c) + '</td>';
           }).join("") + '</tr>';
         }).join("") + '</tbody></table></div></div>';
     return h;
@@ -4519,8 +4819,9 @@ var Teacher = (function(){
   function hm5(min){ return ("0" + Domain.hhmm(min)).slice(-5); }
   function settingsHtml(){
     var s = SU.settings;
-    var h = '<div class="sec"><h2>' + icon("paper") + '画面のデザイン（この端末のみ）</h2>'
-      + '<p class="note">先生の画面の背景を切り替えます。係の画面には影響しません。</p>' + bgPickHtml() + '</div>';
+    var h = '<div class="sec"><h2>' + icon("paper") + '画面のデザイン</h2>'
+      + '<div class="field" role="group" aria-label="先生の画面のデザイン">先生の画面（この端末だけ）' + bgPickHtml() + '</div>'
+      + '<div class="field" role="group" aria-label="係の画面のデザイン">係の画面（係の端末すべて。開いている端末は15秒ほどで変わります）' + helperLookHtml(s.helperLook) + '</div></div>';
     h += '<div class="sec"><h2>' + icon("chart") + '分析の目安</h2><div class="line">'
       + '<label class="field">提出率（%）がこれより低い児童に印<input type="number" id="se-rate" min="1" max="100" value="' + s.ratePct + '" style="width:7em"></label>'
       + '<label class="field">連続未提出がこの日数以上で印<input type="number" id="se-streak" min="1" max="30" value="' + s.streakMin + '" style="width:7em"></label>'
@@ -4591,6 +4892,18 @@ var Teacher = (function(){
     }
     var nm = e.target.closest("[data-names]");
     if(nm){ $$("[data-names]", root).forEach(function(b){ b.setAttribute("aria-pressed", b === nm); }); return; }
+    var hl = e.target.closest("[data-hlook]");
+    if(hl){
+      if(hl.getAttribute("aria-pressed") === "true") return;
+      var press = function(v){ $$("[data-hlook]", root).forEach(function(x){ x.setAttribute("aria-pressed", x.getAttribute("data-hlook") === v); }); };
+      var was = SU.settings.helperLook, want = hl.getAttribute("data-hlook");
+      press(want);
+      /* 画面は建て直さない（下の欄に書きかけがあっても消さない） */
+      tcall("apiSaveHelperLook", want).then(function(r){
+        SU.settings.helperLook = r.helperLook; Look.remember(r.helperLook === "neumo"); press(r.helperLook); toast("係の画面を「" + (r.helperLook === "neumo" ? "ニューモ" : "いつもの") + "」にしました");
+      }, function(){ press(was); });
+      return;
+    }
     var bg = e.target.closest("[data-bgv]");
     if(bg){
       bgTheme = bg.getAttribute("data-bgv");
@@ -4598,6 +4911,7 @@ var Teacher = (function(){
       var tw = $(".teacher", root);
       if(tw){
         tw.setAttribute("data-bg", bgTheme);
+        Look.set(bgTheme === "neumo");
         $$("[data-bgv]", root).forEach(function(x){ x.setAttribute("aria-pressed", x === bg); });
       }else show();
       return;
@@ -4740,6 +5054,7 @@ var Teacher = (function(){
     if(H1 && H1.today !== todayNow){ D = SU = H1 = H2 = null; dropStats(); date = ""; }
     clearTimeout(homeT);
     try{ bgTheme = localStorage.getItem("hs-bg") || "grad"; }catch(ignored){ bgTheme = "grad"; }
+    Look.set(bgTheme === "neumo");
     show();
     if(H1 && H2) homeTick();
   }

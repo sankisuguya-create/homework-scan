@@ -24,7 +24,7 @@ var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した
 /* サーバ側の版。画面（src/js/core.js の WANT_VER）と数を揃える。
    デプロイは Index.html＋.gs の手貼りなので、片方だけ古い組み合わせがあり得る。
    api の応答と boot に v で載せ、ずれていたら画面側が警告を出す */
-var API_VER = 4;
+var API_VER = 5;
 
 /* ── 関門 ───────────────────────────────── */
 /* 教職員、または「係」シートの児童（期限内）。どちらでもなければ例外 */
@@ -173,6 +173,7 @@ function readSettingRows(){
     showNames: kv["係の画面に氏名を出す"] !== "出さない",
     from: Domain.asDate(kv["集計の開始日"] || ""),
     netIps: kv["校内のIP"] || "",
+    helperLook: kv["係の画面の見た目"] === "ニューモ" ? "neumo" : "flat",
     open: readOpen(kv)
   };
 }
@@ -263,7 +264,7 @@ function helperState(ctx){
           roster: roster.map(function(s){ return {no:s.no, name: st.showNames ? s.name : ""}; }),
           cells:dv.cells, excused:dv.excused,
           absent: absences.filter(function(a){ return a.date === date; }).map(function(a){ return a.no; }),
-          open:st.open};
+          open:st.open, look:st.helperLook};
   out.rev = stateRev(out);
   return out;
 }
@@ -735,10 +736,20 @@ function apiSaveSettings(s){
     ["続けて出ていない日の目安", isFinite(streak) && streak >= 1 ? Math.round(streak) : 3],
     ["係の画面に氏名を出す", s.showNames === false ? "出さない" : "出す"],
     ["集計の開始日", Domain.asDate(s.from || "")],
-    ["校内のIP", String(s.netIps || "").slice(0, 200)]
+    ["校内のIP", String(s.netIps || "").slice(0, 200)],
+    ["係の画面の見た目", (s.helperLook === undefined ? readSettings(1).helperLook : s.helperLook) === "neumo" ? "ニューモ" : "いつもの"]
   ].concat(openRows(s.open || readSettings(1).open));
   P.lock(function(){ P.replace("設定", rows); });
   return apiSetup();
+}
+
+/* 係の画面の見た目だけを変える。ほかの設定は今の値のまま書き戻す */
+function apiSaveHelperLook(look){
+  teacher();
+  var s = readSettings(1);
+  s.helperLook = look === "neumo" ? "neumo" : "flat";
+  apiSaveSettings(s);
+  return {v:API_VER, helperLook:s.helperLook};
 }
 
 /* 分析。既定は「集計の開始日」から、きのうまで（きょうはまだ途中なので入れない）。
