@@ -760,4 +760,83 @@ console.log("■ 品目の色");
   ok("分析に品目名ごとの色が付く（色なしは空）", c.colors["漢字ドリル"] === "red" && c.colors["音読カード"] === "" && !!c.bundle["漢字ドリル"].colors, c.colors);
 }
 
+console.log("■ 転入・転出");
+{
+  const s = load({gate:true});
+  const as = (e, fn) => { s.EMAIL = e; try{ return throws(fn); } finally { s.EMAIL = "t@edu.nishi.or.jp"; } };
+  const A = "12345678@kyoiku.edu.nishi.or.jp", B = "22345678@kyoiku.edu.nishi.or.jp";
+  s.EMAIL = "t@edu.nishi.or.jp";
+  s.P._setNow(JST("2026-09-25", "08:30"));                       // 金
+  s.P.replace("名簿", [[A, 3, 1, 1, "あお はる"], [B, 3, 1, 2, "いし めい"], ["", 3, 1, 3, "うえ そう"]]);
+  ok("アドレスがまだ無い児童も名簿として読む", s.apiSetup(1).roster.map(r => r.no).join() === "1,2,3");
+  const D3 = ["2026-09-22", "2026-09-24", "2026-09-25"];
+  s.P.replace("日の品目", D3.map(d => [d, 1, "漢字"]));
+  s.P.replace("記録", [["2026-09-22", 1, "○ 8:10"], ["2026-09-22", 2, "○ 8:10"], ["2026-09-22", 3, "○ 8:10"], ["2026-09-24", 1, "○ 8:10"]]);
+  s.P.replace("係", [[B, "2026-12-31", "メモ"]]);
+
+  s.apiSaveMove(2, "out", "2026-09-25");
+  const nos = d => s.apiTeacherDay(d).roster.map(r => r.no).join();
+  ok("最後に登校する日は、まだ表にいる", nos("2026-09-25") === "1,2,3", nos("2026-09-25"));
+  ok("係の期限が最後に登校する日まで縮む。メモは残る", s.P.rows("係")[0].slice(1).join() === "2026-09-25,メモ", s.P.rows("係"));
+  ok("係を保存し直しても、その日より延びない", (s.apiSaveHelpers([1, 2]), s.P.rows("係").filter(r => r[0] === B)[0][1] === "2026-09-25"), s.P.rows("係"));
+  s.apiFormSave({name:"希望票"});
+  const fid = s.apiForms().list[0].id;
+
+  s.P._setNow(JST("2026-09-28", "08:30"));                       // 月
+  ok("翌日から、今日の表と係の画面に出ない", s.apiTeacherHome().h1.roster.length === 2 && s.apiToday().roster.length === 2);
+  ok("前の日の表には残る", nos("2026-09-24") === "1,2,3", nos("2026-09-24"));
+  ok("転出した児童は係の画面を開けない", as(B, () => s.apiToday()) !== null);
+  s.P.replace("係", [[B, "2026-12-31", ""]]);                    // シートに直接書かれた場合
+  s.EMAIL = B; const sh = s.apiToday(); s.EMAIL = "t@edu.nishi.or.jp";
+  ok("係シートに残っていても名簿は渡さない", sh.closed === true && !sh.roster, sh);
+  const ev = (id, no, date) => ({id:id, date:date, no:no, slot:1, op:"on", at:s.P.now(), via:"teacher"});
+  s.P.append("日の品目", [["2026-09-28", 1, "漢字"]]);
+  const n0 = s.P.rows("記録").length;
+  s.apiMark([ev("mark-aaaa1", 2, "2026-09-28")], s.P.now());
+  ok("転出後の日には印を書かない", s.P.rows("記録").length === n0, s.P.rows("記録"));
+  s.apiMark([ev("mark-aaaa2", 2, "2026-09-24")], s.P.now());
+  ok("いた日の印は後から直せる", s.P.rows("記録").length === n0 + 1);
+
+  let st = s.apiStats("2026-09-01", "2026-09-27", "");
+  const of = no => st.students.filter(x => x.no === no)[0];
+  ok("転出した児童は left。本人の数は残り、順位と印は付かない", of(2).left && of(2).required === 3 && of(2).rank == null && !of(2).flag, of(2));
+  ok("順位とクラスの人数は、いまの学級で数える", st.classAgg.n === 2 && st.classAgg.rankN === 2, st.classAgg);
+  ok("転出のあとだけの期間には出ない", s.apiStats("2026-09-28", "2026-09-28", "").students.map(x => x.no).join() === "1,3");
+  ok("学期の図は、いまの学級の児童だけ", s.apiTerm("2026-09-01").roster.map(x => x.no).join() === "1,3");
+  s.apiFormMark([{id:fid, no:1, state:"ok"}, {id:fid, no:3, state:"ok"}]);
+  ok("一回の提出物は、転出した児童を待たずにそろう", s.apiForms().list[0].done !== "" && s.apiForms().roster.length === 2, s.apiForms());
+
+  let su = s.apiAddStudent({no:"4", name:"えの　りく", email:"32345678", date:"2026-09-24"});
+  ok("転入生を名簿の最後に足す。学年・組は名簿に合わせ、アドレスを補う", s.P.rows("名簿")[3].join() === "32345678@kyoiku.edu.nishi.or.jp,3,1,4,えの りく", s.P.rows("名簿"));
+  ok("名簿のほかの行は変わらない", s.P.rows("名簿").length === 4 && su.roster[3].in === "2026-09-24", su.roster);
+  st = s.apiStats("2026-09-01", "2026-09-27", "");
+  ok("転入の前の日は出すべき数に入らない", of(4).required === 2, of(4));
+  const tm = s.apiTerm("2026-09-01");
+  ok("学期の図でも、転入の前は数えない", tm.days.map(d => d.marks[1].charAt(2)).join("") === "x--", tm.days);
+  ok("転入の前の日の表には出ない", nos("2026-09-22") === "1,2,3" && nos("2026-09-24") === "1,2,3,4");
+
+  const bad = x => throws(() => s.apiAddStudent(Object.assign({no:5, name:"おの けん", email:"", date:"2026-09-28"}, x)));
+  ok("転出した児童の番号は使えない", /いし めい/.test(bad({no:2}) || ""), bad({no:2}));
+  ok("番号・氏名・アドレス・日付の誤りは断る", [{no:0}, {no:"x"}, {name:" "}, {email:"abc"}, {email:"12345678"}, {date:""}, {date:"2026-03-31"}, {date:"2027-04-01"}].every(x => bad(x)));
+  ok("断ったときは名簿に足さない", s.P.rows("名簿").length === 4);
+  s.apiAddStudent({no:3, name:"うえそう", date:"2026-09-01"});
+  ok("先に名簿へ書いてあった児童には、日付だけを付ける", s.P.rows("名簿").length === 4 && s.apiSetup(1).roster[2].in === "2026-09-01");
+  ok("最初の日より前の転出は断る", throws(() => s.apiSaveMove(4, "out", "2026-09-10")) !== null);
+  ok("名簿にいない番号は断る", throws(() => s.apiSaveMove(50, "out", "2026-09-28")) !== null);
+  ok("係の児童は転入・転出を変えられない", as(A, () => s.apiSaveMove(1, "out", "2026-09-28")) !== null && as(A, () => s.apiAddStudent({})) !== null);
+
+  s.apiSaveMove(1, "out", "2026-10-02"); s.P.replace("係", [[A, "2026-10-02", ""]]);
+  s.apiSaveMove(1, "out", "");
+  ok("転出を取り消すと、係の期限が学期末に戻る", s.P.rows("係")[0][1] === "2026-12-31" && !s.apiSetup(1).roster[0].out, s.P.rows("係"));
+  s.P._setNow(JST("2027-04-08", "08:30"));
+  ok("年度が変わると、前の年度の転出は同じ番号の子に付かない", s.apiTeacherDay("").roster.length === 4, s.apiTeacherDay("").roster);
+}
+{
+  const s = load();
+  s.P._setNow(JST("2026-09-25", "08:30"));
+  s.P.replace("名簿", [[1, "あお"], [2, "いし"]]);
+  s.apiAddStudent({no:3, name:"うえ", date:"2026-09-25"});
+  ok("旧式の並び（番号,氏名）の名簿には、その並びで足す", s.P.rows("名簿")[2].slice(0, 2).join() === "3,うえ" && s.apiSetup(1).roster.length === 3, s.P.rows("名簿"));
+}
+
 done();

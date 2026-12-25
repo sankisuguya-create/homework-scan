@@ -25,7 +25,7 @@ var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した
    デプロイは Index.html＋.gs の手貼りなので、片方だけ古い組み合わせがあり得る。
    api の応答と boot に v で載せ、ずれていたら画面側が警告を出す。
    数を上げる時は DOMAIN_VER・GATE_VER・PLATFORM_VER・WANT_VER も同じ数にする（試験が確かめる） */
-var API_VER = 6;
+var API_VER = 7;
 /* 貼り忘れて古いままの .gs の名前。ほかのファイルが壊れていても答えられるよう、
    ここでは Domain・Gate・P を使わない。返すのはファイル名だけなので、だれが呼んでもよい */
 function apiFiles(){
@@ -49,7 +49,30 @@ function teacher(){
 /* 「名簿」シートが正本。並びは メアド,学年,組,番号,氏名（算数TAと同じ）。
    以前の 番号,氏名（＋任意でメアド）の行も読めるように両方を受ける。 */
 function readRoster(raw){
-  return P.cachedRows("名簿", readRosterRows, raw);
+  var mv = readMoves(raw);
+  return P.cachedRows("名簿", readRosterRows, raw).map(function(s){
+    var m = mv[s.no];
+    if(m && m.in) s.in = m.in;
+    if(m && m.out) s.out = m.out;
+    return s;
+  });
+}
+/* 転入・転出の日付（番号 → {in, out}）。番号は年度で別の子になるので、今年度の日付だけを使う
+   （新しい名簿に貼り替えたあと、前の年度の転出が別の子に付かない） */
+function readMoves(raw){
+  var lo = Domain.yearStart(today()), by = {};
+  P.cachedRows("転入転出", function(){
+    return P.rows("転入転出").map(function(r){
+      return {no:Domain.toInt(r[0]), in:Domain.asDate(r[1]), out:Domain.asDate(r[2])};
+    }).filter(function(m){ return m.no; });
+  }, raw).forEach(function(m){
+    by[m.no] = {in: m.in >= lo ? m.in : "", out: m.out >= lo ? m.out : ""};
+  });
+  return by;
+}
+/* その日に学級にいる児童だけにする。名簿を画面に出す・数えるときは、必ずこれを通す */
+function rosterOn(roster, date){
+  return roster.filter(function(s){ return Domain.enrolled(s, date); });
 }
 function readRosterRows(){
   var out = [], seen = {};
@@ -57,6 +80,8 @@ function readRosterRows(){
     var no, name, email = "";
     if(String(r[0] || "").indexOf("@") >= 0){
       email = Gate.norm(r[0]); no = Domain.toInt(r[3]); name = String(r[4] || "").trim();
+    }else if(String(r[0] == null ? "" : r[0]).trim() === ""){   /* アドレスがまだ無い転入生 */
+      no = Domain.toInt(r[3]); name = String(r[4] || "").trim();
     }else{
       no = Domain.toInt(r[0]); name = String(r[1] || "").trim();
       if(String(r[2] || "").indexOf("@") >= 0) email = Gate.norm(r[2]);
@@ -202,13 +227,14 @@ function readOpen(kv){
 /* 係の児童に名簿を渡してよいか。渡せないときは {closed:true,…} を返す（先生と、開いているときは null）。
    ・時刻と日：登校日の開いている時間だけ
    ・欠席：その日「休み」になっている係には渡さない（休んだ児童が家で開けるのを防ぐ）
+   ・転出：最後に登校する日を過ぎた児童には渡さない（「係」の期限も縮めるが、シートの直書きに備える）
    画面で隠すのでなく、ここで止めるので、名簿は端末に届かない */
 function helperShut(who, graceMin, absences){
   if(who.role === "staff") return null;
-  var rule = readSettings().open, why = Domain.shutWhy(P.now(), rule, graceMin), d0 = today(), no = 0;
+  var rule = readSettings().open, why = Domain.shutWhy(P.now(), rule, graceMin), d0 = today(), no = 0, gone = false;
   if(!why){
-    readRoster().forEach(function(s){ if(s.email && s.email === who.email) no = s.no; });
-    if((absences || readAbsences()).some(function(a){ return a.date === d0 && a.no === no; })) why = {k:"absent"};
+    readRoster().forEach(function(s){ if(s.email && s.email === who.email){ no = s.no; gone = !Domain.enrolled(s, d0); } });
+    if(gone || (absences || readAbsences()).some(function(a){ return a.date === d0 && a.no === no; })) why = {k:"absent"};
   }
   return why ? {closed:true, v:API_VER, why:why, open:rule} : null;
 }
@@ -251,7 +277,7 @@ function stateRev(obj){
   for(var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return "r" + (h >>> 0).toString(36);
 }
-var MASTER_TABLES = ["名簿", "品目", "設定", "免除", "日の品目", "欠席"];
+var MASTER_TABLES = ["名簿", "転入転出", "品目", "設定", "免除", "日の品目", "欠席"];
 function preloadAll(extra){
   if(P.preload) P.preload(extra ? MASTER_TABLES.concat(extra) : MASTER_TABLES);
 }
@@ -264,7 +290,7 @@ function helperState(ctx){
   var date = today();
   var days = ctx.days || readDays(), slots = ctx.slots || readSlots();
   var items = itemsFor(date, days, slots).items;
-  var roster = ctx.roster || readRoster();
+  var roster = rosterOn(ctx.roster || readRoster(), date);
   var events = ctx.events || readEvents(date, date);
   var absences = ctx.absences || readAbsences();
   var dv = Domain.dayView({date:date, items:items, roster:roster, events:events,
@@ -401,7 +427,7 @@ function apiMark(events, sentAt, opts){
   if(Math.abs(skew) > 8 * 86400000) skew = 0;
   preloadAll();
   var rosterList = readRoster(), roster = {};
-  rosterList.forEach(function(s){ roster[s.no] = true; });
+  rosterList.forEach(function(s){ roster[s.no] = s; });
   var slots = readSlots(), settings = readSettings();
   var days = null, absList = null, events = [], markDate = null, dayEvents = null;
   P.lock(function(){
@@ -430,7 +456,7 @@ function apiMark(events, sentAt, opts){
       if(!date || date > date0 || date < lo) return;
       if(date !== date0 && !isTeacher) return;
       var no = Domain.toInt(e.no), slot = Domain.toInt(e.slot);
-      if(!roster[no]) return;
+      if(!roster[no] || !Domain.enrolled(roster[no], date)) return;
       if(!markDate) markDate = date;   /* 受理した記録の日（先生への day 応答に使う） */
       /* 休みの切替：{abs:true}=休み、{abs:false}=出席に戻す（児童の名前セルのタップ）
          書き換えるのは「欠席」シートだけ。マスの記録は残るので、戻すと元どおり見える */
@@ -536,7 +562,7 @@ function teacherDay(date, ctx, raw){
   var days = ctx.days || readDays(raw), slots = ctx.slots || readSlots(raw);
   var f = itemsFor(date, days, slots);
   var items = f.draft && date !== d0 ? [] : f.items;
-  var roster = ctx.roster || readRoster(raw), absences = ctx.absences || readAbsences(raw);
+  var roster = rosterOn(ctx.roster || readRoster(raw), date), absences = ctx.absences || readAbsences(raw);
   var cells = Domain.dayDetail({date:date, items:items, roster:roster,
                                 events:ctx.events || readEvents(date, date),
                                 absences:absences, exemptions:ctx.exemptions || readExemptions(raw)});
@@ -600,7 +626,7 @@ function apiTerm(from, to){
   from = Domain.asDate(from) || (st.from > ts ? st.from : ts);
   to = Domain.asDate(to) || last;
   if(to > last) to = last;
-  var roster = readRoster();
+  var roster = readRoster().filter(function(s){ return !(s.out && s.out < d0); });   /* 図は、いまの学級の児童だけ */
   return {v:API_VER, from:from, to:to, today:d0, ratePct:st.ratePct, slots:readSlots(),
           roster:roster.map(function(r){ return {no:r.no, name:r.name}; }),
           days:Domain.termView({from:from, to:to, days:readDays(), roster:roster, events:readEvents(from, to),
@@ -698,7 +724,8 @@ function apiSaveExemptions(list){
 function apiSaveHelpers(nos, until){
   teacher();
   var byNo = {};
-  readRoster(1).forEach(function(s){ if(s.email) byNo[s.no] = s; });
+  var d0 = today();
+  readRoster(1).forEach(function(s){ if(s.email && !(s.out && s.out < d0)) byNo[s.no] = s; });
   var prev = {};
   P.rows("係").forEach(function(r){
     var e = Gate.norm(r[0]);
@@ -713,11 +740,82 @@ function apiSaveHelpers(nos, until){
     /* まだ切れていない期限はそのまま残す。切れた期限・新規は until（空なら学期末） */
     var pu = prev[s.email] && prev[s.email].until;
     var u = (pu && today() <= pu) ? pu : (nu || cap);
+    if(s.out && u > s.out) u = s.out;   /* 転出する児童は、最後に登校する日まで */
     rows.push([s.email, (u && u < cap) ? u : cap, (prev[s.email] ? prev[s.email].memo : "").slice(0, 60)]);
   });
   rows.sort(function(a, b){ return a[0] < b[0] ? -1 : 1; });
   P.lock(function(){ P.replace("係", rows); });
   return apiSetup();
+}
+/* ── 転入・転出 ─────────────────────────────
+   名簿の行は消さない・書き換えない（足すだけ）。日付は「転入転出」シートに持ち、
+   空にすれば取り消せる。 */
+function moveDate(date){
+  var d = Domain.asDate(date), lo = Domain.yearStart(today());
+  if(!d) throw new Error("日付を入れてください。");
+  if(d < lo || Domain.yearStart(d) !== lo) throw new Error("今年度の日付を入れてください。");
+  return d;
+}
+/* 1人分の日付を書く。P.lock の中で呼ぶ。前の年度の行は、同じ番号なら今年度の値で上書きする */
+function putMove(no, kind, date){
+  var m = readMoves(1)[no] || {in:"", out:""};
+  m[kind] = date;
+  if(m.in && m.out && m.out < m.in) throw new Error("最後に登校する日が、最初に登校した日より前になっています。");
+  var keep = P.rows("転入転出").filter(function(r){ return Domain.toInt(r[0]) !== no; });
+  P.replace("転入転出", m.in || m.out ? keep.concat([[no, m.in, m.out]]) : keep);
+}
+/* kind は in（最初に登校した日）/ out（最後に登校する日）。date が空なら取り消す */
+function apiSaveMove(no, kind, date){
+  teacher();
+  no = Domain.toInt(no);
+  if(kind !== "in" && kind !== "out") throw new Error("操作が読めません。");
+  date = date ? moveDate(date) : "";
+  P.lock(function(){
+    var s = readRoster(1).filter(function(x){ return x.no === no; })[0];
+    if(!s) throw new Error("名簿にいない児童です。");
+    putMove(no, kind, date);
+    if(kind !== "out" || !s.email) return;
+    /* 係の期限を最後に登校する日までに縮める。転出を取り消したら、縮めた分を学期末に戻す */
+    var hit = false, cap = Domain.termEnd(today());
+    var rows = P.rows("係").map(function(r){
+      if(Gate.norm(r[0]) !== s.email) return r;
+      var u = Domain.asDate(r[1]);
+      if(s.out && u === s.out) u = cap;
+      if(date && u > date) u = date;
+      if(u === Domain.asDate(r[1])) return r;
+      hit = true;
+      return [r[0], u, r[2]];
+    });
+    if(hit) P.replace("係", rows);
+  });
+  return apiSetup(1);
+}
+/* 転入生を名簿の終わりに足す。先に名簿シートへ書いてあった児童（番号と氏名が同じ）なら、日付だけを付ける。
+   アドレスは8桁の数字だけでもよい。まだ無ければ空でよい（係には選べない） */
+function apiAddStudent(x){
+  teacher();
+  x = x || {};
+  var no = Domain.toInt(x.no), name = String(x.name || "").replace(/\s+/g, " ").trim().replace(/^[=+\-@]+/, "").slice(0, 40);
+  if(no == null || no < 1 || no > 99) throw new Error("番号は1〜99の数字で入れてください。");
+  if(!name) throw new Error("氏名を入れてください。");
+  var date = moveDate(x.date), email = Gate.norm(x.email);
+  if(/^[0-9]{8}$/.test(email)) email += "@kyoiku.edu.nishi.or.jp";
+  if(email && !/^[0-9]{8}@kyoiku\.edu\.nishi\.or\.jp$/.test(email))
+    throw new Error("児童のアドレスの形ではありません。8桁の数字だけでも入れられます。");
+  function bare(s){ return s.replace(/\s/g, ""); }
+  P.lock(function(){
+    var list = readRoster(1), was = list.filter(function(s){ return s.no === no; })[0];
+    if(was && bare(was.name) !== bare(name))
+      throw new Error(no + "番は" + was.name + "さんの記録に使っています。空いている番号を入れてください。");
+    if(!was){
+      if(email && list.some(function(s){ return s.email === email; })) throw new Error("このアドレスは、名簿のほかの児童に使われています。");
+      /* 列の並びは、いまの名簿（アドレスが先頭か、番号が先頭の旧式か）に合わせる */
+      var rows = P.rows("名簿"), old = rows.length > 0 && Domain.toInt(rows[0][0]) != null, f = rows[0] || [];
+      P.append("名簿", [old ? [no, name, email] : [email, f[1], f[2], no, name]]);
+    }
+    putMove(no, "in", date);
+  });
+  return apiSetup(1);
 }
 /* 開閉の決まりを確かめて「設定」の行にする。読めない値は保存しない（黙って開いたままにしない） */
 function openRows(o){
@@ -779,12 +877,14 @@ function apiStats(from, to, item, bundle){
       colors[it.name] = (slots[it.slot - 1] || {}).color || "";
     });
   });
-  var roster = readRoster(), events = readEvents(from, to),
+  /* 期間のあいだに1日もいなかった児童は出さない */
+  var roster = readRoster().filter(function(s){ return !(s.out && s.out < from) && !(s.in && s.in > to); }),
+      events = readEvents(from, to),
       absences = readAbsences(), exemptions = readExemptions();
   function calc(nm){
     var r = Domain.stats({days:days, roster:roster, events:events, item:nm,
                           absences:absences, exemptions:exemptions,
-                          from:from, to:to, rateMin: st.ratePct / 100, streakMin: st.streakMin});
+                          from:from, to:to, today:d0, rateMin: st.ratePct / 100, streakMin: st.streakMin});
     r.from = from; r.to = to;
     r.item = nm; r.availableItems = availableItems; r.colors = colors; r.v = API_VER;
     return r;
@@ -848,7 +948,7 @@ function formEdit(id, fn){
 function apiForms(){
   teacher();
   var d0 = today(), lo = Domain.yearStart(d0);
-  return {v:API_VER, today:d0, roster:readRoster().map(function(r){ return {no:r.no, name:r.name}; }),
+  return {v:API_VER, today:d0, roster:rosterOn(readRoster(), d0).map(function(r){ return {no:r.no, name:r.name}; }),
           list:P.rows("一回の提出物").filter(function(r){ return r[0]; }).map(formOf).filter(function(f){ return f.made >= lo; })};
 }
 /* id が空なら新しく作る */
@@ -867,7 +967,7 @@ function apiFormSave(x){
 /* list は [{id, no, state}]。state は ok=提出済み / na=対象外 / 空=まだ。変えたあとの状態を送る */
 function apiFormMark(list){
   teacher();
-  var by = {}, roster = readRoster(), known = {}, lost = 0;
+  var by = {}, roster = rosterOn(readRoster(), today()), known = {}, lost = 0;
   roster.forEach(function(r){ known[r.no] = true; });
   (Array.isArray(list) ? list : []).forEach(function(m){
     var no = Domain.toInt(m && m.no);

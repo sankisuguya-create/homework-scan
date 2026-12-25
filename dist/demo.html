@@ -404,6 +404,17 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .so-brk .line{align-items:center;margin:0}
 .so-brk b{width:4em}
 .so-brk input{width:6em;min-height:48px;padding:8px 10px;font-size:20px;font-weight:700;border-radius:12px;border:1.5px solid rgba(22,33,61,.3);background:rgba(255,255,255,.7)}
+/* 名簿：転入・転出 */
+.mvbox{border:1.5px solid rgba(22,33,61,.3);border-radius:12px;padding:0 16px}
+.mvbox[open]{padding-bottom:16px}
+.mvbox summary{min-height:48px;display:flex;align-items:center;font-size:20px;font-weight:700;cursor:pointer}
+.mvbox summary::before{content:"▶";font-size:14px;margin-right:10px}
+.mvbox[open] summary::before{content:"▼"}
+.mvbox h3{margin:16px 0 8px;font-size:20px}
+.mvbox .line{align-items:flex-end}
+.mvbox .note{margin-top:8px}
+.mv{display:inline-flex;align-items:center;gap:10px;margin-right:16px;white-space:nowrap}
+.mvbox .field :is(input,select){height:56px;box-sizing:border-box}
 /* ================= 記録の整理・分析の図（term.js） =================
    教師用・指とマウス・CZ1104 と Dynabook。押せるものは 48px（9mm × 5.3px/mm）、余白の単位 8px。
    品目の棒の色は「品目の枠」の列の色から決まる。薄い色のままでは棒が背景に沈むので濃い同系色にする
@@ -713,7 +724,7 @@ var BOOT = (function(){var q = new URLSearchParams(location.search), h = locatio
        集計では ○ と 休 を「提出」、忘・△・空白を「未提出」として数える。
 ================================================================== */
 /* このファイルの版。Api.gs の API_VER と同じ数にする（貼り忘れを画面の帯で知らせるため） */
-var DOMAIN_VER = 6;
+var DOMAIN_VER = 7;
 
 var Domain = (function(){
 
@@ -757,6 +768,8 @@ var Domain = (function(){
   var FORM_TAGS = ["学習", "書類", "休み明け"];   /* 一回の提出物のタグ。増減はここだけ直す */
   var SCHEMA = {
     "名簿":     ["メールアドレス", "学年", "組", "番号", "氏名"],
+    /* 名簿の行は消さず、日付だけをここに持つ（記録は番号でつながるので、行を消すと過去の表から名前が消える） */
+    "転入転出": ["番号", "最初に登校した日", "最後に登校する日"],
     "品目":     ["枠", "名前", "アイコン", "いつも出す", "色"],
     "日の品目": ["日付", "枠", "名前"],
     "記録":     (function(){ var h = ["日付", "番号"]; for(var i = 1; i <= SLOTS; i++) h.push("枠" + i); return h; })(),
@@ -967,6 +980,12 @@ var Domain = (function(){
     return y + (md >= "08-20" ? "-08-20" : md >= "04-01" ? "-04-01" : "-01-01");
   }
 
+  /* その日に学級にいるか。st.in＝最初に登校した日、st.out＝最後に登校する日（どちらも、その日はいる）。
+     日付が無ければずっといる */
+  function enrolled(st, date){
+    return !(st.in && date < st.in) && !(st.out && date > st.out);
+  }
+
   /* その日を含む年度（4/1起点）の初日 */
   function yearStart(date){
     var y = Number(date.slice(0, 4)), m = Number(date.slice(5, 7));
@@ -1077,6 +1096,8 @@ var Domain = (function(){
                  同率は同じ番号。出すべき数が 0 の子・時刻の無い子は対象外）
        perItem[品目名]  その品目だけの絶対値（req/sub/rest/forgot/doing）と
                  平均（rate/avgMin/medMin）と順位（rank）
+     転入の前・転出の後の日は、欠席と同じく出すべき数に入れない。
+     today より前に転出した子は left:true を付けて本人の数だけ返し、順位・印・クラスの値には入れない
      あわせてクラス全体の代表値（classAgg）と品目ごとのクラス平均（itemClass）を返す */
   function mean(a){ return a.length ? a.reduce(function(x, y){ return x + y; }, 0) / a.length : null; }
   function median(a){
@@ -1134,6 +1155,7 @@ var Domain = (function(){
       var n = {rest:0, forgot:0, doing:0};
       var stEx = exByNo[st.no] || null;
       dates.forEach(function(d){
+        if(!enrolled(st, d)) return;
         var dayReq = 0, daySub = 0;
         var dMarks = marksByDate[d], dAbs = absByDate[d];
         opts.days[d].forEach(function(it){
@@ -1168,28 +1190,30 @@ var Domain = (function(){
         pi.avg = hhmm(pi.avgMin); pi.med = hhmm(pi.medMin);
         delete pi.mins;
       });
-      var lowRate = rate != null && rate < rateMin;
-      var longStreak = streak >= streakMin;
-      return {no:st.no, name:st.name, required:req, submitted:sub, rate:rate,
+      var left = !!(opts.today && st.out && st.out < opts.today);
+      var lowRate = !left && rate != null && rate < rateMin;
+      var longStreak = !left && streak >= streakMin;
+      return {no:st.no, name:st.name, left:left, required:req, submitted:sub, rate:rate,
               rest:n.rest, forgot:n.forgot, doing:n.doing,
               avgMin:avg, medMin:med, avg:hhmm(avg), med:hhmm(med),
               streak:streak, perItem:perItem,
               lowRate:lowRate, longStreak:longStreak, flag: lowRate || longStreak};
     });
     /* クラスとの比較・クラス内の順位。出すべき数 0 の子は順位を付けない */
-    var ranked = students.filter(function(s){ return s.rate != null; });
-    var timed = students.filter(function(s){ return s.avgMin != null; });
+    var here = students.filter(function(s){ return !s.left; });
+    var ranked = here.filter(function(s){ return s.rate != null; });
+    var timed = here.filter(function(s){ return s.avgMin != null; });
     assignRank(ranked, function(s){ return s.rate; }, true, function(s, r){ s.rank = r; });
     assignRank(ranked, function(s){ return s.forgot; }, false, function(s, r){ s.rankForgot = r; });
     assignRank(timed, function(s){ return s.avgMin; }, false, function(s, r){ if(s.rate != null) s.rankTime = r; });
     itemNames.forEach(function(nm){
-      assignRank(students, function(s){ return s.perItem[nm] ? s.perItem[nm].rate : null; }, true,
+      assignRank(here, function(s){ return s.perItem[nm] ? s.perItem[nm].rate : null; }, true,
         function(s, r){ if(s.perItem[nm]) s.perItem[nm].rank = r; });
     });
     var itemClass = {};
     itemNames.forEach(function(nm){
       var rs = [], avs = [];
-      students.forEach(function(s){
+      here.forEach(function(s){
         var pi = s.perItem[nm];
         if(!pi) return;
         if(pi.rate != null) rs.push(pi.rate);
@@ -1198,12 +1222,12 @@ var Domain = (function(){
       itemClass[nm] = {n:rs.length, rateMean:mean(rs), avgMinMean:mean(avs)};
     });
     var classAgg = {
-      n:students.length, rankN:ranked.length, timeN:timed.length,
+      n:here.length, rankN:ranked.length, timeN:timed.length,
       rateMean:mean(ranked.map(function(s){ return s.rate; })),
       rateMed:median(ranked.map(function(s){ return s.rate; })),
       timeMean:mean(timed.map(function(s){ return s.avgMin; })),
-      timeMed:median(students.map(function(s){ return s.medMin; }).filter(function(v){ return v != null; })),
-      forgotMean:mean(students.map(function(s){ return s.forgot; }))
+      timeMed:median(here.map(function(s){ return s.medMin; }).filter(function(v){ return v != null; })),
+      forgotMean:mean(here.map(function(s){ return s.forgot; }))
     };
     return {dates:dates, itemNames:itemNames, students:students,
             rateMin:rateMin, streakMin:streakMin, classAgg:classAgg, itemClass:itemClass};
@@ -1211,7 +1235,7 @@ var Domain = (function(){
 
   /* ── 学期の一覧（「記録の整理」と分析の図） ─────────────
      1日×枠ごとに、名簿の順に1人1文字を並べた文字列で返す（学期分を軽く渡すため）。
-       o ○ / r 休 / f 忘 / d △ / - 空白 / a 先生が欠席にした / x 免除
+       o ○ / r 休 / f 忘 / d △ / - 空白 / a 先生が欠席にした / x 免除・転入前・転出後
      出すべき数は a と x を除いた数、提出は o と r。stats と同じ決まり。
      その日の品目から外した枠も、記録が残っていれば返す（戻すときに中身が見える） */
   var TERM_CH = {on:"o", rest:"r", forgot:"f", doing:"d", "":"-"};
@@ -1229,7 +1253,7 @@ var Domain = (function(){
       var m = {};
       Object.keys(slots).forEach(function(s){
         m[s] = opts.roster.map(function(st){
-          if(isExempt(opts.exemptions, d, st.no, Number(s))) return "x";
+          if(!enrolled(st, d) || isExempt(opts.exemptions, d, st.no, Number(s))) return "x";
           var c = cellState(marks, abs, st.no, s);
           return c && c.via === "absent" ? "a" : TERM_CH[c ? c.state : ""];
         }).join("");
@@ -1245,7 +1269,7 @@ var Domain = (function(){
     SLOTS:SLOTS, STATES:STATES, isState:isState, nextState:nextState, counts:counts,
     pad:pad, jstDate:jstDate, jstStamp:jstStamp, jstParts:jstParts,
     stampMinutes:stampMinutes, hhmm:hhmm, isDate:isDate, asDate:asDate, asStamp:asStamp,
-    addDays:addDays, weekday:weekday, toInt:toInt, termEnd:termEnd, termStart:termStart, yearStart:yearStart,
+    addDays:addDays, weekday:weekday, toInt:toInt, termEnd:termEnd, termStart:termStart, yearStart:yearStart, enrolled:enrolled,
     nextSchoolDay:nextSchoolDay, schoolDay:schoolDay,
     asMD:asMD, parseDays:parseDays, isHoliday:isHoliday, shutWhy:shutWhy,
     OPEN:OPEN, openAt:openAt, nextOpenChange:nextOpenChange,
@@ -1287,7 +1311,7 @@ var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した
    デプロイは Index.html＋.gs の手貼りなので、片方だけ古い組み合わせがあり得る。
    api の応答と boot に v で載せ、ずれていたら画面側が警告を出す。
    数を上げる時は DOMAIN_VER・GATE_VER・PLATFORM_VER・WANT_VER も同じ数にする（試験が確かめる） */
-var API_VER = 6;
+var API_VER = 7;
 /* 貼り忘れて古いままの .gs の名前。ほかのファイルが壊れていても答えられるよう、
    ここでは Domain・Gate・P を使わない。返すのはファイル名だけなので、だれが呼んでもよい */
 function apiFiles(){
@@ -1311,7 +1335,30 @@ function teacher(){
 /* 「名簿」シートが正本。並びは メアド,学年,組,番号,氏名（算数TAと同じ）。
    以前の 番号,氏名（＋任意でメアド）の行も読めるように両方を受ける。 */
 function readRoster(raw){
-  return P.cachedRows("名簿", readRosterRows, raw);
+  var mv = readMoves(raw);
+  return P.cachedRows("名簿", readRosterRows, raw).map(function(s){
+    var m = mv[s.no];
+    if(m && m.in) s.in = m.in;
+    if(m && m.out) s.out = m.out;
+    return s;
+  });
+}
+/* 転入・転出の日付（番号 → {in, out}）。番号は年度で別の子になるので、今年度の日付だけを使う
+   （新しい名簿に貼り替えたあと、前の年度の転出が別の子に付かない） */
+function readMoves(raw){
+  var lo = Domain.yearStart(today()), by = {};
+  P.cachedRows("転入転出", function(){
+    return P.rows("転入転出").map(function(r){
+      return {no:Domain.toInt(r[0]), in:Domain.asDate(r[1]), out:Domain.asDate(r[2])};
+    }).filter(function(m){ return m.no; });
+  }, raw).forEach(function(m){
+    by[m.no] = {in: m.in >= lo ? m.in : "", out: m.out >= lo ? m.out : ""};
+  });
+  return by;
+}
+/* その日に学級にいる児童だけにする。名簿を画面に出す・数えるときは、必ずこれを通す */
+function rosterOn(roster, date){
+  return roster.filter(function(s){ return Domain.enrolled(s, date); });
 }
 function readRosterRows(){
   var out = [], seen = {};
@@ -1319,6 +1366,8 @@ function readRosterRows(){
     var no, name, email = "";
     if(String(r[0] || "").indexOf("@") >= 0){
       email = Gate.norm(r[0]); no = Domain.toInt(r[3]); name = String(r[4] || "").trim();
+    }else if(String(r[0] == null ? "" : r[0]).trim() === ""){   /* アドレスがまだ無い転入生 */
+      no = Domain.toInt(r[3]); name = String(r[4] || "").trim();
     }else{
       no = Domain.toInt(r[0]); name = String(r[1] || "").trim();
       if(String(r[2] || "").indexOf("@") >= 0) email = Gate.norm(r[2]);
@@ -1464,13 +1513,14 @@ function readOpen(kv){
 /* 係の児童に名簿を渡してよいか。渡せないときは {closed:true,…} を返す（先生と、開いているときは null）。
    ・時刻と日：登校日の開いている時間だけ
    ・欠席：その日「休み」になっている係には渡さない（休んだ児童が家で開けるのを防ぐ）
+   ・転出：最後に登校する日を過ぎた児童には渡さない（「係」の期限も縮めるが、シートの直書きに備える）
    画面で隠すのでなく、ここで止めるので、名簿は端末に届かない */
 function helperShut(who, graceMin, absences){
   if(who.role === "staff") return null;
-  var rule = readSettings().open, why = Domain.shutWhy(P.now(), rule, graceMin), d0 = today(), no = 0;
+  var rule = readSettings().open, why = Domain.shutWhy(P.now(), rule, graceMin), d0 = today(), no = 0, gone = false;
   if(!why){
-    readRoster().forEach(function(s){ if(s.email && s.email === who.email) no = s.no; });
-    if((absences || readAbsences()).some(function(a){ return a.date === d0 && a.no === no; })) why = {k:"absent"};
+    readRoster().forEach(function(s){ if(s.email && s.email === who.email){ no = s.no; gone = !Domain.enrolled(s, d0); } });
+    if(gone || (absences || readAbsences()).some(function(a){ return a.date === d0 && a.no === no; })) why = {k:"absent"};
   }
   return why ? {closed:true, v:API_VER, why:why, open:rule} : null;
 }
@@ -1513,7 +1563,7 @@ function stateRev(obj){
   for(var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return "r" + (h >>> 0).toString(36);
 }
-var MASTER_TABLES = ["名簿", "品目", "設定", "免除", "日の品目", "欠席"];
+var MASTER_TABLES = ["名簿", "転入転出", "品目", "設定", "免除", "日の品目", "欠席"];
 function preloadAll(extra){
   if(P.preload) P.preload(extra ? MASTER_TABLES.concat(extra) : MASTER_TABLES);
 }
@@ -1526,7 +1576,7 @@ function helperState(ctx){
   var date = today();
   var days = ctx.days || readDays(), slots = ctx.slots || readSlots();
   var items = itemsFor(date, days, slots).items;
-  var roster = ctx.roster || readRoster();
+  var roster = rosterOn(ctx.roster || readRoster(), date);
   var events = ctx.events || readEvents(date, date);
   var absences = ctx.absences || readAbsences();
   var dv = Domain.dayView({date:date, items:items, roster:roster, events:events,
@@ -1663,7 +1713,7 @@ function apiMark(events, sentAt, opts){
   if(Math.abs(skew) > 8 * 86400000) skew = 0;
   preloadAll();
   var rosterList = readRoster(), roster = {};
-  rosterList.forEach(function(s){ roster[s.no] = true; });
+  rosterList.forEach(function(s){ roster[s.no] = s; });
   var slots = readSlots(), settings = readSettings();
   var days = null, absList = null, events = [], markDate = null, dayEvents = null;
   P.lock(function(){
@@ -1692,7 +1742,7 @@ function apiMark(events, sentAt, opts){
       if(!date || date > date0 || date < lo) return;
       if(date !== date0 && !isTeacher) return;
       var no = Domain.toInt(e.no), slot = Domain.toInt(e.slot);
-      if(!roster[no]) return;
+      if(!roster[no] || !Domain.enrolled(roster[no], date)) return;
       if(!markDate) markDate = date;   /* 受理した記録の日（先生への day 応答に使う） */
       /* 休みの切替：{abs:true}=休み、{abs:false}=出席に戻す（児童の名前セルのタップ）
          書き換えるのは「欠席」シートだけ。マスの記録は残るので、戻すと元どおり見える */
@@ -1798,7 +1848,7 @@ function teacherDay(date, ctx, raw){
   var days = ctx.days || readDays(raw), slots = ctx.slots || readSlots(raw);
   var f = itemsFor(date, days, slots);
   var items = f.draft && date !== d0 ? [] : f.items;
-  var roster = ctx.roster || readRoster(raw), absences = ctx.absences || readAbsences(raw);
+  var roster = rosterOn(ctx.roster || readRoster(raw), date), absences = ctx.absences || readAbsences(raw);
   var cells = Domain.dayDetail({date:date, items:items, roster:roster,
                                 events:ctx.events || readEvents(date, date),
                                 absences:absences, exemptions:ctx.exemptions || readExemptions(raw)});
@@ -1862,7 +1912,7 @@ function apiTerm(from, to){
   from = Domain.asDate(from) || (st.from > ts ? st.from : ts);
   to = Domain.asDate(to) || last;
   if(to > last) to = last;
-  var roster = readRoster();
+  var roster = readRoster().filter(function(s){ return !(s.out && s.out < d0); });   /* 図は、いまの学級の児童だけ */
   return {v:API_VER, from:from, to:to, today:d0, ratePct:st.ratePct, slots:readSlots(),
           roster:roster.map(function(r){ return {no:r.no, name:r.name}; }),
           days:Domain.termView({from:from, to:to, days:readDays(), roster:roster, events:readEvents(from, to),
@@ -1960,7 +2010,8 @@ function apiSaveExemptions(list){
 function apiSaveHelpers(nos, until){
   teacher();
   var byNo = {};
-  readRoster(1).forEach(function(s){ if(s.email) byNo[s.no] = s; });
+  var d0 = today();
+  readRoster(1).forEach(function(s){ if(s.email && !(s.out && s.out < d0)) byNo[s.no] = s; });
   var prev = {};
   P.rows("係").forEach(function(r){
     var e = Gate.norm(r[0]);
@@ -1975,11 +2026,82 @@ function apiSaveHelpers(nos, until){
     /* まだ切れていない期限はそのまま残す。切れた期限・新規は until（空なら学期末） */
     var pu = prev[s.email] && prev[s.email].until;
     var u = (pu && today() <= pu) ? pu : (nu || cap);
+    if(s.out && u > s.out) u = s.out;   /* 転出する児童は、最後に登校する日まで */
     rows.push([s.email, (u && u < cap) ? u : cap, (prev[s.email] ? prev[s.email].memo : "").slice(0, 60)]);
   });
   rows.sort(function(a, b){ return a[0] < b[0] ? -1 : 1; });
   P.lock(function(){ P.replace("係", rows); });
   return apiSetup();
+}
+/* ── 転入・転出 ─────────────────────────────
+   名簿の行は消さない・書き換えない（足すだけ）。日付は「転入転出」シートに持ち、
+   空にすれば取り消せる。 */
+function moveDate(date){
+  var d = Domain.asDate(date), lo = Domain.yearStart(today());
+  if(!d) throw new Error("日付を入れてください。");
+  if(d < lo || Domain.yearStart(d) !== lo) throw new Error("今年度の日付を入れてください。");
+  return d;
+}
+/* 1人分の日付を書く。P.lock の中で呼ぶ。前の年度の行は、同じ番号なら今年度の値で上書きする */
+function putMove(no, kind, date){
+  var m = readMoves(1)[no] || {in:"", out:""};
+  m[kind] = date;
+  if(m.in && m.out && m.out < m.in) throw new Error("最後に登校する日が、最初に登校した日より前になっています。");
+  var keep = P.rows("転入転出").filter(function(r){ return Domain.toInt(r[0]) !== no; });
+  P.replace("転入転出", m.in || m.out ? keep.concat([[no, m.in, m.out]]) : keep);
+}
+/* kind は in（最初に登校した日）/ out（最後に登校する日）。date が空なら取り消す */
+function apiSaveMove(no, kind, date){
+  teacher();
+  no = Domain.toInt(no);
+  if(kind !== "in" && kind !== "out") throw new Error("操作が読めません。");
+  date = date ? moveDate(date) : "";
+  P.lock(function(){
+    var s = readRoster(1).filter(function(x){ return x.no === no; })[0];
+    if(!s) throw new Error("名簿にいない児童です。");
+    putMove(no, kind, date);
+    if(kind !== "out" || !s.email) return;
+    /* 係の期限を最後に登校する日までに縮める。転出を取り消したら、縮めた分を学期末に戻す */
+    var hit = false, cap = Domain.termEnd(today());
+    var rows = P.rows("係").map(function(r){
+      if(Gate.norm(r[0]) !== s.email) return r;
+      var u = Domain.asDate(r[1]);
+      if(s.out && u === s.out) u = cap;
+      if(date && u > date) u = date;
+      if(u === Domain.asDate(r[1])) return r;
+      hit = true;
+      return [r[0], u, r[2]];
+    });
+    if(hit) P.replace("係", rows);
+  });
+  return apiSetup(1);
+}
+/* 転入生を名簿の終わりに足す。先に名簿シートへ書いてあった児童（番号と氏名が同じ）なら、日付だけを付ける。
+   アドレスは8桁の数字だけでもよい。まだ無ければ空でよい（係には選べない） */
+function apiAddStudent(x){
+  teacher();
+  x = x || {};
+  var no = Domain.toInt(x.no), name = String(x.name || "").replace(/\s+/g, " ").trim().replace(/^[=+\-@]+/, "").slice(0, 40);
+  if(no == null || no < 1 || no > 99) throw new Error("番号は1〜99の数字で入れてください。");
+  if(!name) throw new Error("氏名を入れてください。");
+  var date = moveDate(x.date), email = Gate.norm(x.email);
+  if(/^[0-9]{8}$/.test(email)) email += "@kyoiku.edu.nishi.or.jp";
+  if(email && !/^[0-9]{8}@kyoiku\.edu\.nishi\.or\.jp$/.test(email))
+    throw new Error("児童のアドレスの形ではありません。8桁の数字だけでも入れられます。");
+  function bare(s){ return s.replace(/\s/g, ""); }
+  P.lock(function(){
+    var list = readRoster(1), was = list.filter(function(s){ return s.no === no; })[0];
+    if(was && bare(was.name) !== bare(name))
+      throw new Error(no + "番は" + was.name + "さんの記録に使っています。空いている番号を入れてください。");
+    if(!was){
+      if(email && list.some(function(s){ return s.email === email; })) throw new Error("このアドレスは、名簿のほかの児童に使われています。");
+      /* 列の並びは、いまの名簿（アドレスが先頭か、番号が先頭の旧式か）に合わせる */
+      var rows = P.rows("名簿"), old = rows.length > 0 && Domain.toInt(rows[0][0]) != null, f = rows[0] || [];
+      P.append("名簿", [old ? [no, name, email] : [email, f[1], f[2], no, name]]);
+    }
+    putMove(no, "in", date);
+  });
+  return apiSetup(1);
 }
 /* 開閉の決まりを確かめて「設定」の行にする。読めない値は保存しない（黙って開いたままにしない） */
 function openRows(o){
@@ -2041,12 +2163,14 @@ function apiStats(from, to, item, bundle){
       colors[it.name] = (slots[it.slot - 1] || {}).color || "";
     });
   });
-  var roster = readRoster(), events = readEvents(from, to),
+  /* 期間のあいだに1日もいなかった児童は出さない */
+  var roster = readRoster().filter(function(s){ return !(s.out && s.out < from) && !(s.in && s.in > to); }),
+      events = readEvents(from, to),
       absences = readAbsences(), exemptions = readExemptions();
   function calc(nm){
     var r = Domain.stats({days:days, roster:roster, events:events, item:nm,
                           absences:absences, exemptions:exemptions,
-                          from:from, to:to, rateMin: st.ratePct / 100, streakMin: st.streakMin});
+                          from:from, to:to, today:d0, rateMin: st.ratePct / 100, streakMin: st.streakMin});
     r.from = from; r.to = to;
     r.item = nm; r.availableItems = availableItems; r.colors = colors; r.v = API_VER;
     return r;
@@ -2110,7 +2234,7 @@ function formEdit(id, fn){
 function apiForms(){
   teacher();
   var d0 = today(), lo = Domain.yearStart(d0);
-  return {v:API_VER, today:d0, roster:readRoster().map(function(r){ return {no:r.no, name:r.name}; }),
+  return {v:API_VER, today:d0, roster:rosterOn(readRoster(), d0).map(function(r){ return {no:r.no, name:r.name}; }),
           list:P.rows("一回の提出物").filter(function(r){ return r[0]; }).map(formOf).filter(function(f){ return f.made >= lo; })};
 }
 /* id が空なら新しく作る */
@@ -2129,7 +2253,7 @@ function apiFormSave(x){
 /* list は [{id, no, state}]。state は ok=提出済み / na=対象外 / 空=まだ。変えたあとの状態を送る */
 function apiFormMark(list){
   teacher();
-  var by = {}, roster = readRoster(), known = {}, lost = 0;
+  var by = {}, roster = rosterOn(readRoster(), today()), known = {}, lost = 0;
   roster.forEach(function(r){ known[r.no] = true; });
   (Array.isArray(list) ? list : []).forEach(function(m){
     var no = Domain.toInt(m && m.no);
@@ -2232,7 +2356,7 @@ var P = (function(){
   }
 
   /* Platform.gs の CACHED と同じ表。書き込み時にキャッシュを消す */
-  var CACHED = {"名簿":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1};
+  var CACHED = {"名簿":1, "転入転出":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1};
   var cacheOn = true;
   function dropCache(n){
     if(CACHED[n]) delete db.cache["t:" + n];
@@ -2411,7 +2535,7 @@ var google = {script: {run: (function(){
     };
     ["apiToday", "apiFiles", "apiLogOpen", "apiNetSeen", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
      "apiSaveDay", "apiSaveDays", "apiTerm", "apiForms", "apiFormSave", "apiFormMark", "apiFormMove", "apiSetAbsent", "apiSetup", "apiSaveSlots",
-     "apiSaveExemptions", "apiSaveSettings", "apiSaveHelperLook", "apiStats", "apiLogs", "apiSaveHelpers"].forEach(function(name){
+     "apiSaveExemptions", "apiSaveSettings", "apiSaveHelperLook", "apiStats", "apiLogs", "apiSaveHelpers", "apiSaveMove", "apiAddStudent"].forEach(function(name){
       r[name] = function(){
         var args = JSON.parse(JSON.stringify(Array.prototype.slice.call(arguments)));
         setTimeout(function(){
@@ -2550,7 +2674,7 @@ function icon(name, cls){
 /* 画面が期待するサーバの版。gas/Api.gs の API_VER と数を揃える。
    デプロイはファイル一式の手貼りなので、片方だけ古いまま動き続けることがある。
    応答の v が合わなければ、両画面に「貼り直してほしい」帯を出す */
-var WANT_VER = 6;
+var WANT_VER = 7;
 var _verWarned = false;
 /* files: 古いと分かったファイルの名前（分からなければ省く）。名前が後から分かったら、帯の文を差し替える */
 function verWarn(files){
@@ -4580,8 +4704,10 @@ var Teacher = (function(){
   /* ────────── 分析 ────────── */
   function pct(x){ return x == null ? "―" : Math.round(x * 100) + "%"; }
   /* 平均・中央値は Domain.mean / Domain.median（集計の算出と同じ実装） */
+  /* 分析の表は、いま学級にいる児童だけ。転出した児童は「児童ごと」の画面で見る */
+  function here(S){ return S.students.filter(function(s){ return !s.left; }); }
   function statsRowsHtml(){
-    var list = ST.students.slice();
+    var list = here(ST);
     if(sortBy === "rate") list.sort(function(a, b){ return (a.rate == null ? 2 : a.rate) - (b.rate == null ? 2 : b.rate) || a.no - b.no; });
     if(sortBy === "late") list.sort(function(a, b){ return (b.avgMin || 0) - (a.avgMin || 0) || a.no - b.no; });
     if(sortBy === "forgot") list.sort(function(a, b){ return b.forgot - a.forgot || a.no - b.no; });
@@ -4601,7 +4727,7 @@ var Teacher = (function(){
     }).join("");
   }
   function statsHtml(){
-    var flagged = ST.students.filter(function(s){ return s.flag; });
+    var kids = here(ST), flagged = kids.filter(function(s){ return s.flag; });
     var choices = ST.availableItems.slice();
     if(ST.item && choices.indexOf(ST.item) < 0) choices.push(ST.item);
     var h = '<div class="sec"><h2>' + icon("calendar") + '品目と期間</h2><div class="line">'
@@ -4611,23 +4737,23 @@ var Teacher = (function(){
       + '<label class="field">開始<input type="date" id="st-from" value="' + esc(ST.from) + '"></label>'
       + '<label class="field">終了<input type="date" id="st-to" value="' + esc(ST.to) + '"></label>'
       + '<button class="btn primary" data-t="stats-run">' + icon("chart") + '集計する</button></div>'
-      + '<p class="note">集計対象：' + esc(ST.item || '全品目（合算）') + ' ／ 集計日数：' + ST.dates.length + '日。○と休を「提出」、忘・△・空白を「未提出」として数えます。免除・欠席は分母から除きます。選んだ品目がない日は連続未提出の日数に含めません。'
+      + '<p class="note">集計対象：' + esc(ST.item || '全品目（合算）') + ' ／ 集計日数：' + ST.dates.length + '日。○と休を「提出」、忘・△・空白を「未提出」として数えます。免除・欠席・転入前・転出後は分母から除きます。選んだ品目がない日は連続未提出の日数に含めません。'
       + '平均・中央値は、係がタップした○の時刻のみから算出します。</p></div>';
 
     /* みんなのまとめ：絶対値（数えた回数）と代表値（平均・中央値）を並べる */
-    var rates = ST.students.filter(function(s){ return s.rate != null; }).map(function(s){ return s.rate; });
-    var avgs = ST.students.map(function(s){ return s.avgMin; }).filter(function(v){ return v != null; });
-    var meds = ST.students.map(function(s){ return s.medMin; }).filter(function(v){ return v != null; });
+    var rates = kids.filter(function(s){ return s.rate != null; }).map(function(s){ return s.rate; });
+    var avgs = kids.map(function(s){ return s.avgMin; }).filter(function(v){ return v != null; });
+    var meds = kids.map(function(s){ return s.medMin; }).filter(function(v){ return v != null; });
     var tot = {req:0, sub:0, rest:0, forgot:0, doing:0};
-    ST.students.forEach(function(s){ tot.req += s.required; tot.sub += s.submitted;
+    kids.forEach(function(s){ tot.req += s.required; tot.sub += s.submitted;
       tot.rest += s.rest; tot.forgot += s.forgot; tot.doing += s.doing; });
-    var topForgot = ST.students.reduce(function(m, s){ return s.forgot > (m ? m.forgot : -1) ? s : m; }, null);
+    var topForgot = kids.reduce(function(m, s){ return s.forgot > (m ? m.forgot : -1) ? s : m; }, null);
     h += '<div class="sec"><h2>' + icon("chart") + (ST.item ? itemTag(ST.item, ST.colors[ST.item]) : '全品目（合算）') + 'のまとめ</h2><div class="line" style="flex-wrap:wrap">'
       + '<span class="pick" style="cursor:default"><b>提出率</b>　平均 ' + pct(Domain.mean(rates)) + '　中央値 ' + pct(Domain.median(rates)) + '</span>'
       + '<span class="pick" style="cursor:default"><b>提出時刻</b>　平均 ' + (Domain.mean(avgs) == null ? "―" : Domain.hhmm(Domain.mean(avgs)))
       + '　中央値 ' + (Domain.median(meds) == null ? "―" : Domain.hhmm(Domain.median(meds))) + '</span>'
       + '<span class="pick" style="cursor:default"><b>忘れた回数</b>　合計 ' + tot.forgot + '　1人平均 '
-      + (ST.students.length ? (tot.forgot / ST.students.length).toFixed(1) : "0")
+      + (kids.length ? (tot.forgot / kids.length).toFixed(1) : "0")
       + (topForgot && topForgot.forgot ? '　最大 ' + topForgot.forgot + '（' + topForgot.no + '番）' : '') + '</span>'
       + '<span class="pick" style="cursor:default"><b>内訳</b>　提出 ' + tot.sub + ' / ' + tot.req + '　休 ' + tot.rest
       + '　忘 ' + tot.forgot + '　△ ' + tot.doing + '</span></div></div>';
@@ -4660,7 +4786,7 @@ var Teacher = (function(){
       + '<td class="num">―</td><td class="num">―</td><td class="num">―</td><td>'
       + ST.itemNames.map(function(n){
           var sub = 0, req = 0;
-          ST.students.forEach(function(s){ if(s.perItem[n]){ sub += s.perItem[n].sub; req += s.perItem[n].req; } });
+          kids.forEach(function(s){ if(s.perItem[n]){ sub += s.perItem[n].sub; req += s.perItem[n].req; } });
           return itemTag(n, ST.colors[n], ' ' + sub + '/' + req);
         }).join("") + '</td></tr></tfoot></table></div></div>';
     return h;
@@ -4704,7 +4830,7 @@ var Teacher = (function(){
       + '<td class="num">' + pct(s.rate) + '</td><td class="num">' + (s.avg || "―") + '</td>'
       + '<td class="num">' + pct(C.rateMean) + '</td><td class="num">' + rankTxt(s.rank, C.rankN) + '</td></tr>';
     return '<div class="sd-card">'
-      + '<div class="sd-head"><b class="sd-name">' + s.no + '番 ' + esc(s.name) + '</b>'
+      + '<div class="sd-head"><b class="sd-name">' + s.no + '番 ' + esc(s.name) + (s.left ? '（転出）' : '') + '</b>'
       + (s.flag ? '<span class="mk flag">' + icon("flag") + '印</span>' : '')
       + '<span class="sd-meta">' + esc(sdRangeLabel()) + '・集計 ' + SD.dates.length + '日</span>'
       + (s.streak ? '<span class="sd-meta">連続未提出 ' + s.streak + '日</span>' : '')
@@ -4722,7 +4848,7 @@ var Teacher = (function(){
     sdNo = s.no;
     var idx = SD.students.indexOf(s);
     var opts = SD.students.map(function(x){
-      return '<option value="' + x.no + '"' + (x.no === s.no ? ' selected' : '') + '>' + x.no + ' ' + esc(x.name) + '</option>';
+      return '<option value="' + x.no + '"' + (x.no === s.no ? ' selected' : '') + '>' + x.no + ' ' + esc(x.name) + (x.left ? '（転出）' : '') + '</option>';
     }).join("");
     return '<div class="sec sd-sec"><div class="line sd-ctl"><h2 class="sd-h">' + icon("user") + '児童の詳細</h2>'
       + '<button class="btn" data-t="sd-prev"' + (idx <= 0 ? ' disabled' : '') + '>' + icon("left") + '前</button>'
@@ -4733,9 +4859,9 @@ var Teacher = (function(){
       + '<button class="btn" data-t="sd-run">' + icon("sync") + '集計しなおす</button>'
       + '<div class="grow"></div>'
       + '<button class="btn" data-t="sd-print">' + icon("print") + 'この児童を印刷</button>'
-      + '<button class="btn primary" data-t="sd-print-all">' + icon("print") + '全員分を印刷（' + SD.students.length + '枚）</button>'
+      + '<button class="btn primary" data-t="sd-print-all">' + icon("print") + '全員分を印刷（' + here(SD).length + '枚）</button>'
       + (SD.dates.length
-         ? '<span class="sd-note">提出は ○と休。免除・欠席の日は分母に入れません。順位は提出率の高い順（忘・時刻はそれぞれ少ない順・早い順）。</span>'
+         ? '<span class="sd-note">提出は ○と休。免除・欠席・転入前・転出後の日は分母に入れません。順位は提出率の高い順（忘・時刻はそれぞれ少ない順・早い順）。</span>'
          : '')
       + '</div>'
       + (SD.dates.length ? '<div class="sec sd-sec" id="sd-card-wrap">' + sdCardHtml(s) + '</div>'
@@ -4760,7 +4886,7 @@ var Teacher = (function(){
     d.innerHTML = list.map(function(x){
       return '<div class="pp"><div class="pp-title">宿題チェック — 児童の提出状況</div>'
         + sdCardHtml(x)
-        + '<div class="pp-note">提出は ○と休、免除・欠席の日は分母に入れません。'
+        + '<div class="pp-note">提出は ○と休、免除・欠席・転入前・転出後の日は分母に入れません。'
         + '順位は提出率の高い順（忘・時刻はそれぞれ少ない順・早い順）です。</div></div>';
     }).join("");
     document.body.appendChild(d);
@@ -4805,18 +4931,45 @@ var Teacher = (function(){
   }
 
   /* ────────── 名簿と品目 ────────── */
+  /* 転入・転出。年に数回の操作なので畳んでおき、開いた状態は描き直しても保つ */
+  var mvOpen = false;
+  function gone(r){ return !!(r.out && r.out < SU.today); }   /* 転出ずみ（最後に登校する日を過ぎた） */
+  function mvDate(d){ return Number(d.slice(5, 7)) + "/" + Number(d.slice(8)); }
+  function mvCell(r){
+    function one(k, text){
+      return '<span class="mv">' + text + '<button class="btn small" data-t="mv-del" data-k="' + k + '" data-no="' + r.no + '" aria-label="' + esc(r.name) + 'の' + (k === "in" ? "転入" : "転出") + 'を取り消す">取り消す</button></span>';
+    }
+    return (r.in ? one("in", mvDate(r.in) + ' 転入') : '') + (r.out ? one("out", mvDate(r.out) + (gone(r) ? ' 転出' : ' まで登校（転出）')) : '');
+  }
+  function moveHtml(){
+    var lo = Domain.yearStart(SU.today), hi = Domain.addDays((Number(lo.slice(0, 4)) + 1) + "-04-01", -1);
+    var lim = ' min="' + lo + '" max="' + hi + '"';
+    var next = SU.roster.reduce(function(m, r){ return Math.max(m, r.no); }, 0) + 1;
+    return '<details class="mvbox"' + (mvOpen ? ' open' : '') + '><summary>転入・転出を登録する</summary>'
+      + '<h3>転出</h3><div class="line"><label class="field">児童<select id="mv-no"><option value="">選ぶ</option>'
+      + SU.roster.filter(function(r){ return !r.out; }).map(function(r){ return '<option value="' + r.no + '">' + r.no + ' ' + esc(r.name) + '</option>'; }).join("") + '</select></label>'
+      + '<label class="field">最後に登校する日<input type="date" id="mv-out"' + lim + '></label>'
+      + '<button class="btn primary" data-t="mv-out">' + icon("save") + '転出を登録</button></div>'
+      + '<p class="note">翌日から、係の画面・今日の表・未提出・順位に出なくなります。それまでの記録は残り、「児童ごと」の画面で見られます。</p>'
+      + '<h3>転入</h3><div class="line"><label class="field">番号<input type="number" id="mv-new" min="1" max="99" value="' + next + '" style="width:5em"></label>'
+      + '<label class="field">氏名（姓と名の間を空ける）<input type="text" id="mv-name" maxlength="40" autocomplete="off" style="width:12em"></label>'
+      + '<label class="field">アドレスの8桁（空欄可）<input type="text" id="mv-mail" inputmode="numeric" autocomplete="off" style="width:12em"></label>'
+      + '<label class="field">最初に登校した日<input type="date" id="mv-in"' + lim + ' value="' + SU.today + '"></label>'
+      + '<button class="btn primary" data-t="mv-add">' + icon("save") + '転入を登録</button></div>'
+      + '<p class="note">「名簿」シートの最後に1行足します。この日より前は、出すべき数に入りません。転出した児童の番号は、記録が混ざるため今年度は使えません。</p></details>';
+  }
   function rosterHtml(){
-    var list = SU.roster;
-    var h = '<div class="sec"><h2>' + icon("users") + '名簿（' + list.length + '人）</h2>'
-      + '<p class="note">名簿はスプレッドシートの「名簿」シートを直接編集します（この画面では直せません）。'
+    var list = SU.roster, now = list.filter(function(r){ return Domain.enrolled(r, SU.today); });
+    var h = '<div class="sec"><h2>' + icon("users") + '名簿（' + now.length + '人）</h2>' + moveHtml()
+      + '<p class="note">転入・転出のほかは、スプレッドシートの「名簿」シートを直接編集します。転出した児童の行は消さないでください（過去の記録から氏名が消えます）。'
       + '列の並びは「メールアドレス・学年・組・番号・氏名」（算数タイムアタックと同じ）です。'
       + (SU.sheetUrl ? '<a href="' + esc(SU.sheetUrl) + '" target="_blank" rel="noopener">スプレッドシートを開く</a>' : '') + '</p>'
       + '<p class="note">係の画面では番号順に3列で並び、1列の人数は児童数に応じて自動で増えます（36人まで表示できます）。</p>'
-      + '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th class="num">番号</th><th>氏名</th><th>メールアドレス</th></tr></thead><tbody>'
+      + '<div style="overflow-x:auto"><table class="tbl"><thead><tr><th class="num">番号</th><th>氏名</th><th>メールアドレス</th><th>転入・転出</th></tr></thead><tbody>'
       + (list.length ? list.map(function(r){
           return '<tr><td class="num">' + r.no + '</td><td>' + esc(r.name) + '</td>'
-            + '<td>' + (r.email ? esc(r.email) : '<span style="color:var(--warn)">（なし）</span>') + '</td></tr>';
-        }).join("") : '<tr><td colspan="3">まだありません。「名簿」シートに貼り付けてください</td></tr>')
+            + '<td>' + (r.email ? esc(r.email) : '<span style="color:var(--warn)">（なし）</span>') + '</td><td>' + mvCell(r) + '</td></tr>';
+        }).join("") : '<tr><td colspan="4">まだありません。「名簿」シートに貼り付けてください</td></tr>')
       + '</tbody></table></div></div>';
 
     /* 品目の枠は全部で9つ。既定は5枠まで表示し、名前の無い6〜9は畳む */
@@ -4855,7 +5008,8 @@ var Teacher = (function(){
       return r;
     });
     hp.forEach(function(x){ if(!x._hit) stray.push(x); });
-    h += '<div class="sec"><h2>' + icon("hand") + '係の画面を開ける児童（' + hp.filter(function(x){ return x._hit; }).length + '人）</h2>'
+    hpc = hpc.filter(function(r){ return !gone(r); });
+    h += '<div class="sec"><h2>' + icon("hand") + '係の画面を開ける児童（' + hpc.filter(function(r){ return r.email && hpMail[r.email]; }).length + '人）</h2>'
       + '<p class="note">選んだ児童は、自分のアドレスでこのアプリを開くと係の画面（今日の入力）だけが見えます。'
       + '期限は学期末（3月・8月・12月）で自動的に切れます。すでに係の児童は今の期限のままです。</p>'
       + (stray.length ? '<p class="note">' + icon("alert") + ' 名簿に無い登録（保存すると消えます）：'
@@ -5033,7 +5187,7 @@ var Teacher = (function(){
       if(cur) printStudents([cur]);
       return;
     }
-    if(t === "sd-print-all") return printStudents(SD.students);
+    if(t === "sd-print-all") return printStudents(here(SD));
     if(t === "ex-add"){
       SU.exemptions = readExempt();
       SU.exemptions.push({no:SU.roster[0].no, slot:0, from:D ? D.today : "", to:"", memo:""});
@@ -5046,6 +5200,16 @@ var Teacher = (function(){
         .map(function(c){ return Number(c.getAttribute("data-hpc")); });
       var until = $("#hp-until") ? $("#hp-until").value : "";
       return tcall("apiSaveHelpers", nos, until).then(function(r){ SU = r; D = null; dropStats(); show(); toast("係を保存しました"); });
+    }
+    if(t === "mv-out"){
+      if(!$("#mv-no").value || !$("#mv-out").value) return toast("児童と、最後に登校する日を選んでください", true);
+      return saveMove("転出を登録しました", "apiSaveMove", Number($("#mv-no").value), "out", $("#mv-out").value);
+    }
+    if(t === "mv-add") return saveMove("転入を登録しました", "apiAddStudent",
+      {no:$("#mv-new").value, name:$("#mv-name").value, email:$("#mv-mail").value, date:$("#mv-in").value});
+    if(t === "mv-del"){
+      var mk = b.getAttribute("data-k");
+      return saveMove((mk === "in" ? "転入" : "転出") + "の日付を取り消しました", "apiSaveMove", Number(b.getAttribute("data-no")), mk, "");
     }
     if(t === "sl-save"){
       var slots = $$("[data-sl]", root).map(function(tr){
@@ -5077,6 +5241,12 @@ var Teacher = (function(){
     }
     if(t === "logs") return tcall("apiLogs").then(function(r){ logs = r.list; show(); });
   }
+  /* 転入・転出の保存。児童の顔ぶれが変わるので、持っている表は全部読み直す */
+  function saveMove(msg){
+    return tcall.apply(null, Array.prototype.slice.call(arguments, 1)).then(function(r){
+      SU = r; D = H1 = H2 = null; dropStats(); show(); toast(msg);
+    }, function(){});
+  }
   function onChange(e){
     if(!active || !root.contains(e.target)) return;
     if(e.target.id === "st-sort"){
@@ -5096,6 +5266,7 @@ var Teacher = (function(){
   }
   document.addEventListener("click", onClick);
   document.addEventListener("change", onChange);
+  document.addEventListener("toggle", function(e){ if(e.target.classList && e.target.classList.contains("mvbox")) mvOpen = e.target.open; }, true);
   /* 画面が見えている間に戻ったら、ホームの未提出をすぐ取り直す */
   document.addEventListener("visibilitychange", function(){
     if(document.hidden){ flushTaps(); Forms.flush(); }
