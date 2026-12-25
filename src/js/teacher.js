@@ -83,7 +83,7 @@ var Teacher = (function(){
     if(!active) return;
     paneStale = false;   /* 全面描き直しで品目欄の陳腐化も解消される */
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
-    if(tab === "day") return D ? frame(dayHtml()) : loadDay(date);
+    if(tab === "day"){ if(!D) return loadDay(date); frame(dayHtml()); return isoShow(); }
     if(tab === "tidy") return showTerm("tidy");
     if(tab === "forms"){
       frame('<div id="fv"></div>');
@@ -318,14 +318,16 @@ var Teacher = (function(){
         : '<div class="empty-msg">名簿がまだありません。「名簿と品目」で登録してください。</div>')
       + '</div>';
 
-    h += '<div class="sec"><h2>' + icon("check") + 'この日の表</h2>';
+    h += '<div class="sec" id="daytbl"><h2>' + icon("check") + 'この日の表</h2>';
     if(!D.items.length || !D.roster.length){
       h += '<div class="empty-msg">この日は提出物がありません。</div></div>';
       return h;
     }
     h += '<div class="line savebar"><span id="save-st" class="note">' + saveStText() + '</span>'
       + '<button class="btn primary" data-t="save-marks"' + (tapPending.length ? '' : ' disabled') + '>' + icon("save") + '保存</button></div>'
-      + '<p class="note">マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。押し終えて2秒たつか「保存」を押すと保存します。</p>'
+      + formPickHtml();
+    if(dayForm() !== "table") return h + '<div id="isowrap"></div></div>';
+    h += '<p class="note">マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。押し終えて2秒たつか「保存」を押すと保存します。</p>'
       + '<div style="overflow-x:auto"><table class="tbl mat"><thead><tr><th class="num">番号</th><th>氏名</th>'
       + D.items.map(function(it){ return '<th class="th-item' + tint(D.slots[it.slot - 1].color) + '"' + colAttr(it.slot) + '>' + icon(D.slots[it.slot - 1].icon) + ' ' + esc(it.name) + '</th>'; }).join("")
       + '</tr></thead><tbody>' + D.roster.map(function(r){
@@ -335,6 +337,97 @@ var Teacher = (function(){
           }).join("") + '</tr>';
         }).join("") + '</tbody></table></div></div>';
     return h;
+  }
+  /* ────────── 表の形：表・立体の名簿・立体の座席 ──────────
+     この端末だけの設定（hs-iso）。描くのは iso.js、並べ方は isoday.js */
+  var FORMS = [["table", "表"], ["list", "立体の名簿"], ["room", "立体の座席"]];
+  var LOOKS = [
+    ["look", "色", [["clay", "素焼き"], ["neon", "ネオン"]]],
+    ["turn", "回す角度", [[0, "0度"], [15, "15度"], [30, "30度"], [45, "45度"]]],
+    ["tilt", "見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
+    ["still", "動き", [[0, "動く"], [1, "動かない"]]],
+    ["flip", "座席の向き", [[0, "黒板が上"], [1, "黒板が下（教卓から）"]]]
+  ];
+  var isoSet = {form:"table", look:"clay", turn:15, tilt:50, still:0, flip:0}, isoView = null, seats = null, seatsBusy = false, seatErr = "";
+  function isoLoad(){
+    try{
+      var o = JSON.parse(localStorage.getItem("hs-iso")) || {};
+      [["form", "", FORMS]].concat(LOOKS).forEach(function(l){
+        if(l[2].some(function(x){ return x[0] === o[l[0]]; })) isoSet[l[0]] = o[l[0]];
+      });
+    }catch(ignored){}
+  }
+  function dayForm(){ return isoSet.form; }
+  function isoPicks(key, list){
+    return '<div class="chips">' + list.map(function(x){
+      return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (isoSet[key] === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>';
+  }
+  function formPickHtml(){
+    var form = dayForm();
+    return '<div class="isoform" role="group" aria-label="表の形">' + isoPicks("form", FORMS) + '</div>' + (form === "table" ? "" :
+      '<details class="fold isolook"><summary>' + icon("gear") + '見た目を変える</summary><div class="isoopts">' + LOOKS.filter(function(l){ return l[0] !== "flip" || form === "room"; }).map(function(l){
+        return '<div class="field" role="group" aria-label="' + l[1] + '">' + l[1] + isoPicks(l[0], l[2]) + '</div>'; }).join("") + '</div></details>');
+  }
+  function isoPick(b){
+    var key = b.getAttribute("data-iso"), list = key === "form" ? FORMS : LOOKS.filter(function(l){ return l[0] === key; })[0][2];
+    isoSet[key] = list.filter(function(x){ return String(x[0]) === b.getAttribute("data-v"); })[0][0];
+    try{ localStorage.setItem("hs-iso", JSON.stringify(isoSet)); }catch(ignored){}
+    if(key === "form"){ var y = window.scrollY; show(); window.scrollTo(0, y); $('[data-iso="form"][aria-pressed="true"]', root).focus({preventScroll:true}); return; }
+    $$('[data-iso="' + key + '"]', root).forEach(function(x){ x.setAttribute("aria-pressed", x === b); });
+    isoShow();
+  }
+  /* 印 → 立体の高さ。休と免除は、出した時と同じ「済んだ」に入る（ホームの未提出の数え方と同じ） */
+  function isoState(c){
+    c = c || {};
+    if(c.exempt) return {st:0, mark:"免", say:"免除", fixed:true};
+    var s = c.state || "";
+    return {st:s === "" ? 1 : s === "on" || s === "rest" ? 0 : -1, mark:{on:"o", rest:"休", forgot:"忘", doing:"t"}[s] || "", say:MARK[s].label};
+  }
+  function isoLeft(){
+    var el = $("#iso-left", root); if(!el) return;
+    var n = D.roster.filter(function(r){ return D.items.some(function(it){ return isoState(D.cells[r.no + ":" + it.slot]).st !== 0; }); }).length;
+    el.textContent = n ? "あと" + n + "人" : "全員そろいました";
+  }
+  function seatPasteHtml(){
+    return '<p class="note">ソシオメトリ分析のスプレッドシートで「席」シートを開き、全部を選んで（Ctrl＋A）コピーし、下に貼ってください。一番新しい席を使います。保存するのは番号と机の位置だけです。</p>'
+      + '<p class="note">Excel の席の表（前から行・左から列。マスは番号か氏名）も貼れます。</p>'
+      + '<textarea id="seat-in" aria-label="席を貼る欄"></textarea>'
+      + (seatErr ? '<p class="note" role="alert"><b>' + esc(seatErr) + '</b></p>' : '')
+      + '<div class="line"><button class="btn primary" data-t="save-seats">' + icon("save") + 'この席にする</button></div>';
+  }
+  function saveSeats(){
+    var r;
+    seatErr = "";
+    try{ r = Domain.parseSeats($("#seat-in", root).value, D.roster); }catch(e){ seatErr = errText(e); }
+    if(r && !r.seats.length) seatErr = "席を読み取れませんでした。「席」シート全体か、席の表を貼ってください。";
+    if(seatErr){ toast(seatErr, true); return; }
+    tcall("apiSaveSeats", r.seats).then(function(s){
+      seats = s.seats; isoShow();
+      toast(r.seats.length + "人の席を決めました" + (r.unknown.length ? "。名簿に無いので入れなかったマス：" + r.unknown.slice(0, 5).join("・") : ""));
+    });
+  }
+  function isoShow(){
+    var w = $("#isowrap", root), form = dayForm();
+    isoView = null;
+    if(!w) return;
+    if(form === "room" && !seats){
+      w.innerHTML = '<div class="empty-msg loading">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>';
+      if(!seatsBusy){ seatsBusy = true; tcall("apiSeats").then(function(r){ seatsBusy = false; seats = r.seats; if(tab === "day" && D) isoShow(); }, function(){ seatsBusy = false; }); }
+      return;
+    }
+    if(form === "room" && !D.roster.some(function(r){ return seats.some(function(s){ return s[0] === r.no; }); })){ w.innerHTML = seatPasteHtml(); return; }
+    var model = {roster:D.roster, items:D.items.map(function(it){ return {slot:it.slot, name:it.name, color:D.slots[it.slot - 1].color}; }),
+      state:function(no, slot){ return isoState(D.cells[no + ":" + slot]); }};
+    w.innerHTML = '<div class="isohead"><b id="iso-left" role="status"></b>'
+      + (form === "room" ? '<span>左から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span>' : '')
+      + '<span class="note">押すと○、もう一度で戻す。長く押すと △→忘→休</span></div><div id="iso"></div>'
+      + (form === "room" ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '');
+    isoView = Iso.mount($("#iso", w), form === "room" ? IsoDay.room(model, seats, !!isoSet.flip) : IsoDay.list(model), {
+      look:isoSet.look, turn:isoSet.turn, tilt:isoSet.tilt, still:!!isoSet.still,
+      tap:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, s === "on" || s === "rest" ? "" : "on"); return isoState(D.cells[id]); },
+      hold:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, {doing:"forgot", forgot:"rest"}[s] || "doing"); return isoState(D.cells[id]); }
+    });
+    isoLeft();
   }
   function matCell(no, slot, c){
     if(c.exempt) return '<div class="c ex">免除</div>';
@@ -384,6 +477,7 @@ var Teacher = (function(){
   }
   /* 押された1マスだけを DOM 差分更新する（画面全体の再構築を避ける） */
   function paintMatCell(k, c){
+    if(dayForm() !== "table"){ if(!isoView || !isoView.set(k, isoState(c))) return false; isoLeft(); return true; }
     var btn = root && root.querySelector('.mat [data-cell="' + k + '"]');
     if(!btn) return false;
     var p = k.split(":");
@@ -406,9 +500,9 @@ var Teacher = (function(){
       });
     });
   }
-  function tapCell(k){
-    var p = k.split(":"), c = D.cells[k] || {};
-    var next = Domain.nextState(c.state || "");
+  function tapCell(k){ setCell(k, Domain.nextState((D.cells[k] || {}).state || "")); }
+  function setCell(k, next){
+    var p = k.split(":");
     var ev = {id:"t-" + Date.now().toString(36) + "-" + (++seq), date:D.date, no:Number(p[0]), slot:Number(p[1]),
               op: next || "off", at:Date.now(), via:"teacher"};
     D.cells[k] = {state:next, via:"teacher", at:"", exempt:false};
@@ -895,6 +989,8 @@ var Teacher = (function(){
       }else show();
       return;
     }
+    var iso = e.target.closest("[data-iso]");
+    if(iso){ isoPick(iso); return; }
     var cl = e.target.closest("[data-cell]");
     if(cl){ tapCell(cl.getAttribute("data-cell")); return; }
     var b = e.target.closest("[data-t]");
@@ -939,6 +1035,7 @@ var Teacher = (function(){
     if(t === "save-day") return saveDay();
     if(t === "save-pane") return savePane(b.getAttribute("data-saveof"), b);
     if(t === "retry") return show();
+    if(t === "save-seats") return saveSeats();
     if(t === "home-re") return loadHome(true);
     if(t === "slots-more"){ var g = b.closest(".slots, table"); if(g) g.classList.toggle("xopen"); return; }
     if(t === "save-abs") return saveAbs();
@@ -1050,6 +1147,7 @@ var Teacher = (function(){
     var todayNow = Domain.jstDate(Date.now());
     if(H1 && H1.today !== todayNow){ D = SU = H1 = H2 = null; dropStats(); date = ""; }
     clearTimeout(homeT);
+    isoLoad();
     try{ bgTheme = localStorage.getItem("hs-bg") || "grad"; }catch(ignored){ bgTheme = "grad"; }
     Look.set(bgTheme === "neumo");
     show();

@@ -578,6 +578,26 @@ function apiTeacherDay(date, raw, lastRev){
   if(lastRev && d.rev === lastRev) return {v:API_VER, unchanged:true, rev:d.rev};
   return d;
 }
+/* 立体の座席の並び。座席の形を選んだ時だけ読む（ほかの画面の読み込みを重くしない）。
+   持つのは番号と机の位置だけ */
+function apiSeats(){
+  teacher();
+  return {v:API_VER, seats:P.rows("座席").map(function(r){ return [Domain.toInt(r[0]), Number(r[1]), Number(r[2])]; })
+    .filter(function(s){ return s[0] && isFinite(s[1]) && isFinite(s[2]); })};
+}
+function apiSaveSeats(seats){
+  teacher();
+  var seen = {}, rows = (seats || []).map(function(s){
+    var no = Domain.toInt(s && s[0]), x = Math.round(Number(s && s[1])), y = Math.round(Number(s && s[2]));
+    if(!no || no < 1 || !isFinite(x) || !isFinite(y)) throw new Error("席が読めません。");
+    if(seen[no] || seen[x + "," + y]) throw new Error("同じ番号か、同じ場所の席が2つあります。");
+    seen[no] = seen[x + "," + y] = true;
+    return [no, x, y];
+  });
+  if(!rows.length) throw new Error("席に児童がいません。");
+  P.lock(function(){ P.replace("座席", rows); });
+  return apiSeats();
+}
 /* 「今日と明日」を1回で返す。表は1回だけ読み、記録も2日分を1回で読む */
 function apiTeacherHome(opened, raw){
   var who = teacher();

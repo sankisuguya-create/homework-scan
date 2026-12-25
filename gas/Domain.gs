@@ -69,6 +69,7 @@ var Domain = (function(){
     "記録":     (function(){ var h = ["日付", "番号"]; for(var i = 1; i <= SLOTS; i++) h.push("枠" + i); return h; })(),
     "欠席":     ["日付", "番号"],
     "免除":     ["開始日", "終了日", "番号", "枠", "メモ"],
+    "座席":     ["番号", "横", "縦"],   /* 立体の座席の並び。横と縦は机の中心で、縦が大きいほど後ろ */
     "操作記録": ["時刻", "種類", "内容", "利用者"],
     "設定":     ["項目", "値"],
     "係":       ["メールアドレス", "いつまで", "メモ"],
@@ -90,6 +91,32 @@ var Domain = (function(){
       ["校内のIP", ""]
     ]
   };
+
+  /* 貼られた文字から席を読む。受けるのは2通り。
+       ソシオメトリ分析の「席」シート … 回・テンプレート・児童番号・班・x・y の行。一番新しい回だけ使う
+       席の表 … 前から行・左から列。マスは出席番号か氏名で、空のマスは通路・空席
+     roster＝[{no, name}]。返すのは {seats:[[番号, 横, 縦]], unknown:[読めなかったマス]}。班やほかの列は捨てる */
+  function parseSeats(text, roster){
+    var rows = String(text || "").replace(/\r/g, "").split("\n").map(function(l){ return l.split("\t").map(function(c){ return c.trim(); }); });
+    function key(s){ return String(s).normalize("NFKC").replace(/\s+/g, ""); }
+    var seats = [], unknown = [], seen = {}, known = {}, byName = {};
+    roster.forEach(function(r){ var k = key(r.name); known[r.no] = true; byName[k] = byName[k] ? -1 : r.no; });
+    function put(no, x, y, raw){
+      if(!known[no]){ unknown.push(raw); return; }
+      if(seen[no]) throw new Error(no + "番の席が2つあります。");
+      seen[no] = true; seats.push([no, x, y]);
+    }
+    var log = rows.filter(function(r){ return r.length >= 6 && /^\d{4}\/\d{1,2}\/\d{1,2}/.test(r[0]) && toInt(r[2]) && r[4] !== "" && r[5] !== "" && isFinite(r[4]) && isFinite(r[5]); });
+    if(log.length){
+      var last = log.reduce(function(m, r){ return r[0] > m ? r[0] : m; }, "");
+      log.forEach(function(r){ if(r[0] === last) put(toInt(r[2]), Math.round(Number(r[4])), Math.round(Number(r[5])), r[2] + "番"); });
+    }else rows.forEach(function(r, y){ r.forEach(function(c, x){
+      if(!c) return;
+      var k = key(c);
+      put(/^\d+番?$/.test(k) ? parseInt(k, 10) : byName[k], x * 100, y * 100, c);
+    }); });
+    return {seats:seats, unknown:unknown};
+  }
 
   function pad(n){ return (n < 10 ? "0" : "") + n; }
 
@@ -573,6 +600,6 @@ var Domain = (function(){
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,
-    FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, DEFAULT_ROWS:DEFAULT_ROWS
+    parseSeats:parseSeats, FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, DEFAULT_ROWS:DEFAULT_ROWS
   };
 })();

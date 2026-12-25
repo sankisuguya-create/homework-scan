@@ -1,0 +1,199 @@
+/* 立体の名簿（ぴったりの設計）を描いて動かす部品。見た目は css/iso.css。
+   ほかの js を使わず、何の表かも知らない。別のアプリへは、この2つのファイルを写せば使える。
+
+   Iso.mount(box, plan, {look, turn, tilt, still, tap, hold})
+     plan(size, keySize, turn) … 置き方を返す関数。size＝{w, h}（使える広さ px）。
+       keySize(台の並び) は、その並びにした時のキー1辺の px（大きくなる並びを選ぶのに使う）。返す形は
+       {boards:[{x, y, w, d, texts:[{x, y, z, t}], strips:[
+         {x, y, w, d, texts:[…], keys:[{id, x, y, c, label, state}]}]}]}
+       c＝色（red blue green yellow）。x y w d は面の上の長さで、キーは1辺 Iso.KEY。
+     state … {st, mark, say, fixed}
+       st    1＝まだ（浮く）／0＝済んだ（ぴったり）／-1＝やり直し（沈みすぎ）
+       mark  "o"＝丸／"t"＝三角／それ以外の1字＝その字／""＝なし
+       say   読み上げに足す状態の名。fixed＝押せない
+     look  "clay"（素焼き）か "neon"。turn＝回す角度、tilt＝見下ろす角度、still＝動かさない
+     tap(id)・hold(id) … 押した・長く押した。state を返すと、そこへ動く
+   戻り値の set(id, state) で、外から1つだけ変えられる。 */
+var Iso = (function(){
+  var KEY = 47, Q = Math.PI / 180, HOLD = 450, DWELL = 110, uid = 0;
+  var DOWN = [2600, 96], UP = [1500, 72], DEEP = [620, 46];   /* ばね [強さ, 止める力] */
+  var live = new Set(), raf = 0, last = 0;
+  function calm(){ return window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches; }
+  function safe(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return "&#" + c.charCodeAt(0) + ";"; }); }
+
+  /* ── 動き ── 1つの物は高さ z を1つだけ持つ */
+  function paint(o){
+    var flat = o.z === 0;
+    o.els.forEach(function(e){ e.style.setProperty("--z", o.z.toFixed(3)); if(flat !== o.flat) e.classList.toggle("iso-flat", flat); });
+    o.flat = flat;
+  }
+  function go(o, to, k){
+    o.to = to; o.k = k;
+    if(o.still || calm()){ o.z = to; o.v = 0; live.delete(o); paint(o); return; }
+    live.add(o);
+    if(!raf){ last = 0; raf = requestAnimationFrame(step); }
+  }
+  function step(t){
+    var dt = Math.min(.034, last ? (t - last) / 1000 : .016), h = dt / 8;
+    last = t;
+    live.forEach(function(o){
+      for(var i = 0; i < 8; i++){ o.v += (o.k[0] * (o.to - o.z) - o.k[1] * o.v) * h; o.z += o.v * h; }
+      if(Math.abs(o.to - o.z) < .003 && Math.abs(o.v) < .05){ o.z = o.to; o.v = 0; live.delete(o); }
+      paint(o);
+    });
+    raf = live.size ? requestAnimationFrame(step) : 0;
+  }
+  function body(els, st, still){ var o = {els:els, z:st, v:0, to:st, st:st, k:UP, still:still}; paint(o); return o; }
+
+  /* ── 見る向き ── 面の上の点を画面の点に移す */
+  function view(turn, tilt){
+    var k = 1.2247, ca = Math.cos(turn * Q) * k, sa = Math.sin(turn * Q) * k, sf = Math.sin(tilt * Q);
+    return {turn:turn, kh:Math.cos(tilt * Q) / .8165, side:KEY * k * Math.sqrt(sf),
+      m:"matrix(" + [ca, sa * sf, -sa, ca * sf, 0, 0].join(" ") + ")",
+      p:function(x, y){ return [x * ca - y * sa, (x * sa + y * ca) * sf]; }};
+  }
+  /* 置いた台ぜんぶが入る画面の範囲 */
+  function bounds(V, boards){
+    var c = [];
+    boards.forEach(function(b){ [[0, 0], [b.w, 0], [0, b.d], [b.w, b.d]].forEach(function(q){ c.push(V.p(b.x + q[0], b.y + q[1])); }); });
+    var xs = c.map(function(p){ return p[0]; }), ys = c.map(function(p){ return p[1]; });
+    var x = Math.min.apply(0, xs) - 14, y = Math.min.apply(0, ys) - 20 * V.kh - 6;
+    return {x:x, y:y, w:Math.max.apply(0, xs) - x + 16, h:Math.max.apply(0, ys) - y + 16};
+  }
+
+  function mount(box, plan, opt){
+    var V = view(opt.turn, opt.tilt), pre = "iso" + (++uid) + "_", made = {}, defs = "";
+    var size = {w:box.clientWidth - 16, h:Math.max(420, window.innerHeight - 150)};
+    var P = plan(size, function(boards){ var b = bounds(V, boards); return Math.min(size.w / b.w, size.h / b.h) * V.side; }, V.turn);
+
+    function pts(a){ return a.map(function(p){ return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L"); }
+    function shape(w, d, r){
+      var id = pre + w + "_" + d;
+      if(made[id]) return made[id];
+      function arc(x, y, a, b){
+        var o = [];
+        for(var i = 0; i < 9; i++){ var t = (a + (b - a) * i / 8) * Q; o.push(V.p(x + r * Math.cos(t), y + r * Math.sin(t))); }
+        return o;
+      }
+      var T = V.turn;
+      var front = arc(w - r, r, -T, 0).concat(arc(w - r, d - r, 0, 90), arc(r, d - r, 90, 180 - T));
+      var all = front.concat(arc(r, d - r, 180 - T, 180), arc(r, r, 180, 270), arc(w - r, r, 270, 360 - T));
+      var a = front[0], z = front[front.length - 1], mid = (V.p(w, d)[0] - z[0]) / (a[0] - z[0]), g = Math.min(.12, 20 / (a[0] - z[0]));
+      defs += '<clipPath id="c' + id + '"><path d="M' + pts([[z[0] - .6, -300], [a[0] + .6, -300], a].concat(front, [[z[0] - .6, z[1]]])) + 'Z"/></clipPath>'
+        + '<clipPath id="t' + id + '"><path d="M' + pts(all) + 'Z"/></clipPath>'
+        + '<linearGradient id="g' + id + '"><stop offset="' + (mid - g) + '" stop-opacity="0"/><stop offset="' + (mid + g) + '" stop-opacity=".1"/></linearGradient>';
+      return made[id] = {id:id, top:"M" + pts(all) + "Z", base:"M" + pts(front),
+        side:"M" + pts([z, a]) + "L" + pts(front.map(function(p){ return [p[0], p[1] + 60]; })) + "Z"};
+    }
+    function at(o){ var p = V.p(o.x, o.y); return ' transform="translate(' + p[0].toFixed(1) + " " + p[1].toFixed(1) + ')"'; }
+    function drop(s, o, ref){
+      return '<g class="iso-drop" data-d="' + ref + '"' + (o.c ? ' data-c="' + o.c + '"' : "") + at(o) + '><path class="iso-lit" d="' + s.top + '" stroke-width="10"/><path class="iso-shd" d="' + s.top + '" stroke-width="8"/></g>';
+    }
+    function slab(s, o, ref, cls, face, more){
+      return '<g class="iso-z ' + cls + '" data-o="' + ref + '"' + (more || "") + at(o) + '><path class="iso-pit" d="' + s.top + '"/><g clip-path="url(#c' + s.id + ')"><g class="iso-mv">'
+        + '<path class="iso-side" d="' + s.side + '"/><path class="iso-shade" d="' + s.side + '" fill="url(#g' + s.id + ')"/><path class="iso-top" d="' + s.top + '"/>' + face
+        + '</g></g><path class="iso-base" d="' + s.base + '"/><path class="iso-edge" d="' + s.top + '"/></g>';
+    }
+    /* 影は、載っている面の外へはみ出さない */
+    function within(s, h){ return '<g clip-path="url(#t' + s.id + ')">' + h + '</g>'; }
+    function texts(list){
+      return (list || []).map(function(t){ return '<text transform="' + V.m + '" x="' + t.x + '" y="' + t.y + '" font-size="' + t.z + '">' + safe(t.t) + '</text>'; }).join("");
+    }
+    var kS = shape(KEY, KEY, 11), c = KEY / 2;
+    var marks = '<g transform="' + V.m + '"><circle class="iso-mk iso-o" cx="' + c + '" cy="' + c + '" r="14"/><path class="iso-mk iso-t" d="M' + c + " " + (c - 15) + "L" + (c + 11.5) + " " + (c + 5) + "H" + (c - 11.5) + 'Z"/>'
+      + '<text class="iso-mk iso-x" x="' + c + '" y="' + c + '" font-size="25"></text></g>';
+    function stripHtml(st, ref, bS){
+      var s = shape(st.w, st.d, 12);
+      return within(bS, drop(s, st, ref)) + slab(s, st, ref, "iso-strip", texts(st.texts)
+        + within(s, st.keys.map(function(k, i){ return drop(kS, k, ref + "_" + i); }).join(""))
+        + st.keys.map(function(k, i){ return slab(kS, k, ref + "_" + i, "iso-key", marks, ' role="button" tabindex="0" data-c="' + k.c + '"'); }).join(""));
+    }
+    var html = P.boards.map(function(b, i){
+      var s = shape(b.w, b.d, 22);
+      return drop(s, b, i) + slab(s, b, i, "iso-board", texts(b.texts) + b.strips.map(function(st, j){ return stripHtml(st, i + "_" + j, s); }).join(""));
+    }).join("");
+
+    var B = bounds(V, P.boards);
+    box.className = "iso"; box.setAttribute("data-look", opt.look);
+    box.innerHTML = '<svg class="iso-svg" style="--kh:' + V.kh + '" viewBox="' + [B.x, B.y, B.w, B.h].join(" ") + '"><defs>' + defs + '</defs>' + html + '</svg>';
+    var svg = box.firstChild, refO = {}, refD = {};
+    /* 大きさ：入るだけ大きく。ただしキーが44pxより小さくなるなら、縮めずに横へ送る */
+    function fit(){
+      if(!box.isConnected){ window.removeEventListener("resize", fit); return; }
+      var k = Math.max(44 / V.side, Math.min((box.clientWidth - 16) / B.w, Math.max(420, window.innerHeight - 150) / B.h));
+      svg.setAttribute("width", Math.floor(B.w * k)); svg.setAttribute("height", Math.floor(B.h * k));
+    }
+    fit(); window.addEventListener("resize", fit);
+    Array.from(svg.querySelectorAll("[data-o]")).forEach(function(e){ refO[e.getAttribute("data-o")] = e; });
+    Array.from(svg.querySelectorAll("[data-d]")).forEach(function(e){ refD[e.getAttribute("data-d")] = e; });
+    function pair(ref){ return [refO[ref], refD[ref]]; }
+
+    /* ── 状態 ── 板と台は、中がそろうと自分で沈む */
+    var byId = {};
+    function done(list){ return list.every(function(o){ return o.st === 0; }) ? 0 : 1; }
+    function follow(ref, kids){ var o = body(pair(ref), done(kids), opt.still); o.kids = kids; return o; }
+    var boards = P.boards.map(function(b, i){
+      return follow(String(i), b.strips.map(function(s, j){
+        return follow(i + "_" + j, s.keys.map(function(k, n){ return keyOf(k, i + "_" + j + "_" + n); }));
+      }));
+    });
+    function settle(o, wait){
+      var st = done(o.kids);
+      if(st === o.st) return;
+      o.st = st; clearTimeout(o.w);
+      o.w = setTimeout(function(){
+        if(st === 0 && !opt.still && !calm()){ go(o, -.55, DOWN); o.w = setTimeout(function(){ go(o, 0, UP); }, 130); }
+        else go(o, st, UP);
+      }, st === 0 ? wait : 0);
+    }
+    function tidy(){ boards.forEach(function(b){ b.kids.forEach(function(s){ settle(s, 230); }); settle(b, 600); }); }
+
+    function show(o, s){
+      var e = o.els[0], m = s.mark || "";
+      o.st = s.st; o.fixed = !!s.fixed;
+      e.setAttribute("data-st", s.st);
+      e.setAttribute("data-mark", m === "" || m === "o" || m === "t" ? m : "x");
+      e.querySelector(".iso-x").textContent = m === "o" || m === "t" ? "" : m;
+      e.setAttribute("aria-label", o.label + " " + (s.say || ""));
+      if(o.fixed) e.setAttribute("aria-disabled", "true"); else e.removeAttribute("aria-disabled");
+    }
+    function keyOf(k, ref){
+      var o = body(pair(ref), k.state.st, opt.still), e = o.els[0], t0 = 0, timer = 0, over = false;
+      o.label = k.label; show(o, k.state); byId[k.id] = o;
+      function press(){
+        if(t0 || o.fixed) return;
+        clearTimeout(o.w); t0 = performance.now(); over = false;
+        go(o, -.45, DOWN);
+        timer = setTimeout(function(){ over = true; var s = opt.hold && opt.hold(k.id); if(s){ show(o, s); tidy(); } go(o, -1.12, DEEP); }, HOLD);
+      }
+      function end(ok){
+        if(!t0) return;
+        clearTimeout(timer);
+        var wait = over || !ok ? 0 : Math.max(0, DWELL - (performance.now() - t0));
+        t0 = 0;
+        if(ok && !over){ var s = opt.tap && opt.tap(k.id); if(s){ show(o, s); tidy(); } }
+        o.w = setTimeout(function(){ go(o, o.st, UP); }, wait);
+      }
+      e.addEventListener("pointerdown", function(v){ if(v.button) return; try{ e.setPointerCapture(v.pointerId); }catch(x){} press(); });
+      e.addEventListener("pointerup", function(){ end(true); });
+      e.addEventListener("pointercancel", function(){ end(false); });
+      e.addEventListener("contextmenu", function(v){ v.preventDefault(); });
+      e.addEventListener("keydown", function(v){ if(v.key === " " || v.key === "Enter"){ v.preventDefault(); if(!v.repeat) press(); } });
+      e.addEventListener("keyup", function(v){ if(v.key === " " || v.key === "Enter") end(true); });
+      e.addEventListener("blur", function(){ end(false); });
+      o.busy = function(){ return t0 > 0; };
+      return o;
+    }
+    return {
+      set:function(id, s){
+        var o = byId[id];
+        if(!o) return false;
+        var same = o.st === s.st;
+        show(o, s); tidy();
+        if(!same && !o.busy()) go(o, s.st, UP);
+        return true;
+      }
+    };
+  }
+  return {mount:mount, KEY:KEY};
+})();

@@ -839,4 +839,27 @@ console.log("■ 転入・転出");
   ok("旧式の並び（番号,氏名）の名簿には、その並びで足す", s.P.rows("名簿")[2].slice(0, 2).join() === "3,うえ" && s.apiSetup(1).roster.length === 3, s.P.rows("名簿"));
 }
 
+console.log("■ 立体の座席（番号と机の位置）");
+{
+  const s = load({gate:true}), D = s.Domain;
+  s.EMAIL = "tanaka@edu.nishi.or.jp";
+  s.P._setNow(JST("2026-09-25", "08:30"));
+  s.P.replace("名簿", [["90000001@kyoiku.edu.nishi.or.jp", 3, 1, 1, "あお はると"], ["", 3, 1, 2, "いし めい"], ["", 3, 1, 3, "うえ　そう"]]);
+  const R = s.apiSetup(1).roster;
+  const log = ["回（決めた日時）\tテンプレート\t児童番号\t班\tx\ty", "2026/04/08 08:30\t標準\t1\t1\t-40\t0", "2026/04/08 08:30\t標準\t2\t1\t40\t0",
+    "2026/09/01 08:30\t標準\t2\t1\t-40\t0", "2026/09/01 08:30\t標準\t1\t1\t40.4\t100", "2026/09/01 08:30\t標準\t9\t2\t200\t0"].join("\r\n");
+  const a = D.parseSeats(log, R);
+  ok("「席」シートは一番新しい回だけを使い、番号と位置だけを残す", JSON.stringify(a.seats) === "[[2,-40,0],[1,40,100]]", a);
+  ok("名簿にいない番号は入れずに知らせる", a.unknown.join() === "9番", a.unknown);
+  const g = D.parseSeats("いしめい\t\t３\n\tあお　はると\tおの", R);
+  ok("席の表は番号でも氏名でも読める（空のマスは通路）", JSON.stringify(g.seats) === "[[2,0,0],[3,200,0],[1,100,100]]" && g.unknown.join() === "おの", g);
+  ok("同じ児童が2つの席にいたら断る", /1番/.test(throws(() => D.parseSeats("1\t2\n1", R)) || ""));
+  ok("空の時は席なし", D.parseSeats("", R).seats.length === 0 && s.apiSeats().seats.length === 0);
+  ok("保存して読み直すと同じ", JSON.stringify(s.apiSaveSeats(a.seats).seats) === "[[2,-40,0],[1,40,100]]" && JSON.stringify(s.apiSeats().seats) === "[[2,-40,0],[1,40,100]]");
+  ok("壊れた席・重なる席・空は断り、前の席を残す", [[[1, "x", 0]], [[0, 1, 1]], [[1, 0, 0], [1, 9, 9]], [[1, 0, 0], [2, 0, 0]], [], null].every(x => throws(() => s.apiSaveSeats(x)) !== null) && s.apiSeats().seats.length === 2);
+  s.P.replace("係", [["90000001@kyoiku.edu.nishi.or.jp", "2026-12-31", ""]]);
+  s.EMAIL = "90000001@kyoiku.edu.nishi.or.jp";
+  ok("係の児童は座席を読めない・変えられない", [() => s.apiSeats(), () => s.apiSaveSeats([[1, 0, 0]])].every(f => /先生/.test(throws(f) || "")));
+}
+
 done();
