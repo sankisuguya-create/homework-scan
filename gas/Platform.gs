@@ -15,7 +15,7 @@ var P = (function(){
      sheet() の解決と rows() の内容を覚え、書き込み系はメモ内データも同時に直す
      ——書いた直後の同じ呼び出しでの再読も RPC なしで済む。 */
   var memo = {sheet:{}, data:{}, cache:{}, schemaOk:null};
-  var SCHEMA_KEY = "schema:v1";
+  var SCHEMA_KEY = "schema:v2";
   function mkey(name, w){ return name + "|" + w; }
   function normRow(row, w){
     var out = [];
@@ -193,7 +193,7 @@ var P = (function(){
 
   /* キャッシュする表（書き込みは必ずここを通るので append/replace/putRows が消す）。
      「欠席」も含め、記録・マスターの変更時は今日の状態キャッシュ（hstate）も同時に消す。 */
-  var CACHED = {"名簿":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1};
+  var CACHED = {"名簿":1, "転入転出":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1};
   function dropCache(name){
     var ks = [];
     if(CACHED[name]) ks.push("t:" + name);
@@ -231,7 +231,7 @@ var P = (function(){
 
 /* 最初に1回、Apps Script エディタから実行する。表を全部作る。 */
 function setupSheets(){
-  try{ P.cacheDel("schema:v1"); }catch(err){}
+  try{ P.cacheDel("schema:v2"); }catch(err){}
   Object.keys(Domain.SCHEMA).forEach(function(name){ P.rows(name); });
   P.markSchemaVerified();
   var first = SpreadsheetApp.getActive().getSheetByName("シート1");

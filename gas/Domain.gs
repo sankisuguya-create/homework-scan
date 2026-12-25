@@ -59,6 +59,8 @@ var Domain = (function(){
   var FORM_TAGS = ["学習", "書類", "休み明け"];   /* 一回の提出物のタグ。増減はここだけ直す */
   var SCHEMA = {
     "名簿":     ["メールアドレス", "学年", "組", "番号", "氏名"],
+    /* 名簿の行は消さず、日付だけをここに持つ（記録は番号でつながるので、行を消すと過去の表から名前が消える） */
+    "転入転出": ["番号", "最初に登校した日", "最後に登校する日"],
     "品目":     ["枠", "名前", "アイコン", "いつも出す", "色"],
     "日の品目": ["日付", "枠", "名前"],
     "記録":     (function(){ var h = ["日付", "番号"]; for(var i = 1; i <= SLOTS; i++) h.push("枠" + i); return h; })(),
@@ -269,6 +271,12 @@ var Domain = (function(){
     return y + (md >= "08-20" ? "-08-20" : md >= "04-01" ? "-04-01" : "-01-01");
   }
 
+  /* その日に学級にいるか。st.in＝最初に登校した日、st.out＝最後に登校する日（どちらも、その日はいる）。
+     日付が無ければずっといる */
+  function enrolled(st, date){
+    return !(st.in && date < st.in) && !(st.out && date > st.out);
+  }
+
   /* その日を含む年度（4/1起点）の初日 */
   function yearStart(date){
     var y = Number(date.slice(0, 4)), m = Number(date.slice(5, 7));
@@ -379,6 +387,8 @@ var Domain = (function(){
                  同率は同じ番号。出すべき数が 0 の子・時刻の無い子は対象外）
        perItem[品目名]  その品目だけの絶対値（req/sub/rest/forgot/doing）と
                  平均（rate/avgMin/medMin）と順位（rank）
+     転入の前・転出の後の日は、欠席と同じく出すべき数に入れない。
+     today より前に転出した子は left:true を付けて本人の数だけ返し、順位・印・クラスの値には入れない
      あわせてクラス全体の代表値（classAgg）と品目ごとのクラス平均（itemClass）を返す */
   function mean(a){ return a.length ? a.reduce(function(x, y){ return x + y; }, 0) / a.length : null; }
   function median(a){
@@ -436,6 +446,7 @@ var Domain = (function(){
       var n = {rest:0, forgot:0, doing:0};
       var stEx = exByNo[st.no] || null;
       dates.forEach(function(d){
+        if(!enrolled(st, d)) return;
         var dayReq = 0, daySub = 0;
         var dMarks = marksByDate[d], dAbs = absByDate[d];
         opts.days[d].forEach(function(it){
@@ -470,28 +481,30 @@ var Domain = (function(){
         pi.avg = hhmm(pi.avgMin); pi.med = hhmm(pi.medMin);
         delete pi.mins;
       });
-      var lowRate = rate != null && rate < rateMin;
-      var longStreak = streak >= streakMin;
-      return {no:st.no, name:st.name, required:req, submitted:sub, rate:rate,
+      var left = !!(opts.today && st.out && st.out < opts.today);
+      var lowRate = !left && rate != null && rate < rateMin;
+      var longStreak = !left && streak >= streakMin;
+      return {no:st.no, name:st.name, left:left, required:req, submitted:sub, rate:rate,
               rest:n.rest, forgot:n.forgot, doing:n.doing,
               avgMin:avg, medMin:med, avg:hhmm(avg), med:hhmm(med),
               streak:streak, perItem:perItem,
               lowRate:lowRate, longStreak:longStreak, flag: lowRate || longStreak};
     });
     /* クラスとの比較・クラス内の順位。出すべき数 0 の子は順位を付けない */
-    var ranked = students.filter(function(s){ return s.rate != null; });
-    var timed = students.filter(function(s){ return s.avgMin != null; });
+    var here = students.filter(function(s){ return !s.left; });
+    var ranked = here.filter(function(s){ return s.rate != null; });
+    var timed = here.filter(function(s){ return s.avgMin != null; });
     assignRank(ranked, function(s){ return s.rate; }, true, function(s, r){ s.rank = r; });
     assignRank(ranked, function(s){ return s.forgot; }, false, function(s, r){ s.rankForgot = r; });
     assignRank(timed, function(s){ return s.avgMin; }, false, function(s, r){ if(s.rate != null) s.rankTime = r; });
     itemNames.forEach(function(nm){
-      assignRank(students, function(s){ return s.perItem[nm] ? s.perItem[nm].rate : null; }, true,
+      assignRank(here, function(s){ return s.perItem[nm] ? s.perItem[nm].rate : null; }, true,
         function(s, r){ if(s.perItem[nm]) s.perItem[nm].rank = r; });
     });
     var itemClass = {};
     itemNames.forEach(function(nm){
       var rs = [], avs = [];
-      students.forEach(function(s){
+      here.forEach(function(s){
         var pi = s.perItem[nm];
         if(!pi) return;
         if(pi.rate != null) rs.push(pi.rate);
@@ -500,12 +513,12 @@ var Domain = (function(){
       itemClass[nm] = {n:rs.length, rateMean:mean(rs), avgMinMean:mean(avs)};
     });
     var classAgg = {
-      n:students.length, rankN:ranked.length, timeN:timed.length,
+      n:here.length, rankN:ranked.length, timeN:timed.length,
       rateMean:mean(ranked.map(function(s){ return s.rate; })),
       rateMed:median(ranked.map(function(s){ return s.rate; })),
       timeMean:mean(timed.map(function(s){ return s.avgMin; })),
-      timeMed:median(students.map(function(s){ return s.medMin; }).filter(function(v){ return v != null; })),
-      forgotMean:mean(students.map(function(s){ return s.forgot; }))
+      timeMed:median(here.map(function(s){ return s.medMin; }).filter(function(v){ return v != null; })),
+      forgotMean:mean(here.map(function(s){ return s.forgot; }))
     };
     return {dates:dates, itemNames:itemNames, students:students,
             rateMin:rateMin, streakMin:streakMin, classAgg:classAgg, itemClass:itemClass};
@@ -513,7 +526,7 @@ var Domain = (function(){
 
   /* ── 学期の一覧（「記録の整理」と分析の図） ─────────────
      1日×枠ごとに、名簿の順に1人1文字を並べた文字列で返す（学期分を軽く渡すため）。
-       o ○ / r 休 / f 忘 / d △ / - 空白 / a 先生が欠席にした / x 免除
+       o ○ / r 休 / f 忘 / d △ / - 空白 / a 先生が欠席にした / x 免除・転入前・転出後
      出すべき数は a と x を除いた数、提出は o と r。stats と同じ決まり。
      その日の品目から外した枠も、記録が残っていれば返す（戻すときに中身が見える） */
   var TERM_CH = {on:"o", rest:"r", forgot:"f", doing:"d", "":"-"};
@@ -531,7 +544,7 @@ var Domain = (function(){
       var m = {};
       Object.keys(slots).forEach(function(s){
         m[s] = opts.roster.map(function(st){
-          if(isExempt(opts.exemptions, d, st.no, Number(s))) return "x";
+          if(!enrolled(st, d) || isExempt(opts.exemptions, d, st.no, Number(s))) return "x";
           var c = cellState(marks, abs, st.no, s);
           return c && c.via === "absent" ? "a" : TERM_CH[c ? c.state : ""];
         }).join("");
@@ -547,7 +560,7 @@ var Domain = (function(){
     SLOTS:SLOTS, STATES:STATES, isState:isState, nextState:nextState, counts:counts,
     pad:pad, jstDate:jstDate, jstStamp:jstStamp, jstParts:jstParts,
     stampMinutes:stampMinutes, hhmm:hhmm, isDate:isDate, asDate:asDate, asStamp:asStamp,
-    addDays:addDays, weekday:weekday, toInt:toInt, termEnd:termEnd, termStart:termStart, yearStart:yearStart,
+    addDays:addDays, weekday:weekday, toInt:toInt, termEnd:termEnd, termStart:termStart, yearStart:yearStart, enrolled:enrolled,
     nextSchoolDay:nextSchoolDay, schoolDay:schoolDay,
     asMD:asMD, parseDays:parseDays, isHoliday:isHoliday, shutWhy:shutWhy,
     OPEN:OPEN, openAt:openAt, nextOpenChange:nextOpenChange,
