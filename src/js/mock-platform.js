@@ -54,7 +54,7 @@ var P = (function(){
   }
 
   /* Platform.gs の CACHED と同じ表。書き込み時にキャッシュを消す */
-  var CACHED = {"名簿":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1};
+  var CACHED = {"名簿":1, "転入転出":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1};
   var cacheOn = true;
   function dropCache(n){
     if(CACHED[n]) delete db.cache["t:" + n];
