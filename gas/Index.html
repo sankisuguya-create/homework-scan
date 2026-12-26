@@ -738,10 +738,13 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .iso-pit{fill:var(--pit)}
 .iso-base{fill:none;stroke:var(--sl);stroke-width:1.2;opacity:var(--u)}
 .iso-edge{fill:none;stroke:var(--e)}
-.iso-key>.iso-edge{opacity:calc((1 - var(--u))*var(--left))}
+.iso-key>.iso-edge{opacity:calc((1 - var(--u))*var(--left)*(1 + .7*var(--qb)))}
 .iso-key[data-st="-1"]>.iso-edge{opacity:1}
-.iso-strip>.iso-edge{opacity:calc((1 - var(--u))*(.5 - .3*var(--qb))*var(--keep))}
+.iso-strip>.iso-edge{opacity:calc((1 - var(--u))*(.5 - .16*var(--qb))*var(--keep))}
 .iso-board>.iso-edge{opacity:calc((1 - var(--u))*.5*var(--keep))}
+/* 台まで沈みきったら、輪郭は奥から消え、手前の線だけが残る */
+.iso-out .iso-edge{stroke:var(--fade)}
+.iso-far,.iso-near{stop-color:var(--e)}
 .iso-key:focus-visible>.iso-edge{stroke:var(--tx);stroke-width:4;opacity:1}
 .iso-drop{opacity:max(0,var(--z))}
 .iso-lit,.iso-shd{fill:none;stroke-linejoin:round}
@@ -753,17 +756,21 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 /* 面の上の印と字。面と平行に寝かせ、名簿全体が収まったら細い輪郭線だけになる */
 .iso-mk{display:none;fill:none;stroke-width:4.5;stroke-linejoin:round}
 .iso-key[data-mark="o"] .iso-o,.iso-key[data-mark="t"] .iso-t,.iso-key[data-mark="x"] .iso-x{display:inline}
+.iso-key .iso-thin{display:none!important}.iso-out .iso-key[data-mark="o"] .iso-thin{display:inline!important}   /* 台が沈む時だけ描く（軽くするため） */
 .iso-o{stroke:color-mix(in srgb,var(--ok) calc(100% - 45%*var(--qs) - 55%*var(--qb)),var(--gy))}
 .iso-t{stroke:var(--ng)}
 .iso .iso-svg text{fill:var(--tx);stroke:var(--gy);stroke-width:.22;fill-opacity:calc(1 - var(--qb));stroke-opacity:var(--qb);text-anchor:middle;dominant-baseline:central;pointer-events:none}
 .iso .iso-key[data-st="-1"] .iso-x{fill:var(--ng)}
-.iso-key[data-st="0"] .iso-mk{opacity:var(--left)}
-.iso-key[data-st="0"] .iso-x{opacity:min(1,var(--left)*1.5)}
+.iso-key .iso-thin{stroke:var(--gy);stroke-width:.3;opacity:0}
+.iso-key[data-st="0"] .iso-mk{opacity:calc(var(--left)*(1 - var(--qb)))}
+.iso-key[data-st="0"] .iso-thin{opacity:calc(.62*var(--qb))}
+.iso-key[data-st="0"] .iso-x{opacity:min(1,var(--left)*1.5*(1 - var(--qb)) + .4*var(--qb))}
 .iso-strip>g>.iso-mv>text{opacity:calc(1 - var(--qs)*(1 - (.48 - .02*var(--qb))*var(--keep)))}
 .iso-board>g>.iso-mv>text{opacity:calc(1 - var(--qb)*(1 - .46*var(--keep)))}
 /* 確かめたい時は、指す・選ぶとその人だけ元の濃さに戻る */
 .iso-strip:is(:hover,:has(:focus-visible))>g>.iso-mv>text{opacity:1}
-.iso-strip:is(:hover,:has(:focus-visible)) .iso-key[data-st="0"] .iso-mk{opacity:.8}
+.iso-strip:is(:hover,:has(:focus-visible)){--qb:0}
+.iso-strip:is(:hover,:has(:focus-visible)) .iso-key[data-st="0"] .iso-mk:not(.iso-thin){opacity:.8}
 
 /* 縦に送る形。見出しは上に残り、台はその下を滑る */
 .iso-slide{position:relative;overflow:clip;margin:0 auto}
@@ -774,6 +781,7 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .iso-cover{fill:var(--g)}
 .iso-plate{fill:var(--bc);stroke:var(--e);stroke-opacity:.5}
 .iso-stick text{transition:opacity .2s}.iso-stick .iso-done{opacity:.48}
+.iso-all{--qb:1}.iso-all .iso-plate{fill:var(--g);stroke-opacity:.3}
 
 /* 着せ替え。g＝地、b＝台、r＝板、その下がキーの色（面・側面・線） */
 .iso[data-look="clay"]{--g:#e6e3dc;--tx:#1f2328;--ok:#0033a0;--ng:#9a4a00;--e:#8f887a;--pit:#958c7c;--gy:#6a6a6a;--hs:#fff;--ho:.2;--hx:-4px;--hy:-3px;--so:.1;
@@ -3093,6 +3101,8 @@ var Iso = (function(){
     var flat = o.z === 0;
     o.els.forEach(function(e){ e.style.setProperty("--z", o.z.toFixed(3)); if(flat !== o.flat) e.classList.toggle("iso-flat", flat); });
     o.flat = flat;
+    /* 台が沈むにつれて、奥の線だけを消していく（台の中の線は、みな同じ薄れ方を使う） */
+    if(o.fade){ var a = Math.min(1, Math.abs(o.z)); o.fade.setAttribute("stop-opacity", a.toFixed(3)); o.els[0].classList.toggle("iso-out", a < 1); }
   }
   function go(o, to, k){
     o.to = to; o.k = k;
@@ -3167,7 +3177,8 @@ var Iso = (function(){
       return (list || []).map(function(t){ return '<text transform="' + V.m + '" x="' + t.x + '" y="' + t.y + '" font-size="' + t.z + '">' + safe(t.t) + '</text>'; }).join("");
     }
     var kS = shape(KEY, KEY, 11), c = KEY / 2;
-    var marks = '<g transform="' + V.m + '"><circle class="iso-mk iso-o" cx="' + c + '" cy="' + c + '" r="14"/><path class="iso-mk iso-t" d="M' + c + " " + (c - 15) + "L" + (c + 11.5) + " " + (c + 5) + "H" + (c - 11.5) + 'Z"/>'
+    function ring(r){ return "M" + (c - r) + " " + c + "a" + r + " " + r + " 0 1 0 " + 2 * r + " 0a" + r + " " + r + " 0 1 0 " + (-2 * r) + " 0Z"; }
+    var marks = '<g transform="' + V.m + '"><circle class="iso-mk iso-o" cx="' + c + '" cy="' + c + '" r="14"/><path class="iso-mk iso-o iso-thin" d="' + ring(16.2) + ring(11.8) + '"/><path class="iso-mk iso-t" d="M' + c + " " + (c - 15) + "L" + (c + 11.5) + " " + (c + 5) + "H" + (c - 11.5) + 'Z"/>'
       + '<text class="iso-mk iso-x" x="' + c + '" y="' + c + '" font-size="25"></text></g>';
     function stripHtml(st, ref, bS){
       var s = shape(st.w, st.d, 12);
@@ -3177,7 +3188,8 @@ var Iso = (function(){
     }
     var html = P.boards.map(function(b, i){
       var s = shape(b.w, b.d, 22);
-      return drop(s, b, i) + slab(s, b, i, "iso-board", texts(b.texts) + b.strips.map(function(st, j){ return stripHtml(st, i + "_" + j, s); }).join(""));
+      defs += '<linearGradient id="' + pre + 'f' + i + '" x1=".15" y1="0" x2=".6" y2="1"><stop class="iso-far" data-f="' + i + '" offset=".3"/><stop class="iso-near" offset=".85"/></linearGradient>';
+      return drop(s, b, i) + slab(s, b, i, "iso-board", texts(b.texts) + b.strips.map(function(st, j){ return stripHtml(st, i + "_" + j, s); }).join(""), ' style="--fade:url(#' + pre + "f" + i + ')"');
     }).join("");
 
     var B = bounds(V, P.boards);
@@ -3247,6 +3259,7 @@ var Iso = (function(){
         return follow(i + "_" + j, s.keys.map(function(k, n){ return keyOf(k, i + "_" + j + "_" + n); }));
       }));
     });
+    boards.forEach(function(b, i){ b.fade = svg.querySelector('[data-f="' + i + '"]'); });
     P.boards.forEach(function(b, i){ b.strips.forEach(function(s, j){ boards[i].kids[j].group = s.group; }); });
     /* 同じ group の板は、全部の中身を合わせて見る */
     function stripDone(s){
@@ -3261,7 +3274,7 @@ var Iso = (function(){
         else go(o, st, UP);
       }, st === 0 ? wait : 0);
     }
-    function heads(){ if(P.head) boards[0].kids.forEach(function(s){ Array.from(box.querySelectorAll(".iso-stick text")).forEach(function(t){
+    function heads(){ if(P.head) box.querySelector(".iso-stick").classList.toggle("iso-all", done(boards[0].kids) === 0); if(P.head) boards[0].kids.forEach(function(s){ Array.from(box.querySelectorAll(".iso-stick text")).forEach(function(t){
       if(t.getAttribute("data-g") === String(s.group)) t.classList.toggle("iso-done", s.st === 0); }); }); }
     function tidy(){ boards.forEach(function(b){ b.kids.forEach(function(s){ settle(s, 230, stripDone(s)); }); settle(b, 600, done(b.kids)); }); heads(); }
     boards.forEach(function(b){

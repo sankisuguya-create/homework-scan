@@ -30,6 +30,8 @@ var Iso = (function(){
     var flat = o.z === 0;
     o.els.forEach(function(e){ e.style.setProperty("--z", o.z.toFixed(3)); if(flat !== o.flat) e.classList.toggle("iso-flat", flat); });
     o.flat = flat;
+    /* 台が沈むにつれて、奥の線だけを消していく（台の中の線は、みな同じ薄れ方を使う） */
+    if(o.fade){ var a = Math.min(1, Math.abs(o.z)); o.fade.setAttribute("stop-opacity", a.toFixed(3)); o.els[0].classList.toggle("iso-out", a < 1); }
   }
   function go(o, to, k){
     o.to = to; o.k = k;
@@ -104,7 +106,8 @@ var Iso = (function(){
       return (list || []).map(function(t){ return '<text transform="' + V.m + '" x="' + t.x + '" y="' + t.y + '" font-size="' + t.z + '">' + safe(t.t) + '</text>'; }).join("");
     }
     var kS = shape(KEY, KEY, 11), c = KEY / 2;
-    var marks = '<g transform="' + V.m + '"><circle class="iso-mk iso-o" cx="' + c + '" cy="' + c + '" r="14"/><path class="iso-mk iso-t" d="M' + c + " " + (c - 15) + "L" + (c + 11.5) + " " + (c + 5) + "H" + (c - 11.5) + 'Z"/>'
+    function ring(r){ return "M" + (c - r) + " " + c + "a" + r + " " + r + " 0 1 0 " + 2 * r + " 0a" + r + " " + r + " 0 1 0 " + (-2 * r) + " 0Z"; }
+    var marks = '<g transform="' + V.m + '"><circle class="iso-mk iso-o" cx="' + c + '" cy="' + c + '" r="14"/><path class="iso-mk iso-o iso-thin" d="' + ring(16.2) + ring(11.8) + '"/><path class="iso-mk iso-t" d="M' + c + " " + (c - 15) + "L" + (c + 11.5) + " " + (c + 5) + "H" + (c - 11.5) + 'Z"/>'
       + '<text class="iso-mk iso-x" x="' + c + '" y="' + c + '" font-size="25"></text></g>';
     function stripHtml(st, ref, bS){
       var s = shape(st.w, st.d, 12);
@@ -114,7 +117,8 @@ var Iso = (function(){
     }
     var html = P.boards.map(function(b, i){
       var s = shape(b.w, b.d, 22);
-      return drop(s, b, i) + slab(s, b, i, "iso-board", texts(b.texts) + b.strips.map(function(st, j){ return stripHtml(st, i + "_" + j, s); }).join(""));
+      defs += '<linearGradient id="' + pre + 'f' + i + '" x1=".15" y1="0" x2=".6" y2="1"><stop class="iso-far" data-f="' + i + '" offset=".3"/><stop class="iso-near" offset=".85"/></linearGradient>';
+      return drop(s, b, i) + slab(s, b, i, "iso-board", texts(b.texts) + b.strips.map(function(st, j){ return stripHtml(st, i + "_" + j, s); }).join(""), ' style="--fade:url(#' + pre + "f" + i + ')"');
     }).join("");
 
     var B = bounds(V, P.boards);
@@ -184,6 +188,7 @@ var Iso = (function(){
         return follow(i + "_" + j, s.keys.map(function(k, n){ return keyOf(k, i + "_" + j + "_" + n); }));
       }));
     });
+    boards.forEach(function(b, i){ b.fade = svg.querySelector('[data-f="' + i + '"]'); });
     P.boards.forEach(function(b, i){ b.strips.forEach(function(s, j){ boards[i].kids[j].group = s.group; }); });
     /* 同じ group の板は、全部の中身を合わせて見る */
     function stripDone(s){
@@ -198,7 +203,7 @@ var Iso = (function(){
         else go(o, st, UP);
       }, st === 0 ? wait : 0);
     }
-    function heads(){ if(P.head) boards[0].kids.forEach(function(s){ Array.from(box.querySelectorAll(".iso-stick text")).forEach(function(t){
+    function heads(){ if(P.head) box.querySelector(".iso-stick").classList.toggle("iso-all", done(boards[0].kids) === 0); if(P.head) boards[0].kids.forEach(function(s){ Array.from(box.querySelectorAll(".iso-stick text")).forEach(function(t){
       if(t.getAttribute("data-g") === String(s.group)) t.classList.toggle("iso-done", s.st === 0); }); }); }
     function tidy(){ boards.forEach(function(b){ b.kids.forEach(function(s){ settle(s, 230, stripDone(s)); }); settle(b, 600, done(b.kids)); }); heads(); }
     boards.forEach(function(b){
