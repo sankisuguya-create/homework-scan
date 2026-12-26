@@ -530,6 +530,19 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .fv-tags .fv-tag{width:96px;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .fv-left{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:15px}
 @media (max-width:900px){.fv-tbl .nm{width:144px;font-size:14px;text-overflow:ellipsis}.fv-box{max-height:70vh}.fv .tv-side{max-height:none;overflow:visible}}
+/* 立体：上に提出物の一覧（残りの人数）と立体、下にそれ以外の欄 */
+.fv-shape .pick{min-width:0;flex:1;justify-content:center}
+.fv.fv-solid{grid-template-columns:minmax(0,1fr)}
+.fv-solid .tv-side{max-height:none;overflow:visible;grid-template-columns:repeat(auto-fit,minmax(280px,1fr))}
+.fv-items{display:flex;gap:8px;overflow-x:auto;padding-bottom:8px;margin-bottom:8px}
+.fv-item{flex:0 0 140px;background:#fff;border:1px solid #999;border-bottom:8px solid var(--fc);border-radius:8px;opacity:.7}
+.fv-item.on{opacity:1;border-color:#16213D;border-bottom-color:var(--fc)}
+.fv-item.c-red{--fc:#dcaaa2}.fv-item.c-yellow{--fc:#d3bb68}.fv-item.c-blue{--fc:#9bbad9}
+.fv-item [data-fsel]{width:100%;height:80px;border:0;background:none;padding:4px 8px;text-align:left;font-size:14px;line-height:1.3;display:flex;flex-direction:column;justify-content:space-between}
+.fv-item [data-fsel] b{font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;width:100%}
+.fv-item [data-fsel][aria-pressed="true"]{box-shadow:inset 0 0 0 4px #1D4ED8;border-radius:7px}
+.fv-solid .fv-note{margin-bottom:8px}
+.fv-turn{display:flex;gap:8px}.fv-turn .tv-btn{width:120px}
 /* ================= ニューモ（浮き彫り）の見た目 =================
    <html class="neu"> の時だけ効く（js/look.js が付け外しする）。面は1色で、影だけで部品を分ける。
      浮く＝まだ・押せる／へこむ＝押した・選んだ・書き込む所
@@ -2698,6 +2711,9 @@ var Forms = (function(){
   var pend = {}, sending = false, timer = null, bad = false, busy = false, req = 0;
   var WAIT = 1500, RETRY = 6000;
 
+  /* 立体：一度に ISO 件ずつ見せる。isoAt は先頭の順番 */
+  var ISO = 4, isoAt = 0, isoView = null, isoSig = "";
+  function solid(){ return where === "front" && IsoLook.now.once === "iso"; }
   function md(d){ return d ? Number(d.slice(5, 7)) + "/" + Number(d.slice(8)) : ""; }
   function nPend(){ return Object.keys(pend).length; }
   function byId(id){ return F.list.filter(function(f){ return f.id === id; })[0]; }
@@ -2766,8 +2782,50 @@ var Forms = (function(){
     aim = {x:x, until:Date.now() + 600};
     box.scrollTo({left:x, behavior:smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto"});
   }
+  function rowsOf(list){ return F.roster.filter(function(r){ return !only || where === "back" || list.some(function(f){ return !stateOf(f, r.no); }); }); }
+  /* ── 立体 ── 提出物1つ＝縦の板1枚。全員分そろった提出物から沈む */
+  function isoPage(list){
+    if(isoAt >= list.length) isoAt = Math.max(0, Math.ceil(list.length / ISO) - 1) * ISO;
+    return list.slice(isoAt, isoAt + ISO);
+  }
+  function near(f){ return !f.due ? "blue" : f.due < F.today ? "red" : f.due <= Domain.addDays(F.today, 3) ? "yellow" : "blue"; }
+  function isoState(f, no){
+    var s = stateOf(f, no);
+    return s ? {st:0, mark:s === "ok" ? "o" : "外", say:s === "ok" ? "提出済み" : "対象外"} : {st:1, mark:"", say:"まだ"};
+  }
+  function isoHtml(list){
+    var page = isoPage(list);
+    return notesHtml() + '<div class="fv-items" role="group" aria-label="提出物。押すと中身を開く">' + list.map(function(f){
+        return '<div class="fv-item c-' + near(f) + (page.indexOf(f) >= 0 ? ' on' : '') + '" data-fh="' + f.id + '">' + headHtml(f) + '</div>'; }).join("") + '</div>'
+      + IsoLook.html(false)
+      + '<div class="isohead">' + (list.length > ISO ? '<span class="fv-turn"><button class="tv-btn" data-fpage="-1"' + (isoAt ? '' : ' disabled') + '>前の4件</button><button class="tv-btn" data-fpage="1"' + (isoAt + ISO < list.length ? '' : ' disabled') + '>次の4件</button></span>' : '')
+      + '<b>' + (isoAt + 1) + '〜' + (isoAt + page.length) + '件目／' + list.length + '件</b><span id="fv-st" class="note" aria-live="polite">' + stText() + '</span>'
+      + '<span class="note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先。長く押すと「対象外」</span></div><div id="fv-iso"></div>';
+  }
+  function sigOf(list){ return isoPage(list).map(function(f){ return f.id + f.name + near(f); }).join("|") + "/" + rowsOf(list).map(function(r){ return r.no; }).join() + "/" + list.length; }
+  function isoMount(list){
+    isoView = null; isoSig = "";
+    var box = $("#fv-iso", el), rs = rowsOf(list);
+    if(!box) return;
+    if(!rs.length){ box.innerHTML = '<div class="empty-msg">未提出の児童はいません。</div>'; return; }
+    isoSig = sigOf(list);
+    isoView = Iso.mount(box, IsoDay.once({roster:rs, items:isoPage(list).map(function(f){ return {id:f.id, name:f.name, color:near(f)}; }),
+      state:function(id, no){ return isoState(byId(id), no); }}), IsoLook.opt({
+        tap:function(key){ return isoPress(key, brush); }, hold:function(key){ return isoPress(key, "na"); }}));
+  }
+  function isoPress(key, st){ mark(key, st); var p = key.split(":"); return isoState(byId(p[0]), Number(p[1])); }
+  /* 保存の返事で、変わった所だけを直す。列や行が変わった時は false（描き直す） */
+  function isoSync(){
+    var list = cols();
+    if(!isoView || !$("#fv-iso", el) || sigOf(list) !== isoSig) return false;
+    isoPage(list).forEach(function(f){ rowsOf(list).forEach(function(r){ isoView.set(f.id + ":" + r.no, isoState(f, r.no)); }); });
+    list.forEach(function(f){ $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f); });
+    var s = sel && byId(sel); if(s && $("#fv-left", el)) $("#fv-left", el).innerHTML = leftHtml(s);
+    stUpdate();
+    return true;
+  }
   function tableHtml(list){
-    var rs = F.roster.filter(function(r){ return !only || where === "back" || list.some(function(f){ return !stateOf(f, r.no); }); });
+    var rs = rowsOf(list);
     return '<div class="fv-box"><table class="fv-tbl"><thead><tr><th class="nm">' + pinBar() + (where === "front" ? '<b>未提出</b>' : '') + '児童</th>' + list.map(function(f){
         return '<th class="fv-col' + (!f.done && f.due && f.due < F.today ? ' late' : '') + '"><button class="fv-pin" data-fpin="' + f.id + '" aria-label="' + esc(f.name) + ' に📍を立てる"></button><div data-fh="' + f.id + '">' + headHtml(f) + '</div></th>'; }).join("") + '<th class="fv-end"></th></tr></thead><tbody>'
       + rs.map(function(r){
@@ -2803,11 +2861,15 @@ var Forms = (function(){
     return '<div id="fv-left">' + leftHtml(f) + '</div>' + formHtml(f) + '<div class="tv-two"><button class="tv-btn" data-fmove="back">裏方へ回す</button>' + del + '</div>' + close;
   }
   function group(label, html){ return '<div class="fv-g"><span class="tv-note">' + label + '</span>' + html + '</div>'; }
+  function notesHtml(){
+    return F.list.filter(function(f){ return f.done && !f.seen; }).map(function(f){
+        return '<div class="fv-note" role="status"><span>「' + esc(f.name) + '」が全員分そろったので、裏方へ回しました</span><div class="tv-two"><button class="tv-btn" data-fmove="front" data-id="' + f.id + '">表に戻す</button><button class="tv-btn" data-fmove="seen" data-id="' + f.id + '">確認した</button></div></div>'; }).join("");
+  }
   function sideHtml(list){
     var front = where === "front", nf = F.list.filter(function(f){ return !f.done; }).length;
-    return F.list.filter(function(f){ return f.done && !f.seen; }).map(function(f){
-        return '<div class="fv-note" role="status"><span>「' + esc(f.name) + '」が全員分そろったので、裏方へ回しました</span><div class="tv-two"><button class="tv-btn" data-fmove="front" data-id="' + f.id + '">表に戻す</button><button class="tv-btn" data-fmove="seen" data-id="' + f.id + '">確認した</button></div></div>'; }).join("")
-      + '<div><h2>' + headNote(list) + '</h2>' + (front ? '<p class="tv-note" id="fv-st" aria-live="polite">' + stText() + '</p>' : '') + '</div>'
+    return (solid() ? '' : notesHtml())
+      + '<div><h2>' + headNote(list) + '</h2>' + (front && !solid() ? '<p class="tv-note" id="fv-st" aria-live="polite">' + stText() + '</p>' : '') + '</div>'
+      + (front ? '<div class="fv-g fv-shape"><span class="tv-note">表の形</span>' + IsoLook.picks("once") + '</div>' : '')
       + seg("where", [["front", "集めている " + nf], ["back", "裏方 " + (F.list.length - nf)]], where, "", "置き場")
       + (front ? group("押したときに付ける印", seg("brush", [["ok", "○ 提出済み"], ["na", "対象外"]], brush, "", "押したときに付ける印"))
                + group("提出物の並べ方", seg("sort", [["due", "締切が近い順"], ["left", "残りが多い順"]], sortBy, "", "提出物の並べ方")) : '')
@@ -2835,10 +2897,13 @@ var Forms = (function(){
     /* 書きかけの入力は、裏で届いた描き直しで消さない */
     var form = $("[data-fform]", el), draft = form ? {id:form.getAttribute("data-fform"), v:["fv-name", "fv-due", "fv-tags"].map(function(i){ return $("#" + i, el).value; }), dirty:form.dirty} : null;
     var side = $(".tv-side", el), sy = side ? side.scrollTop : 0;
-    el.innerHTML = '<div class="tv fv"><div>' + (!F.roster.length ? '<p>名簿がまだありません。「設定」の「名簿と品目」で登録してください。</p>' : list.length ? tableHtml(list)
+    var opened = $(".isolook", el); opened = opened && opened.open;
+    el.innerHTML = '<div class="tv fv' + (solid() ? ' fv-solid' : '') + '"><div>' + (!F.roster.length ? '<p>名簿がまだありません。「設定」の「名簿と品目」で登録してください。</p>' : list.length ? solid() ? isoHtml(list) : tableHtml(list)
         : '<p class="tv-note">' + (tag ? 'このタグの提出物はありません。' : where === "front" ? '名前を入れて「表に足す」を押すと、ここに列ができます。' : '全員分そろった提出物が、自動でここに入ります。') + '</p>') + '</div>'
       + '<div class="tv-side">' + sideHtml(list) + '</div></div>';
     $(".tv-side", el).scrollTop = sy;
+    if(opened && $(".isolook", el)) $(".isolook", el).open = true;
+    if(solid() && list.length) isoMount(list); else isoView = null;
     var box = $(".fv-box", el);
     if(box && $(".fv-col", box)){
       pinRoom();
@@ -2878,7 +2943,7 @@ var Forms = (function(){
         var moved = r.list.some(function(f){ var o = byId(f.id); return o && !o.done && f.done; });
         take(r);
         if(moved) Sound.ok();
-        draw();
+        if(!(solid() && isoSync())) draw();
       }else stUpdate();
       if(r.lost) fail(new Error("削除された提出物への印は保存されていません。"));
       if(nPend() && !timer) timer = setTimeout(flush, WAIT);
@@ -2893,14 +2958,20 @@ var Forms = (function(){
   function tap(key){
     var p = key.split(":"), f = byId(p[0]), no = Number(p[1]);
     if(!f || f.done) return;
-    var st = stateOf(f, no) === brush ? "" : brush;
-    put(f, no, st);
-    pend[key] = {id:f.id, no:no, state:st};
+    mark(key, brush);
     var r = F.roster.filter(function(x){ return x.no === no; })[0], b = $('[data-fc="' + key + '"]', el);
     b.outerHTML = cellHtml(f, r);
     b = $('[data-fc="' + key + '"]', el); b.focus({preventScroll:true});
-    $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f);
     $('[data-fn="' + no + '"]', el).textContent = rowLeft(cols(), no);
+  }
+  /* 印を1つ変えて、見出しと未提出の一覧を直し、送る用意をする。もう一度同じ印なら消す */
+  function mark(key, want){
+    var p = key.split(":"), f = byId(p[0]), no = Number(p[1]);
+    if(!f || f.done) return;
+    var st = stateOf(f, no) === want || want === "ok" && stateOf(f, no) === "na" && solid() ? "" : want;
+    put(f, no, st);
+    pend[key] = {id:f.id, no:no, state:st};
+    $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f);
     if(sel === f.id && $("#fv-left", el)) $("#fv-left", el).innerHTML = leftHtml(f);
     stUpdate();
     clearTimeout(timer); timer = setTimeout(flush, bad ? RETRY : WAIT);
@@ -2934,6 +3005,7 @@ var Forms = (function(){
     if((v = g("pin"))){ pinTo(v, true); return; }
     if((v = g("step")) != null){ var pl = cols(), to = pl[pinIndex(pl) + Number(v)]; if(to) pinTo(to.id, true); return; }
     if(g("reload")){ load(); return; }
+    if((v = g("page"))){ isoAt = Math.max(0, isoAt + Number(v) * ISO); draw(); var nb = $('[data-fpage="' + v + '"]', el); if(nb && !nb.disabled) nb.focus({preventScroll:true}); return; }
     if((v = g("addtag"))){
       var inp = $("#fv-tags", el), now = words(inp.value), i = now.indexOf(v);
       if(i >= 0) now.splice(i, 1); else now.push(v);
@@ -2948,10 +3020,11 @@ var Forms = (function(){
     if(b.type === "submit" && b.closest("form")) return;
     armed = false;
     if((v = g("where")) != null){ where = v; tag = ""; sel = ""; adding = false; pin = ""; pinAt = 0; flush(); }
-    else if((v = g("sort")) != null){ sortBy = v; reorder(); pin = ""; pinAt = 0; }   /* 並べ替えたら先頭から見せる */
+    else if((v = g("sort")) != null){ sortBy = v; reorder(); pin = ""; pinAt = isoAt = 0; }   /* 並べ替えたら先頭から見せる */
     else if((v = g("brush")) != null) brush = v;
     else if((v = g("tag")) != null){ tag = v; if(pinIndex(cols()) < 0) pinAt = 0; }
-    else if((v = g("sel")) != null){ sel = sel === v ? "" : v; adding = false; }
+    else if((v = g("sel")) != null){ sel = sel === v ? "" : v; adding = false;
+      if(solid() && sel) isoAt = Math.floor(cols().indexOf(byId(sel)) / ISO) * ISO; }
     else if(g("add")) adding = true;
     else if(g("only")) only = !only;
     else if(g("close")){ sel = ""; adding = false; }
@@ -2982,7 +3055,9 @@ var Forms = (function(){
       el.addEventListener("click", onClick); el.addEventListener("submit", onSubmit); el.addEventListener("input", onInput);
       load();   /* もう1台で付けた印も出るよう、開くたびに読む（控えがあれば先に描く） */
     },
-    flush:flush
+    flush:flush,
+    redraw:draw,
+    relook:function(){ if(solid() && F) isoMount(cols()); }
   };
 })();
 /* 立体の名簿（ぴったりの設計）を描いて動かす部品。見た目は css/iso.css。
@@ -2993,6 +3068,7 @@ var Forms = (function(){
        keySize(台の並び) は、その並びにした時のキー1辺の px（大きくなる並びを選ぶのに使う）。返す形は
        {boards:[{x, y, w, d, texts:[{x, y, z, t}], strips:[
          {x, y, w, d, texts:[…], keys:[{id, x, y, c, label, state}]}]}]}
+       板に group を付けると、同じ group の板は、全部の中身がそろった時に一緒に沈む（1つの列を台ごとに分けて置く時）
        c＝色（red blue green yellow）。x y w d は面の上の長さで、キーは1辺 Iso.KEY。
      state … {st, mark, say, fixed}
        st    1＝まだ（浮く）／0＝済んだ（ぴったり）／-1＝やり直し（沈みすぎ）
@@ -3003,7 +3079,8 @@ var Forms = (function(){
    戻り値の set(id, state) で、外から1つだけ変えられる。 */
 var Iso = (function(){
   var KEY = 47, Q = Math.PI / 180, HOLD = 450, DWELL = 110, uid = 0;
-  var DOWN = [2600, 96], UP = [1500, 72], DEEP = [620, 46];   /* ばね [強さ, 止める力] */
+  /* ばね [強さ, 止める力]。いったん深く沈み、戻ってぴったり止まる（利用者が触って選んだ動き） */
+  var DOWN = [620, 46], UP = [330, 23], DIP = -.62;
   var live = new Set(), raf = 0, last = 0;
   function calm(){ return window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches; }
   function safe(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return "&#" + c.charCodeAt(0) + ";"; }); }
@@ -3124,8 +3201,13 @@ var Iso = (function(){
         return follow(i + "_" + j, s.keys.map(function(k, n){ return keyOf(k, i + "_" + j + "_" + n); }));
       }));
     });
-    function settle(o, wait){
-      var st = done(o.kids);
+    P.boards.forEach(function(b, i){ b.strips.forEach(function(s, j){ boards[i].kids[j].group = s.group; }); });
+    /* 同じ group の板は、全部の中身を合わせて見る */
+    function stripDone(s){
+      if(s.group == null) return done(s.kids);
+      return boards.some(function(b){ return b.kids.some(function(x){ return x.group === s.group && done(x.kids); }); }) ? 1 : 0;
+    }
+    function settle(o, wait, st){
       if(st === o.st) return;
       o.st = st; clearTimeout(o.w);
       o.w = setTimeout(function(){
@@ -3133,7 +3215,11 @@ var Iso = (function(){
         else go(o, st, UP);
       }, st === 0 ? wait : 0);
     }
-    function tidy(){ boards.forEach(function(b){ b.kids.forEach(function(s){ settle(s, 230); }); settle(b, 600); }); }
+    function tidy(){ boards.forEach(function(b){ b.kids.forEach(function(s){ settle(s, 230, stripDone(s)); }); settle(b, 600, done(b.kids)); }); }
+    boards.forEach(function(b){
+      b.kids.forEach(function(s){ var st = stripDone(s); if(st !== s.st){ s.st = s.z = s.to = st; paint(s); } });
+      b.st = b.z = b.to = done(b.kids); paint(b);
+    });
 
     function show(o, s){
       var e = o.els[0], m = s.mark || "";
@@ -3150,8 +3236,8 @@ var Iso = (function(){
       function press(){
         if(t0 || o.fixed) return;
         clearTimeout(o.w); t0 = performance.now(); over = false;
-        go(o, -.45, DOWN);
-        timer = setTimeout(function(){ over = true; var s = opt.hold && opt.hold(k.id); if(s){ show(o, s); tidy(); } go(o, -1.12, DEEP); }, HOLD);
+        go(o, DIP, DOWN);
+        timer = setTimeout(function(){ over = true; var s = opt.hold && opt.hold(k.id); if(s){ show(o, s); tidy(); } go(o, -1.12, DOWN); }, HOLD);
       }
       function end(ok){
         if(!t0) return;
@@ -3184,8 +3270,43 @@ var Iso = (function(){
   }
   return {mount:mount, KEY:KEY};
 })();
+/* 立体の見た目の設定。この端末だけに残す（hs-iso）。「この日の表」と「一回切り」で共用し、形だけ別に持つ */
+var IsoLook = (function(){
+  var LISTS = {
+    form:["表の形", [["table", "表"], ["list", "立体の名簿"], ["room", "立体の座席"]]],
+    once:["表の形", [["table", "表"], ["iso", "立体"]]],
+    look:["色", [["clay", "素焼き"], ["neon", "ネオン"]]],
+    turn:["回す角度", [[0, "0度"], [15, "15度"], [30, "30度"], [45, "45度"]]],
+    tilt:["見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
+    still:["動き", [[0, "動く"], [1, "動かない"]]],
+    flip:["座席の向き", [[0, "黒板が上"], [1, "黒板が下（教卓から）"]]]
+  };
+  var now = {form:"table", once:"table", look:"clay", turn:15, tilt:50, still:0, flip:0};
+  function load(){
+    try{
+      var o = JSON.parse(localStorage.getItem("hs-iso")) || {};
+      Object.keys(LISTS).forEach(function(k){ if(LISTS[k][1].some(function(x){ return x[0] === o[k]; })) now[k] = o[k]; });
+    }catch(ignored){}
+  }
+  function set(key, v){
+    now[key] = LISTS[key][1].filter(function(x){ return String(x[0]) === v; })[0][0];
+    try{ localStorage.setItem("hs-iso", JSON.stringify(now)); }catch(ignored){}
+  }
+  function picks(key){
+    return '<div class="chips">' + LISTS[key][1].map(function(x){
+      return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>';
+  }
+  function html(room){
+    return '<details class="fold isolook"><summary>' + icon("gear") + '見た目を変える</summary><div class="isoopts">' + ["look", "turn", "tilt", "still"].concat(room ? ["flip"] : []).map(function(k){
+      return '<div class="field" role="group" aria-label="' + LISTS[k][0] + '">' + LISTS[k][0] + picks(k) + '</div>'; }).join("") + '</div></details>';
+  }
+  function opt(o){ ["look", "turn", "tilt"].forEach(function(k){ o[k] = now[k]; }); o.still = !!now.still; return o; }
+  return {now:now, load:load, set:set, picks:picks, html:html, opt:opt};
+})();
+
 /* 「この日の表」を立体で並べる置き方。描くのは iso.js、どの印にするかは teacher.js。
-   list＝番号順に台を1〜4枚／room＝教室の席の形に1枚 */
+   list＝番号順に台を1〜4枚／room＝教室の席の形に1枚。
+   once は「一回切り」の置き方：板が児童ごとでなく提出物ごと（縦の列）になる */
 var IsoDay = (function(){
   var GAP = 54, HEAD = 56;
   function fitSize(s, room, most){ return Math.min(most, Math.floor(room / Math.max(1, Array.from(s).length) * 10) / 10); }
@@ -3224,7 +3345,10 @@ var IsoDay = (function(){
       }
       return out;
     }
-    /* キーが一番大きくなる枚数と、2枚目からを奥へずらす量（0＝段差のまま、1＝画面で上がそろう）を選ぶ */
+    return biggest(boards);
+  }
+  /* キーが一番大きくなる枚数と、2枚目からを奥へずらす量（0＝段差のまま、1＝画面で上がそろう）を選ぶ */
+  function biggest(boards){
     return function(size, keySize, turn){
       var best = null, top = 0;
       for(var c = 1; c <= 4; c++) for(var k = 0; k <= 10; k += 2){
@@ -3233,6 +3357,27 @@ var IsoDay = (function(){
       }
       return {boards:best};
     };
+  }
+  /* m＝{roster, items:[{id, name, color}], state(id, no)}。台を分けても、同じ提出物の板は group で一緒に沈む */
+  function once(m){
+    var names = shortNames(m.roster), n = m.roster.length, CW = 58, RH = 54, X = 104, TOP = 56, W = X + m.items.length * CW + 4;
+    return biggest(function(count, k, turn){
+      var per = Math.ceil(n / count), out = [];
+      for(var b = 0; b * per < n; b++){
+        var part = m.roster.slice(b * per, b * per + per), x = b * (W + 24);
+        out.push({x:x, y:-x * Math.tan(turn * Math.PI / 180) * k, w:W, d:TOP + per * RH + 16,
+          texts:[].concat.apply([], part.map(function(r, i){
+            var y = 8 + TOP + i * RH + 24, nm = names[b * per + i];
+            return [{x:16, y:y, z:13, t:r.no}, {x:63, y:y, z:fitSize(nm, 70, 19), t:nm}];
+          })),
+          strips:m.items.map(function(it, i){
+            return {x:X + i * CW, y:8, w:CW - 4, d:TOP + part.length * RH, group:it.id,
+              texts:headTexts(it.name, (CW - 4) / 2).map(function(t){ t.y -= 5; return t; }),
+              keys:part.map(function(r, j){ return {id:it.id + ":" + r.no, x:3.5, y:TOP + j * RH, c:it.color, label:r.no + "番 " + r.name + " " + it.name, state:m.state(it.id, r.no)}; })};
+          })});
+      }
+      return out;
+    });
   }
   /* seats＝[[番号, 横, 縦], …]（縦は大きいほど後ろ）。flip＝教卓から見た向き。席の無い児童は一番後ろの列に並べる */
   function room(m, seats, flip){
@@ -3271,7 +3416,7 @@ var IsoDay = (function(){
         }).sort(function(a, b){ return a.y - b.y || a.x - b.x; })}]};
     };
   }
-  return {list:list, room:room};
+  return {list:list, room:room, once:once};
 })();
 /* ==================================================================
    先生の画面。教職員のアカウントで開いたときだけ出す（サーバも teacher() で確かめる）。
@@ -3615,41 +3760,21 @@ var Teacher = (function(){
   }
   /* ────────── 表の形：表・立体の名簿・立体の座席 ──────────
      この端末だけの設定（hs-iso）。描くのは iso.js、並べ方は isoday.js */
-  var FORMS = [["table", "表"], ["list", "立体の名簿"], ["room", "立体の座席"]];
-  var LOOKS = [
-    ["look", "色", [["clay", "素焼き"], ["neon", "ネオン"]]],
-    ["turn", "回す角度", [[0, "0度"], [15, "15度"], [30, "30度"], [45, "45度"]]],
-    ["tilt", "見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
-    ["still", "動き", [[0, "動く"], [1, "動かない"]]],
-    ["flip", "座席の向き", [[0, "黒板が上"], [1, "黒板が下（教卓から）"]]]
-  ];
-  var isoSet = {form:"table", look:"clay", turn:15, tilt:50, still:0, flip:0}, isoView = null, seats = null, seatsBusy = false, seatErr = "";
-  function isoLoad(){
-    try{
-      var o = JSON.parse(localStorage.getItem("hs-iso")) || {};
-      [["form", "", FORMS]].concat(LOOKS).forEach(function(l){
-        if(l[2].some(function(x){ return x[0] === o[l[0]]; })) isoSet[l[0]] = o[l[0]];
-      });
-    }catch(ignored){}
-  }
-  function dayForm(){ return isoSet.form; }
-  function isoPicks(key, list){
-    return '<div class="chips">' + list.map(function(x){
-      return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (isoSet[key] === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>';
-  }
+  var isoView = null, seats = null, seatsBusy = false, seatErr = "";
+  function dayForm(){ return IsoLook.now.form; }
   function formPickHtml(){
-    var form = dayForm();
-    return '<div class="isoform" role="group" aria-label="表の形">' + isoPicks("form", FORMS) + '</div>' + (form === "table" ? "" :
-      '<details class="fold isolook"><summary>' + icon("gear") + '見た目を変える</summary><div class="isoopts">' + LOOKS.filter(function(l){ return l[0] !== "flip" || form === "room"; }).map(function(l){
-        return '<div class="field" role="group" aria-label="' + l[1] + '">' + l[1] + isoPicks(l[0], l[2]) + '</div>'; }).join("") + '</div></details>');
+    return '<div class="isoform" role="group" aria-label="表の形">' + IsoLook.picks("form") + '</div>' + (dayForm() === "table" ? "" : IsoLook.html(dayForm() === "room"));
   }
   function isoPick(b){
-    var key = b.getAttribute("data-iso"), list = key === "form" ? FORMS : LOOKS.filter(function(l){ return l[0] === key; })[0][2];
-    isoSet[key] = list.filter(function(x){ return String(x[0]) === b.getAttribute("data-v"); })[0][0];
-    try{ localStorage.setItem("hs-iso", JSON.stringify(isoSet)); }catch(ignored){}
-    if(key === "form"){ var y = window.scrollY; show(); window.scrollTo(0, y); $('[data-iso="form"][aria-pressed="true"]', root).focus({preventScroll:true}); return; }
+    var key = b.getAttribute("data-iso");
+    IsoLook.set(key, b.getAttribute("data-v"));
+    if(key === "form" || key === "once"){
+      var y = window.scrollY;
+      if(key === "once") Forms.redraw(); else show();
+      window.scrollTo(0, y); $('[data-iso="' + key + '"][aria-pressed="true"]', root).focus({preventScroll:true}); return;
+    }
     $$('[data-iso="' + key + '"]', root).forEach(function(x){ x.setAttribute("aria-pressed", x === b); });
-    isoShow();
+    if(tab === "forms") Forms.relook(); else isoShow();
   }
   /* 印 → 立体の高さ。休と免除は、出した時と同じ「済んだ」に入る（ホームの未提出の数え方と同じ） */
   function isoState(c){
@@ -3697,11 +3822,10 @@ var Teacher = (function(){
       + (form === "room" ? '<span>左から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span>' : '')
       + '<span class="note">押すと○、もう一度で戻す。長く押すと △→忘→休</span></div><div id="iso"></div>'
       + (form === "room" ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '');
-    isoView = Iso.mount($("#iso", w), form === "room" ? IsoDay.room(model, seats, !!isoSet.flip) : IsoDay.list(model), {
-      look:isoSet.look, turn:isoSet.turn, tilt:isoSet.tilt, still:!!isoSet.still,
+    isoView = Iso.mount($("#iso", w), form === "room" ? IsoDay.room(model, seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
       tap:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, s === "on" || s === "rest" ? "" : "on"); return isoState(D.cells[id]); },
       hold:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, {doing:"forgot", forgot:"rest"}[s] || "doing"); return isoState(D.cells[id]); }
-    });
+    }));
     isoLeft();
   }
   function matCell(no, slot, c){
@@ -4422,7 +4546,7 @@ var Teacher = (function(){
     var todayNow = Domain.jstDate(Date.now());
     if(H1 && H1.today !== todayNow){ D = SU = H1 = H2 = null; dropStats(); date = ""; }
     clearTimeout(homeT);
-    isoLoad();
+    IsoLook.load();
     try{ bgTheme = localStorage.getItem("hs-bg") || "grad"; }catch(ignored){ bgTheme = "grad"; }
     Look.set(bgTheme === "neumo");
     show();

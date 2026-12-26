@@ -6,6 +6,7 @@
        keySize(台の並び) は、その並びにした時のキー1辺の px（大きくなる並びを選ぶのに使う）。返す形は
        {boards:[{x, y, w, d, texts:[{x, y, z, t}], strips:[
          {x, y, w, d, texts:[…], keys:[{id, x, y, c, label, state}]}]}]}
+       板に group を付けると、同じ group の板は、全部の中身がそろった時に一緒に沈む（1つの列を台ごとに分けて置く時）
        c＝色（red blue green yellow）。x y w d は面の上の長さで、キーは1辺 Iso.KEY。
      state … {st, mark, say, fixed}
        st    1＝まだ（浮く）／0＝済んだ（ぴったり）／-1＝やり直し（沈みすぎ）
@@ -16,7 +17,8 @@
    戻り値の set(id, state) で、外から1つだけ変えられる。 */
 var Iso = (function(){
   var KEY = 47, Q = Math.PI / 180, HOLD = 450, DWELL = 110, uid = 0;
-  var DOWN = [2600, 96], UP = [1500, 72], DEEP = [620, 46];   /* ばね [強さ, 止める力] */
+  /* ばね [強さ, 止める力]。いったん深く沈み、戻ってぴったり止まる（利用者が触って選んだ動き） */
+  var DOWN = [620, 46], UP = [330, 23], DIP = -.62;
   var live = new Set(), raf = 0, last = 0;
   function calm(){ return window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches; }
   function safe(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return "&#" + c.charCodeAt(0) + ";"; }); }
@@ -137,8 +139,13 @@ var Iso = (function(){
         return follow(i + "_" + j, s.keys.map(function(k, n){ return keyOf(k, i + "_" + j + "_" + n); }));
       }));
     });
-    function settle(o, wait){
-      var st = done(o.kids);
+    P.boards.forEach(function(b, i){ b.strips.forEach(function(s, j){ boards[i].kids[j].group = s.group; }); });
+    /* 同じ group の板は、全部の中身を合わせて見る */
+    function stripDone(s){
+      if(s.group == null) return done(s.kids);
+      return boards.some(function(b){ return b.kids.some(function(x){ return x.group === s.group && done(x.kids); }); }) ? 1 : 0;
+    }
+    function settle(o, wait, st){
       if(st === o.st) return;
       o.st = st; clearTimeout(o.w);
       o.w = setTimeout(function(){
@@ -146,7 +153,11 @@ var Iso = (function(){
         else go(o, st, UP);
       }, st === 0 ? wait : 0);
     }
-    function tidy(){ boards.forEach(function(b){ b.kids.forEach(function(s){ settle(s, 230); }); settle(b, 600); }); }
+    function tidy(){ boards.forEach(function(b){ b.kids.forEach(function(s){ settle(s, 230, stripDone(s)); }); settle(b, 600, done(b.kids)); }); }
+    boards.forEach(function(b){
+      b.kids.forEach(function(s){ var st = stripDone(s); if(st !== s.st){ s.st = s.z = s.to = st; paint(s); } });
+      b.st = b.z = b.to = done(b.kids); paint(b);
+    });
 
     function show(o, s){
       var e = o.els[0], m = s.mark || "";
@@ -163,8 +174,8 @@ var Iso = (function(){
       function press(){
         if(t0 || o.fixed) return;
         clearTimeout(o.w); t0 = performance.now(); over = false;
-        go(o, -.45, DOWN);
-        timer = setTimeout(function(){ over = true; var s = opt.hold && opt.hold(k.id); if(s){ show(o, s); tidy(); } go(o, -1.12, DEEP); }, HOLD);
+        go(o, DIP, DOWN);
+        timer = setTimeout(function(){ over = true; var s = opt.hold && opt.hold(k.id); if(s){ show(o, s); tidy(); } go(o, -1.12, DOWN); }, HOLD);
       }
       function end(ok){
         if(!t0) return;

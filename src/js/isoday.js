@@ -1,5 +1,40 @@
+/* 立体の見た目の設定。この端末だけに残す（hs-iso）。「この日の表」と「一回切り」で共用し、形だけ別に持つ */
+var IsoLook = (function(){
+  var LISTS = {
+    form:["表の形", [["table", "表"], ["list", "立体の名簿"], ["room", "立体の座席"]]],
+    once:["表の形", [["table", "表"], ["iso", "立体"]]],
+    look:["色", [["clay", "素焼き"], ["neon", "ネオン"]]],
+    turn:["回す角度", [[0, "0度"], [15, "15度"], [30, "30度"], [45, "45度"]]],
+    tilt:["見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
+    still:["動き", [[0, "動く"], [1, "動かない"]]],
+    flip:["座席の向き", [[0, "黒板が上"], [1, "黒板が下（教卓から）"]]]
+  };
+  var now = {form:"table", once:"table", look:"clay", turn:15, tilt:50, still:0, flip:0};
+  function load(){
+    try{
+      var o = JSON.parse(localStorage.getItem("hs-iso")) || {};
+      Object.keys(LISTS).forEach(function(k){ if(LISTS[k][1].some(function(x){ return x[0] === o[k]; })) now[k] = o[k]; });
+    }catch(ignored){}
+  }
+  function set(key, v){
+    now[key] = LISTS[key][1].filter(function(x){ return String(x[0]) === v; })[0][0];
+    try{ localStorage.setItem("hs-iso", JSON.stringify(now)); }catch(ignored){}
+  }
+  function picks(key){
+    return '<div class="chips">' + LISTS[key][1].map(function(x){
+      return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>';
+  }
+  function html(room){
+    return '<details class="fold isolook"><summary>' + icon("gear") + '見た目を変える</summary><div class="isoopts">' + ["look", "turn", "tilt", "still"].concat(room ? ["flip"] : []).map(function(k){
+      return '<div class="field" role="group" aria-label="' + LISTS[k][0] + '">' + LISTS[k][0] + picks(k) + '</div>'; }).join("") + '</div></details>';
+  }
+  function opt(o){ ["look", "turn", "tilt"].forEach(function(k){ o[k] = now[k]; }); o.still = !!now.still; return o; }
+  return {now:now, load:load, set:set, picks:picks, html:html, opt:opt};
+})();
+
 /* 「この日の表」を立体で並べる置き方。描くのは iso.js、どの印にするかは teacher.js。
-   list＝番号順に台を1〜4枚／room＝教室の席の形に1枚 */
+   list＝番号順に台を1〜4枚／room＝教室の席の形に1枚。
+   once は「一回切り」の置き方：板が児童ごとでなく提出物ごと（縦の列）になる */
 var IsoDay = (function(){
   var GAP = 54, HEAD = 56;
   function fitSize(s, room, most){ return Math.min(most, Math.floor(room / Math.max(1, Array.from(s).length) * 10) / 10); }
@@ -38,7 +73,10 @@ var IsoDay = (function(){
       }
       return out;
     }
-    /* キーが一番大きくなる枚数と、2枚目からを奥へずらす量（0＝段差のまま、1＝画面で上がそろう）を選ぶ */
+    return biggest(boards);
+  }
+  /* キーが一番大きくなる枚数と、2枚目からを奥へずらす量（0＝段差のまま、1＝画面で上がそろう）を選ぶ */
+  function biggest(boards){
     return function(size, keySize, turn){
       var best = null, top = 0;
       for(var c = 1; c <= 4; c++) for(var k = 0; k <= 10; k += 2){
@@ -47,6 +85,27 @@ var IsoDay = (function(){
       }
       return {boards:best};
     };
+  }
+  /* m＝{roster, items:[{id, name, color}], state(id, no)}。台を分けても、同じ提出物の板は group で一緒に沈む */
+  function once(m){
+    var names = shortNames(m.roster), n = m.roster.length, CW = 58, RH = 54, X = 104, TOP = 56, W = X + m.items.length * CW + 4;
+    return biggest(function(count, k, turn){
+      var per = Math.ceil(n / count), out = [];
+      for(var b = 0; b * per < n; b++){
+        var part = m.roster.slice(b * per, b * per + per), x = b * (W + 24);
+        out.push({x:x, y:-x * Math.tan(turn * Math.PI / 180) * k, w:W, d:TOP + per * RH + 16,
+          texts:[].concat.apply([], part.map(function(r, i){
+            var y = 8 + TOP + i * RH + 24, nm = names[b * per + i];
+            return [{x:16, y:y, z:13, t:r.no}, {x:63, y:y, z:fitSize(nm, 70, 19), t:nm}];
+          })),
+          strips:m.items.map(function(it, i){
+            return {x:X + i * CW, y:8, w:CW - 4, d:TOP + part.length * RH, group:it.id,
+              texts:headTexts(it.name, (CW - 4) / 2).map(function(t){ t.y -= 5; return t; }),
+              keys:part.map(function(r, j){ return {id:it.id + ":" + r.no, x:3.5, y:TOP + j * RH, c:it.color, label:r.no + "番 " + r.name + " " + it.name, state:m.state(it.id, r.no)}; })};
+          })});
+      }
+      return out;
+    });
   }
   /* seats＝[[番号, 横, 縦], …]（縦は大きいほど後ろ）。flip＝教卓から見た向き。席の無い児童は一番後ろの列に並べる */
   function room(m, seats, flip){
@@ -85,5 +144,5 @@ var IsoDay = (function(){
         }).sort(function(a, b){ return a.y - b.y || a.x - b.x; })}]};
     };
   }
-  return {list:list, room:room};
+  return {list:list, room:room, once:once};
 })();
