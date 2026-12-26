@@ -48,7 +48,7 @@ var Forms = (function(){
   }
   function cellHtml(f, r){
     var s = stateOf(f, r.no);
-    return '<button class="fv-c ' + (s || (f.due && f.due < F.today && !f.done ? "over" : "")) + '" data-fc="' + f.id + ':' + r.no + '" aria-label="' + r.no + '番 ' + esc(f.name) + ' ' + (s === "ok" ? "提出済み" : s === "na" ? "対象外" : "まだ") + '"'
+    return '<button class="fv-c ' + (s || (f.due && f.due < F.today && !f.done ? "over" : near(f) === "yellow" ? "soon" : "")) + '" data-fc="' + f.id + ':' + r.no + '" aria-label="' + r.no + '番 ' + esc(f.name) + ' ' + (s === "ok" ? "提出済み" : s === "na" ? "対象外" : "まだ") + '"'
       + (where === "back" ? ' disabled' : '') + '>' + (s === "ok" ? "○" : s === "na" ? "対象外" : "") + '</button>';
   }
   function headHtml(f){
@@ -120,11 +120,11 @@ var Forms = (function(){
   }
   function tableHtml(list){
     var rs = rowsOf(list);
-    return '<div class="fv-box"><table class="fv-tbl"><thead><tr><th class="nm">' + pinBar() + (where === "front" ? '<b>未提出</b>' : '') + '児童</th>' + list.map(function(f){
-        return '<th class="fv-col' + (!f.done && f.due && f.due < F.today ? ' late' : '') + '"><button class="fv-pin" data-fpin="' + f.id + '" aria-label="' + esc(f.name) + ' に📍を立てる"></button><div data-fh="' + f.id + '">' + headHtml(f) + '</div></th>'; }).join("") + '<th class="fv-end"></th></tr></thead><tbody>'
+    return '<div class="fv-box' + (where === "front" && IsoLook.now.fade ? ' settle' : '') + '"' + (where === "front" ? ' data-settle' : '') + '><table class="fv-tbl"><thead><tr><th class="nm">' + pinBar() + (where === "front" ? '<b>未提出</b>' : '') + '児童</th>' + list.map(function(f){
+        return '<th data-col="' + f.id + '" class="fv-col' + (left(f).length ? '' : ' sunk') + (!f.done && f.due && f.due < F.today ? ' late' : '') + '"><button class="fv-pin" data-fpin="' + f.id + '" aria-label="' + esc(f.name) + ' に📍を立てる"></button><div data-fh="' + f.id + '">' + headHtml(f) + '</div></th>'; }).join("") + '<th class="fv-end"></th></tr></thead><tbody>'
       + rs.map(function(r){
         return '<tr><th class="nm" scope="row"><b data-fn="' + r.no + '">' + rowLeft(list, r.no) + '</b>' + r.no + ' ' + esc(r.name) + '</th>'
-          + list.map(function(f){ return '<td>' + cellHtml(f, r) + '</td>'; }).join("") + '<td class="fv-end"></td></tr>'; }).join("") + '</tbody></table></div>';
+          + list.map(function(f){ return '<td data-col="' + f.id + '"' + (left(f).length ? '' : ' class="sunk"') + '>' + cellHtml(f, r) + '</td>'; }).join("") + '<td class="fv-end"></td></tr>'; }).join("") + '</tbody></table></div>';
   }
   function rowLeft(list, no){
     if(where === "back") return "";
@@ -267,6 +267,8 @@ var Forms = (function(){
     put(f, no, st);
     pend[key] = {id:f.id, no:no, state:st};
     $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f);
+    var sunk = !left(f).length;
+    $$('[data-col="' + f.id + '"]', el).forEach(function(x){ x.classList.toggle("sunk", sunk); });
     if(sel === f.id && $("#fv-left", el)) $("#fv-left", el).innerHTML = leftHtml(f);
     stUpdate();
     clearTimeout(timer); timer = setTimeout(flush, bad ? RETRY : WAIT);

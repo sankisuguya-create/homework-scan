@@ -416,7 +416,7 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .mv{display:inline-flex;align-items:center;gap:10px;margin-right:16px;white-space:nowrap}
 .mvbox .field :is(input,select){height:56px;box-sizing:border-box}
 /* この日の表の形（表・立体の名簿・立体の座席）。立体そのものの見た目は iso.css */
-.isoform{margin:8px 0}.isoform .pick{width:148px;justify-content:center}
+.isoform{margin:8px 0}.isorow{display:flex;flex-wrap:wrap;gap:0 40px}.fadepick{display:flex;gap:12px;align-items:center;font-size:18px;font-weight:700}.isoform .pick{width:148px;justify-content:center}
 .isolook{margin:0 0 8px}.isoopts{display:flex;flex-wrap:wrap;gap:8px 32px}
 .isohead{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;margin:8px 0;font-weight:700;font-size:18px}
 .isohead b{font-size:26px}
@@ -797,6 +797,61 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .iso[data-look="neon"] [data-c="blue"]{--c:#0fa0d0;--d:#063e55;--l:#9beeff}
 .iso[data-look="neon"] [data-c="green"]{--c:#22a862;--d:#0b4526;--l:#a4f5c6}
 .iso[data-look="neon"] [data-c="yellow"]{--c:#dcb414;--d:#574605;--l:#fff09a}
+/* ふつうの表の「済むほど薄くなる」（ぴったりの設計を平らな表に当てはめた物）。
+   .settle の中だけに効く（先生の画面の「済んだ所」で外せる）。色が付いているのは、まだの所だけにする。
+   収まった段の数だけ退く：1段＝マス、2段＝1人分（一回切りは提出物の列）、3段＝表全体。
+   まだ・忘・△ が1つでもあれば、その行と表は濃いまま残る。どの段かは :has() で決まり、js は印を付けない */
+.settle{--ln:#16213d24;--thin:#6a6a6a;--todo:#f4e3a6}
+.settle [data-tc=red]{--todo:#f6cfca}.settle [data-tc=blue]{--todo:#c6dcf4}.settle [data-tc=green]{--todo:#cfe5c0}
+.settle :is(.mat .c,.fv-c,td,th,.c span,.c small,.c .gm){transition:background-color .3s,color .3s,opacity .3s,border-color .3s,-webkit-text-stroke-color .3s}
+
+/* 1段：済んだマスは地と同じ色にし、印だけ残す */
+.teacher .settle .mat.tbl tbody tr:nth-child(n)>td,.neu .teacher .settle .mat.tbl tbody tr:nth-child(n)>td:nth-child(n){background-color:transparent}
+.teacher .settle .mat .c.s-none{background:var(--todo)}
+.teacher .settle .mat .c:is(.s-on,.s-rest,.ex){background:none;border:0;outline:0;box-shadow:none;color:var(--done)}
+.teacher .settle .mat .c:is(.s-rest,.ex){color:var(--ink)}
+.teacher .settle .mat .c:is(.s-on,.s-rest,.ex)>*{opacity:.6}
+.teacher .settle .mat td.cellw{padding:4px}
+.teacher .settle .mat .c{height:52px;border-radius:10px}
+.neu .teacher .settle .mat .c{height:48px}
+.teacher .settle .fv-c{height:41px;min-height:41px;width:calc(100% - 8px);margin:4px;border-radius:8px}
+.neu .teacher .settle .fv-c{width:100%;margin:0;height:40px;min-height:40px}
+.teacher .settle .fv-c:not(.ok,.na,.over){background:#d9e6f6}
+.teacher .settle .fv-c.soon:not(.ok,.na,.over){background:#f4e3a6}
+.teacher .settle .fv-c:is(.ok,.na){background:none;box-shadow:none;color:#1d4ed899}
+.teacher .settle .fv-c.na{color:#16213d99}
+
+/* 2段：1人分がそろったら、名前も退く */
+.teacher .settle .mat tbody tr:not(:has(.c:is(.s-none,.s-forgot,.s-doing)))>td:not(.cellw){color:#16213d73}
+.teacher .settle .mat tbody tr:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) .c{color:#4a5a80}
+.teacher .settle .mat tbody tr:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) .c>*{opacity:.32}
+/* 一回切りは、提出物の列がそろったら退く */
+.teacher .settle td.sunk .fv-c:is(.ok,.na){color:#4a5a8052}
+.teacher .settle th.sunk [data-fsel]{background:none}
+.teacher .settle th.sunk [data-fsel]>*{opacity:.45}
+
+/* 3段：全員そろったら、字も印も細い輪郭線だけ。罫線は手前（下と右）だけ残す */
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))){background:none;border-color:transparent #16213d2e #16213d2e transparent}
+.neu .teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))){box-shadow:1px 1px 0 #b9b3a6}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) :is(th,td):nth-child(n){border-color:#16213d0d}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) thead th:nth-child(n){background:none;border-bottom-color:#16213d1a;box-shadow:none}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) thead th:nth-child(n) .ic{opacity:.25;color:var(--thin)}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot):nth-child(n)>:is(th,td):nth-child(n),
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c:is(.s-rest,.ex)>*{color:transparent;-webkit-text-stroke:.4px var(--thin)}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c small{opacity:0}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c:is(.s-rest,.ex)>*{opacity:.6}
+.teacher .settle .mat .c.s-on span{position:relative;display:grid;place-items:center}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c.s-on span{opacity:.55}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c.s-on .gm{opacity:0}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c.s-on span::before,
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c.s-on span::after{content:"";position:absolute;border:.6px solid var(--thin);border-radius:50%;width:22px;height:22px}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c.s-on span::after{width:15px;height:15px}
+
+/* 確かめる時：指した・選んだ児童だけ元の濃さに戻る（.hot。押してそろえた直後は、離れるまで戻さない） */
+.teacher .settle .mat tbody tr.hot:nth-child(n)>td:not(.cellw){color:var(--ink)}
+.teacher .settle .mat tbody tr.hot:nth-child(n) .c.s-on{color:var(--done)}
+.teacher .settle .mat tbody tr.hot:nth-child(n) .c>*{opacity:1}
+@media(prefers-reduced-motion:reduce){.settle *{transition:none!important}}
 </style>
 </head>
 <body>
@@ -2764,7 +2819,7 @@ var Forms = (function(){
   }
   function cellHtml(f, r){
     var s = stateOf(f, r.no);
-    return '<button class="fv-c ' + (s || (f.due && f.due < F.today && !f.done ? "over" : "")) + '" data-fc="' + f.id + ':' + r.no + '" aria-label="' + r.no + '番 ' + esc(f.name) + ' ' + (s === "ok" ? "提出済み" : s === "na" ? "対象外" : "まだ") + '"'
+    return '<button class="fv-c ' + (s || (f.due && f.due < F.today && !f.done ? "over" : near(f) === "yellow" ? "soon" : "")) + '" data-fc="' + f.id + ':' + r.no + '" aria-label="' + r.no + '番 ' + esc(f.name) + ' ' + (s === "ok" ? "提出済み" : s === "na" ? "対象外" : "まだ") + '"'
       + (where === "back" ? ' disabled' : '') + '>' + (s === "ok" ? "○" : s === "na" ? "対象外" : "") + '</button>';
   }
   function headHtml(f){
@@ -2836,11 +2891,11 @@ var Forms = (function(){
   }
   function tableHtml(list){
     var rs = rowsOf(list);
-    return '<div class="fv-box"><table class="fv-tbl"><thead><tr><th class="nm">' + pinBar() + (where === "front" ? '<b>未提出</b>' : '') + '児童</th>' + list.map(function(f){
-        return '<th class="fv-col' + (!f.done && f.due && f.due < F.today ? ' late' : '') + '"><button class="fv-pin" data-fpin="' + f.id + '" aria-label="' + esc(f.name) + ' に📍を立てる"></button><div data-fh="' + f.id + '">' + headHtml(f) + '</div></th>'; }).join("") + '<th class="fv-end"></th></tr></thead><tbody>'
+    return '<div class="fv-box' + (where === "front" && IsoLook.now.fade ? ' settle' : '') + '"' + (where === "front" ? ' data-settle' : '') + '><table class="fv-tbl"><thead><tr><th class="nm">' + pinBar() + (where === "front" ? '<b>未提出</b>' : '') + '児童</th>' + list.map(function(f){
+        return '<th data-col="' + f.id + '" class="fv-col' + (left(f).length ? '' : ' sunk') + (!f.done && f.due && f.due < F.today ? ' late' : '') + '"><button class="fv-pin" data-fpin="' + f.id + '" aria-label="' + esc(f.name) + ' に📍を立てる"></button><div data-fh="' + f.id + '">' + headHtml(f) + '</div></th>'; }).join("") + '<th class="fv-end"></th></tr></thead><tbody>'
       + rs.map(function(r){
         return '<tr><th class="nm" scope="row"><b data-fn="' + r.no + '">' + rowLeft(list, r.no) + '</b>' + r.no + ' ' + esc(r.name) + '</th>'
-          + list.map(function(f){ return '<td>' + cellHtml(f, r) + '</td>'; }).join("") + '<td class="fv-end"></td></tr>'; }).join("") + '</tbody></table></div>';
+          + list.map(function(f){ return '<td data-col="' + f.id + '"' + (left(f).length ? '' : ' class="sunk"') + '>' + cellHtml(f, r) + '</td>'; }).join("") + '<td class="fv-end"></td></tr>'; }).join("") + '</tbody></table></div>';
   }
   function rowLeft(list, no){
     if(where === "back") return "";
@@ -2983,6 +3038,8 @@ var Forms = (function(){
     put(f, no, st);
     pend[key] = {id:f.id, no:no, state:st};
     $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f);
+    var sunk = !left(f).length;
+    $$('[data-col="' + f.id + '"]', el).forEach(function(x){ x.classList.toggle("sunk", sunk); });
     if(sel === f.id && $("#fv-left", el)) $("#fv-left", el).innerHTML = leftHtml(f);
     stUpdate();
     clearTimeout(timer); timer = setTimeout(flush, bad ? RETRY : WAIT);
@@ -3341,9 +3398,10 @@ var IsoLook = (function(){
     turn:["回す角度", [[0, "0度"], [15, "15度"], [30, "30度"], [45, "45度"]]],
     tilt:["見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
     still:["動き", [[0, "動く"], [1, "動かない"]]],
+    fade:["済んだ所", [[1, "薄くする"], [0, "そのまま"]]],
     flip:["座席の向き", [[0, "黒板が上"], [1, "黒板が下（教卓から）"]]]
   };
-  var now = {form:"table", once:"table", look:"clay", turn:15, tilt:50, still:0, flip:0};
+  var now = {form:"table", once:"table", look:"clay", turn:15, tilt:50, still:0, fade:1, flip:0};
   function load(){
     try{
       var o = JSON.parse(localStorage.getItem("hs-iso")) || {};
@@ -3805,8 +3863,8 @@ var Teacher = (function(){
       + '<button class="btn primary" data-t="save-marks"' + (tapPending.length ? '' : ' disabled') + '>' + icon("save") + '保存</button></div>'
       + formPickHtml();
     if(dayForm() !== "table") return h + '<div id="isowrap"></div></div>';
-    h += '<p class="note">マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。押し終えて2秒たつか「保存」を押すと保存します。</p>'
-      + '<div style="overflow-x:auto"><table class="tbl mat"><thead><tr><th class="num">番号</th><th>氏名</th>'
+    h += '<div class="isohead"><b id="iso-left" role="status"></b><span class="note">マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。押し終えて2秒たつか「保存」を押すと保存します。</span></div>'
+      + '<div data-settle' + (IsoLook.now.fade ? ' class="settle"' : '') + ' style="overflow-x:auto"><table class="tbl mat"><thead><tr><th class="num">番号</th><th>氏名</th>'
       + D.items.map(function(it){ return '<th class="th-item' + tint(D.slots[it.slot - 1].color) + '"' + colAttr(it.slot) + '>' + icon(D.slots[it.slot - 1].icon) + ' ' + esc(it.name) + '</th>'; }).join("")
       + '</tr></thead><tbody>' + D.roster.map(function(r){
           return '<tr><td class="num">' + r.no + '</td><td>' + esc(r.name) + '</td>' + D.items.map(function(it){
@@ -3821,8 +3879,19 @@ var Teacher = (function(){
   var isoView = null, seats = null, seatsBusy = false, seatErr = "";
   function dayForm(){ return IsoLook.now.form; }
   function formPickHtml(){
-    return '<div class="isoform" role="group" aria-label="表の形">' + IsoLook.picks("form") + '</div>' + (dayForm() === "table" ? "" : IsoLook.html(dayForm() === "room"));
+    var form = '<div class="isoform" role="group" aria-label="表の形">' + IsoLook.picks("form") + '</div>';
+    return dayForm() === "table" ? '<div class="isorow">' + form + fadePickHtml() + '</div>' : form + IsoLook.html(dayForm() === "room");
   }
+  /* ふつうの表：済んだ所を薄くするか（見た目は settle.css）。「一回切り」の表と共用 */
+  function fadePickHtml(){ return '<div class="isoform fadepick" role="group" aria-label="済んだ所"><span>済んだ所</span>' + IsoLook.picks("fade") + '</div>'; }
+  /* 指した・選んだ児童の行だけ元の濃さに戻す。押してそろえた直後（just）は、行を離れるまで戻さない */
+  var just = null;
+  function hotRow(tr, tapped){
+    if(tapped) just = tr; else if(tr !== just) just = null;
+    $$("#daytbl .mat tr.hot", root).forEach(function(x){ if(x !== tr || tapped) x.classList.remove("hot"); });
+    if(tr && tr !== just) tr.classList.add("hot");
+  }
+  function overRow(e){ if(tab === "day" && e.pointerType !== "touch") hotRow(e.target.closest("#daytbl .mat tbody tr")); }
   function isoPick(b){
     var key = b.getAttribute("data-iso");
     IsoLook.set(key, b.getAttribute("data-v"));
@@ -3832,7 +3901,8 @@ var Teacher = (function(){
       window.scrollTo(0, y); $('[data-iso="' + key + '"][aria-pressed="true"]', root).focus({preventScroll:true}); return;
     }
     $$('[data-iso="' + key + '"]', root).forEach(function(x){ x.setAttribute("aria-pressed", x === b); });
-    if(tab === "forms") Forms.relook(); else isoShow();
+    if(key === "fade") $$("[data-settle]", root).forEach(function(x){ x.classList.toggle("settle", !!IsoLook.now.fade); });
+    else if(tab === "forms") Forms.relook(); else isoShow();
   }
   /* 印 → 立体の高さ。休と免除は、出した時と同じ「済んだ」に入る（ホームの未提出の数え方と同じ） */
   function isoState(c){
@@ -3867,7 +3937,7 @@ var Teacher = (function(){
   function isoShow(){
     var w = $("#isowrap", root), form = dayForm();
     isoView = null;
-    if(!w) return;
+    if(!w){ isoLeft(); return; }
     if(form === "room" && !seats){
       w.innerHTML = '<div class="empty-msg loading">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>';
       if(!seatsBusy){ seatsBusy = true; tcall("apiSeats").then(function(r){ seatsBusy = false; seats = r.seats; if(tab === "day" && D) isoShow(); }, function(){ seatsBusy = false; }); }
@@ -3943,6 +4013,7 @@ var Teacher = (function(){
     btn.className = "c s-" + (s || "none");
     btn.setAttribute("aria-label", p[0] + "番 " + MARK[s].label);
     btn.innerHTML = '<span>' + markGlyph(s) + '</span>' + (s && sub ? '<small>' + esc(sub) + '</small>' : '');
+    isoLeft();
     return true;
   }
   function diffMatCells(prevCells){
@@ -4449,7 +4520,7 @@ var Teacher = (function(){
     var iso = e.target.closest("[data-iso]");
     if(iso){ isoPick(iso); return; }
     var cl = e.target.closest("[data-cell]");
-    if(cl){ tapCell(cl.getAttribute("data-cell")); return; }
+    if(cl){ hotRow(cl.closest("tr"), true); tapCell(cl.getAttribute("data-cell")); return; }
     var b = e.target.closest("[data-t]");
     if(!b || b.disabled) return;
     busyBtn = b;   /* tcall がここからボタンを拾って「処理中…」にする */
@@ -4589,6 +4660,8 @@ var Teacher = (function(){
   }
   document.addEventListener("click", onClick);
   document.addEventListener("change", onChange);
+  document.addEventListener("pointerover", overRow);
+  document.addEventListener("focusin", function(e){ if(e.target.matches && e.target.matches(":focus-visible")) overRow(e); });
   document.addEventListener("toggle", function(e){ if(e.target.classList && e.target.classList.contains("mvbox")) mvOpen = e.target.open; }, true);
   /* 画面が見えている間に戻ったら、ホームの未提出をすぐ取り直す */
   document.addEventListener("visibilitychange", function(){

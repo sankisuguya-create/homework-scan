@@ -7,9 +7,10 @@ var IsoLook = (function(){
     turn:["回す角度", [[0, "0度"], [15, "15度"], [30, "30度"], [45, "45度"]]],
     tilt:["見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
     still:["動き", [[0, "動く"], [1, "動かない"]]],
+    fade:["済んだ所", [[1, "薄くする"], [0, "そのまま"]]],
     flip:["座席の向き", [[0, "黒板が上"], [1, "黒板が下（教卓から）"]]]
   };
-  var now = {form:"table", once:"table", look:"clay", turn:15, tilt:50, still:0, flip:0};
+  var now = {form:"table", once:"table", look:"clay", turn:15, tilt:50, still:0, fade:1, flip:0};
   function load(){
     try{
       var o = JSON.parse(localStorage.getItem("hs-iso")) || {};
