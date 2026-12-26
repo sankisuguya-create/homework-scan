@@ -23,8 +23,18 @@ var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した
 
 /* サーバ側の版。画面（src/js/core.js の WANT_VER）と数を揃える。
    デプロイは Index.html＋.gs の手貼りなので、片方だけ古い組み合わせがあり得る。
-   api の応答と boot に v で載せ、ずれていたら画面側が警告を出す */
-var API_VER = 6;
+   api の応答と boot に v で載せ、ずれていたら画面側が警告を出す。
+   数を上げる時は DOMAIN_VER・GATE_VER・PLATFORM_VER・WANT_VER も同じ数にする（試験が確かめる） */
+var API_VER = 7;
+/* 貼り忘れて古いままの .gs の名前。ほかのファイルが壊れていても答えられるよう、
+   ここでは Domain・Gate・P を使わない。返すのはファイル名だけなので、だれが呼んでもよい */
+function apiFiles(){
+  var old = [];
+  if(typeof DOMAIN_VER === "undefined" || DOMAIN_VER !== API_VER) old.push("Domain.gs");
+  if(typeof GATE_VER === "undefined" || GATE_VER !== API_VER) old.push("Gate.gs");
+  if(typeof PLATFORM_VER === "undefined" || PLATFORM_VER !== API_VER) old.push("Platform.gs");
+  return {v:API_VER, old:old};
+}
 
 /* ── 関門 ───────────────────────────────── */
 /* 教職員、または「係」シートの児童（期限内）。どちらでもなければ例外 */
@@ -379,7 +389,7 @@ function apiLogOpen(kind){
   }else{
     try{ log("係の画面を開いた", "", who.email); }catch(err){}
   }
-  return {v:API_VER, ok:true};
+  return {v:API_VER, ok:true, old:apiFiles().old};
 }
 
 /* マスの状態を変える。events は端末に貯めた分をまとめて送ってくる。
@@ -567,6 +577,26 @@ function apiTeacherDay(date, raw, lastRev){
   var d = teacherDay(Domain.asDate(date) || today(), null, raw);
   if(lastRev && d.rev === lastRev) return {v:API_VER, unchanged:true, rev:d.rev};
   return d;
+}
+/* 立体の座席の並び。座席の形を選んだ時だけ読む（ほかの画面の読み込みを重くしない）。
+   持つのは番号と机の位置だけ */
+function apiSeats(){
+  teacher();
+  return {v:API_VER, seats:P.rows("座席").map(function(r){ return [Domain.toInt(r[0]), Number(r[1]), Number(r[2])]; })
+    .filter(function(s){ return s[0] && isFinite(s[1]) && isFinite(s[2]); })};
+}
+function apiSaveSeats(seats){
+  teacher();
+  var seen = {}, rows = (seats || []).map(function(s){
+    var no = Domain.toInt(s && s[0]), x = Math.round(Number(s && s[1])), y = Math.round(Number(s && s[2]));
+    if(!no || no < 1 || !isFinite(x) || !isFinite(y)) throw new Error("席が読めません。");
+    if(seen[no] || seen[x + "," + y]) throw new Error("同じ番号か、同じ場所の席が2つあります。");
+    seen[no] = seen[x + "," + y] = true;
+    return [no, x, y];
+  });
+  if(!rows.length) throw new Error("席に児童がいません。");
+  P.lock(function(){ P.replace("座席", rows); });
+  return apiSeats();
 }
 /* 「今日と明日」を1回で返す。表は1回だけ読み、記録も2日分を1回で読む */
 function apiTeacherHome(opened, raw){

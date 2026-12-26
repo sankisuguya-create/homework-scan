@@ -32,6 +32,7 @@ var Helper = (function(){
   var QKEY = "homework-scan/queue-v1", DKEY = "homework-scan/device", SKEY = "homework-scan/state-v1",
       OKEY = "homework-scan/open-v1";
   var S = null;          /* サーバから来た当日の状態 */
+  var failed = null;     /* 表を1度も出せないまま失敗した時の、そのわけ */
   var queue = loadQueue();
   var online = true, busy = false, reqNo = 0, applied = 0, timer = null, backoff = 0, kickT = null;
   var root = null, active = false, n = 0, opts = {};
@@ -149,7 +150,7 @@ var Helper = (function(){
     if(openedSent) return;
     openedSent = true;
     setTimeout(function(){
-      if(active) call("apiLogOpen", "helper").catch(function(){});
+      if(active) call("apiLogOpen", "helper").then(oldCheck).catch(function(){});
     }, 1500);
   }
   function sync(){
@@ -160,11 +161,16 @@ var Helper = (function(){
     if(queue.length) p = request("apiMark", [queue.slice(0, 200), Date.now(), {ip:sentIp}]);
     else { p = request("apiToday", [false, S ? S.rev : "", sentIp]); }
     return p.then(function(){
-      busy = false;
+      busy = false; failed = null;
       if(closedServer) return;
       /* 送っている間に IP が分かった（変わった）ら、続けて取り直す */
       if(queue.length || (!opts.staff && (netIp || "") !== sentIp)) return sync();
-    }, function(){ busy = false; });
+    }, function(err){
+      busy = false;
+      if(last || !active || closedNow()) return;   /* 表が出ている時は、上の「つながっていません」で知らせる */
+      if(!failed) fileCheck();
+      failed = err; root.innerHTML = failedHtml();
+    });
   }
   function schedule(){
     clearTimeout(timer);
@@ -489,9 +495,18 @@ var Helper = (function(){
     for(var di = 0; di < dirtyPanes.length; di++) fitWho(dirtyPanes[di]);
   }
 
+  /* 表を出せない時。「よみこみ中」のまま待たせない。読み直しは schedule が続ける */
+  function failedHtml(){
+    var raw = String(failed && failed.message || failed || "").replace(/^Error:\s*/, "").slice(0, 200);
+    return '<div class="helper"><div class="none" role="alert">' + icon("alert") + 'よみこめませんでした'
+      + '<p>' + (opts.staff ? 'すこし待つと、もう一度読みます。わけ：' + esc(raw) : 'すこし まっても かわらないときは、先生に つたえてください') + '</p>'
+      + (opts.staff ? '<button class="btn" data-act="teacher">' + icon("gear") + '先生の画面</button>' : '') + '</div></div>';
+  }
+
   function render(){
     if(!root || !active) return;
     if(closedNow()){ S = null; root.innerHTML = closedHtml(); last = null; return; }   /* 閉じたら名簿を手放す */
+    if(!S && failed){ root.innerHTML = failedHtml(); last = null; return; }
     if(!S){ root.innerHTML = '<div class="helper"><div class="none">' + icon("sync") + 'よみこみ中<span class="ldots" aria-hidden="true"></span></div></div>'; last = null; return; }
     var cells = view(), abs = absView();
     var fp = fingerprint();
@@ -570,7 +585,7 @@ var Helper = (function(){
   }
 
   function mount(el, o){
-    root = el; opts = o || {}; active = true; closedServer = false; last = null;
+    root = el; opts = o || {}; active = true; closedServer = false; last = null; failed = null;
     Look.set(Look.remembered());
     Look.say("だした マスを おしてください");
     render();

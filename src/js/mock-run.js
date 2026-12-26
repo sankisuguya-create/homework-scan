@@ -7,9 +7,9 @@ var google = {script: {run: (function(){
       withSuccessHandler: function(f){ return runner(f, ng); },
       withFailureHandler: function(f){ return runner(ok, f); }
     };
-    ["apiToday", "apiLogOpen", "apiNetSeen", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
+    ["apiToday", "apiFiles", "apiLogOpen", "apiNetSeen", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
      "apiSaveDay", "apiSaveDays", "apiTerm", "apiForms", "apiFormSave", "apiFormMark", "apiFormMove", "apiSetAbsent", "apiSetup", "apiSaveSlots",
-     "apiSaveExemptions", "apiSaveSettings", "apiSaveHelperLook", "apiStats", "apiLogs", "apiSaveHelpers", "apiSaveMove", "apiAddStudent"].forEach(function(name){
+     "apiSaveExemptions", "apiSaveSettings", "apiSaveHelperLook", "apiStats", "apiLogs", "apiSaveHelpers", "apiSaveMove", "apiAddStudent", "apiSeats", "apiSaveSeats"].forEach(function(name){
       r[name] = function(){
         var args = JSON.parse(JSON.stringify(Array.prototype.slice.call(arguments)));
         setTimeout(function(){

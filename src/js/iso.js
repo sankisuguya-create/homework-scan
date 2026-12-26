@@ -1,0 +1,263 @@
+/* 立体の名簿（ぴったりの設計）を描いて動かす部品。見た目は css/iso.css。
+   ほかの js を使わず、何の表かも知らない。別のアプリへは、この2つのファイルを写せば使える。
+
+   Iso.mount(box, plan, {look, turn, tilt, still, tap, hold})
+     plan(size, keySize, turn) … 置き方を返す関数。size＝{w, h}（使える広さ px）。
+       keySize(台の並び) は、その並びにした時のキー1辺の px（大きくなる並びを選ぶのに使う）。返す形は
+       {boards:[{x, y, w, d, texts:[{x, y, z, t}], strips:[
+         {x, y, w, d, texts:[…], keys:[{id, x, y, c, label, state}]}]}]}
+       板に group を付けると、同じ group の板は、全部の中身がそろった時に一緒に沈む（1つの列を台ごとに分けて置く時）
+       c＝色（red blue green yellow）。x y w d は面の上の長さで、キーは1辺 Iso.KEY。
+       head:{h, texts:[{x, y, z, t, group}]} を付けると、台1枚を縦に送る形になる。見出しは上に残り、
+       台は自分の列に沿って滑る（斜めでも、どの行も同じ場所に来る）。group の板が沈むと、その見出しも薄くなる
+     state … {st, mark, say, fixed}
+       st    1＝まだ（浮く）／0＝済んだ（ぴったり）／-1＝やり直し（沈みすぎ）
+       mark  "o"＝丸／"t"＝三角／それ以外の1字＝その字／""＝なし
+       say   読み上げに足す状態の名。fixed＝押せない
+     look  "clay"（素焼き）か "neon"。turn＝回す角度、tilt＝見下ろす角度、still＝動かさない
+     tap(id)・hold(id) … 押した・長く押した。state を返すと、そこへ動く
+   戻り値の set(id, state) で、外から1つだけ変えられる。 */
+var Iso = (function(){
+  var KEY = 47, Q = Math.PI / 180, HOLD = 450, DWELL = 110, uid = 0;
+  /* ばね [強さ, 止める力]。いったん深く沈み、戻ってぴったり止まる（利用者が触って選んだ動き） */
+  var DOWN = [620, 46], UP = [330, 23], DIP = -.62;
+  var live = new Set(), raf = 0, last = 0;
+  function calm(){ return window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches; }
+  function safe(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return "&#" + c.charCodeAt(0) + ";"; }); }
+
+  /* ── 動き ── 1つの物は高さ z を1つだけ持つ */
+  function paint(o){
+    var flat = o.z === 0;
+    o.els.forEach(function(e){ e.style.setProperty("--z", o.z.toFixed(3)); if(flat !== o.flat) e.classList.toggle("iso-flat", flat); });
+    o.flat = flat;
+    /* 台が沈むにつれて、奥の線だけを消していく（台の中の線は、みな同じ薄れ方を使う） */
+    if(o.fade){ var a = Math.min(1, Math.abs(o.z)); o.fade.setAttribute("stop-opacity", a.toFixed(3)); o.els[0].classList.toggle("iso-out", a < 1); }
+  }
+  function go(o, to, k){
+    o.to = to; o.k = k;
+    if(o.still || calm()){ o.z = to; o.v = 0; live.delete(o); paint(o); return; }
+    live.add(o);
+    if(!raf){ last = 0; raf = requestAnimationFrame(step); }
+  }
+  function step(t){
+    var dt = Math.min(.034, last ? (t - last) / 1000 : .016), h = dt / 8;
+    last = t;
+    live.forEach(function(o){
+      for(var i = 0; i < 8; i++){ o.v += (o.k[0] * (o.to - o.z) - o.k[1] * o.v) * h; o.z += o.v * h; }
+      if(Math.abs(o.to - o.z) < .003 && Math.abs(o.v) < .05){ o.z = o.to; o.v = 0; live.delete(o); }
+      paint(o);
+    });
+    raf = live.size ? requestAnimationFrame(step) : 0;
+  }
+  function body(els, st, still){ var o = {els:els, z:st, v:0, to:st, st:st, k:UP, still:still}; paint(o); return o; }
+
+  /* ── 見る向き ── 面の上の点を画面の点に移す */
+  function view(turn, tilt){
+    var k = 1.2247, ca = Math.cos(turn * Q) * k, sa = Math.sin(turn * Q) * k, sf = Math.sin(tilt * Q);
+    return {turn:turn, kh:Math.cos(tilt * Q) / .8165, side:KEY * k * Math.sqrt(sf),
+      m:"matrix(" + [ca, sa * sf, -sa, ca * sf, 0, 0].join(" ") + ")",
+      p:function(x, y){ return [x * ca - y * sa, (x * sa + y * ca) * sf]; }};
+  }
+  /* 置いた台ぜんぶが入る画面の範囲 */
+  function bounds(V, boards){
+    var c = [];
+    boards.forEach(function(b){ [[0, 0], [b.w, 0], [0, b.d], [b.w, b.d]].forEach(function(q){ c.push(V.p(b.x + q[0], b.y + q[1])); }); });
+    var xs = c.map(function(p){ return p[0]; }), ys = c.map(function(p){ return p[1]; });
+    var x = Math.min.apply(0, xs) - 14, y = Math.min.apply(0, ys) - 20 * V.kh - 6;
+    return {x:x, y:y, w:Math.max.apply(0, xs) - x + 16, h:Math.max.apply(0, ys) - y + 16};
+  }
+
+  function mount(box, plan, opt){
+    var V = view(opt.turn, opt.tilt), pre = "iso" + (++uid) + "_", made = {}, defs = "";
+    var size = {w:box.clientWidth - 16, h:Math.max(420, window.innerHeight - 150)};
+    var P = plan(size, function(boards){ var b = bounds(V, boards); return Math.min(size.w / b.w, size.h / b.h) * V.side; }, V.turn);
+
+    function pts(a){ return a.map(function(p){ return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L"); }
+    function shape(w, d, r){
+      var id = pre + w + "_" + d;
+      if(made[id]) return made[id];
+      function arc(x, y, a, b){
+        var o = [];
+        for(var i = 0; i < 9; i++){ var t = (a + (b - a) * i / 8) * Q; o.push(V.p(x + r * Math.cos(t), y + r * Math.sin(t))); }
+        return o;
+      }
+      var T = V.turn;
+      var front = arc(w - r, r, -T, 0).concat(arc(w - r, d - r, 0, 90), arc(r, d - r, 90, 180 - T));
+      var all = front.concat(arc(r, d - r, 180 - T, 180), arc(r, r, 180, 270), arc(w - r, r, 270, 360 - T));
+      var a = front[0], z = front[front.length - 1], mid = (V.p(w, d)[0] - z[0]) / (a[0] - z[0]), g = Math.min(.12, 20 / (a[0] - z[0]));
+      defs += '<clipPath id="c' + id + '"><path d="M' + pts([[z[0] - .6, -300], [a[0] + .6, -300], a].concat(front, [[z[0] - .6, z[1]]])) + 'Z"/></clipPath>'
+        + '<clipPath id="t' + id + '"><path d="M' + pts(all) + 'Z"/></clipPath>'
+        + '<linearGradient id="g' + id + '"><stop offset="' + (mid - g) + '" stop-opacity="0"/><stop offset="' + (mid + g) + '" stop-opacity=".1"/></linearGradient>';
+      return made[id] = {id:id, top:"M" + pts(all) + "Z", base:"M" + pts(front),
+        side:"M" + pts([z, a]) + "L" + pts(front.map(function(p){ return [p[0], p[1] + 60]; })) + "Z"};
+    }
+    function at(o){ var p = V.p(o.x, o.y); return ' transform="translate(' + p[0].toFixed(1) + " " + p[1].toFixed(1) + ')"'; }
+    function drop(s, o, ref){
+      return '<g class="iso-drop" data-d="' + ref + '"' + (o.c ? ' data-c="' + o.c + '"' : "") + at(o) + '><path class="iso-lit" d="' + s.top + '" stroke-width="10"/><path class="iso-shd" d="' + s.top + '" stroke-width="8"/></g>';
+    }
+    function slab(s, o, ref, cls, face, more){
+      return '<g class="iso-z ' + cls + '" data-o="' + ref + '"' + (more || "") + at(o) + '><path class="iso-pit" d="' + s.top + '"/><g clip-path="url(#c' + s.id + ')"><g class="iso-mv">'
+        + '<path class="iso-side" d="' + s.side + '"/><path class="iso-shade" d="' + s.side + '" fill="url(#g' + s.id + ')"/><path class="iso-top" d="' + s.top + '"/>' + face
+        + '</g></g><path class="iso-base" d="' + s.base + '"/><path class="iso-edge" d="' + s.top + '"/></g>';
+    }
+    /* 影は、載っている面の外へはみ出さない */
+    function within(s, h){ return '<g clip-path="url(#t' + s.id + ')">' + h + '</g>'; }
+    function texts(list){
+      return (list || []).map(function(t){ return '<text transform="' + V.m + '" x="' + t.x + '" y="' + t.y + '" font-size="' + t.z + '">' + safe(t.t) + '</text>'; }).join("");
+    }
+    var kS = shape(KEY, KEY, 11), c = KEY / 2;
+    function ring(r){ return "M" + (c - r) + " " + c + "a" + r + " " + r + " 0 1 0 " + 2 * r + " 0a" + r + " " + r + " 0 1 0 " + (-2 * r) + " 0Z"; }
+    var marks = '<g transform="' + V.m + '"><circle class="iso-mk iso-o" cx="' + c + '" cy="' + c + '" r="14"/><path class="iso-mk iso-o iso-thin" d="' + ring(16.2) + ring(11.8) + '"/><path class="iso-mk iso-t" d="M' + c + " " + (c - 15) + "L" + (c + 11.5) + " " + (c + 5) + "H" + (c - 11.5) + 'Z"/>'
+      + '<text class="iso-mk iso-x" x="' + c + '" y="' + c + '" font-size="25"></text></g>';
+    function stripHtml(st, ref, bS){
+      var s = shape(st.w, st.d, 12);
+      return within(bS, drop(s, st, ref)) + slab(s, st, ref, "iso-strip", texts(st.texts)
+        + within(s, st.keys.map(function(k, i){ return drop(kS, k, ref + "_" + i); }).join(""))
+        + st.keys.map(function(k, i){ return slab(kS, k, ref + "_" + i, "iso-key", marks, ' role="button" tabindex="0" data-c="' + k.c + '"'); }).join(""));
+    }
+    var html = P.boards.map(function(b, i){
+      var s = shape(b.w, b.d, 22);
+      defs += '<linearGradient id="' + pre + 'f' + i + '" x1=".15" y1="0" x2=".6" y2="1"><stop class="iso-far" data-f="' + i + '" offset=".3"/><stop class="iso-near" offset=".85"/></linearGradient>';
+      return drop(s, b, i) + slab(s, b, i, "iso-board", texts(b.texts) + b.strips.map(function(st, j){ return stripHtml(st, i + "_" + j, s); }).join(""), ' style="--fade:url(#' + pre + "f" + i + ')"');
+    }).join("");
+
+    var B = bounds(V, P.boards);
+    box.className = "iso"; box.setAttribute("data-look", opt.look);
+    html = '<svg class="iso-svg" style="--kh:' + V.kh + '" viewBox="' + [B.x, B.y, B.w, B.h].join(" ") + '"><defs>' + defs + '</defs>' + html + '</svg>';
+    box.innerHTML = P.head ? '<div class="iso-slide"><div class="iso-stick">' + headHtml(P.head, P.boards[0].w) + '</div>' + html + '</div>' : html;
+    var svg = box.querySelector(".iso-svg:not(.iso-top-svg)"), refO = {}, refD = {};
+    /* 大きさ：入るだけ大きく。ただしキーが44pxより小さくなるなら、縮めずに横へ送る */
+    function fit(){
+      if(!box.isConnected){ window.removeEventListener("resize", fit); return; }
+      if(P.head){ slideFit(); return; }
+      var k = Math.max(44 / V.side, Math.min((box.clientWidth - 16) / B.w, Math.max(420, window.innerHeight - 150) / B.h));
+      svg.style.width = Math.floor(B.w * k) + "px"; svg.style.height = Math.floor(B.h * k) + "px";
+    }
+    /* 縦に送る形。1px 送るごとに横へ slope px ずらすと、台は自分の列に沿って滑る */
+    function headHtml(h, w){
+      var lift = 20 * V.kh, far = 4000;
+      function up(p){ return [p[0], p[1] - lift]; }
+      var a = up(V.p(-far, h.h)), b = up(V.p(far, h.h));
+      return '<svg class="iso-svg iso-top-svg" aria-hidden="true"><path class="iso-cover" d="M' + pts([[a[0], Math.min(a[1], -far)], [b[0], -far], b, a]) + 'Z"/>'
+        + '<g transform="translate(0 ' + (-lift) + ')"><path class="iso-plate" d="M' + pts([V.p(0, 0), V.p(w, 0), V.p(w, h.h), V.p(0, h.h)]) + 'Z"/>'
+        + h.texts.map(function(t){ return '<text data-g="' + safe(t.group) + '" transform="' + V.m + '" x="' + t.x + '" y="' + t.y + '" font-size="' + t.z + '">' + safe(t.t) + '</text>'; }).join("") + '</g></svg>';
+    }
+    var slope = Math.tan(V.turn * Q) / Math.sin(opt.tilt * Q), left0 = 0, rows = [];
+    /* 見えていない段のキーは描かない（全部描くと、押した時の動きが重い）。押せる物としては残す */
+    function cull(){
+      var y = box.scrollTop - 160, z = box.scrollTop + box.clientHeight + 160;
+      rows.forEach(function(r){
+        var off = r.y + r.h < y || r.y > z;
+        if(off !== r.off){ r.off = off; r.els.forEach(function(e){ e.classList.toggle("iso-off", off); }); }
+      });
+    }
+    function reveal(v){
+      rows.forEach(function(r){ if(r.off && r.els[0] === v.target){ box.scrollTop = r.y + r.h / 2 - box.clientHeight / 2; slide(); } });
+    }
+    function slide(){ cull(); svg.style.transform = "translateX(" + (left0 + box.scrollTop * slope).toFixed(1) + "px)"; }
+    function slideFit(){
+      var cw = box.clientWidth - 16, b = P.boards[0], w1 = V.p(b.w, 0)[0], skew = -V.p(0, b.d)[0];
+      var H = Math.max(420, window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) - 16);
+      var k = Math.max(44, Math.min(46, (cw - 30 - H * slope) / w1 * V.side)) / V.side;
+      var lean = Math.min(H * slope, skew * k), need = w1 * k + lean + 30, wide = Math.max(cw, need);
+      var x0 = (wide - need) / 2 + lean + 14, wrap = svg.parentNode, top = svg.previousElementSibling.firstChild, h = V.p(b.w, P.head.h)[1] * k + 8;
+      box.style.height = H + "px"; box.style.scrollPaddingTop = Math.ceil(h) + "px";
+      wrap.style.width = wide + "px"; wrap.style.height = Math.ceil(B.h * k) + "px";
+      svg.style.width = Math.ceil(B.w * k) + "px"; svg.style.height = Math.ceil(B.h * k) + "px";
+      top.style.width = wide + "px"; top.style.height = Math.ceil(h) + "px";
+      top.setAttribute("viewBox", [-x0 / k, B.y, wide / k, Math.ceil(h) / k].join(" "));
+      left0 = x0 + B.x * k;
+      rows.forEach(function(r){ r.y = (r.p - B.y - 24 * V.kh) * k; r.h = (V.side + 60) * k; });
+      slide();
+    }
+    Array.from(svg.querySelectorAll("[data-o]")).forEach(function(e){ refO[e.getAttribute("data-o")] = e; });
+    Array.from(svg.querySelectorAll("[data-d]")).forEach(function(e){ refD[e.getAttribute("data-d")] = e; });
+    function pair(ref){ return [refO[ref], refD[ref]]; }
+    if(P.head) P.boards[0].strips.forEach(function(s, j){ s.keys.forEach(function(q, n){
+      rows.push({els:pair("0_" + j + "_" + n), p:V.p(s.x + q.x, s.y + q.y)[1], off:false}); }); });
+    fit(); window.addEventListener("resize", fit);
+    box.onscroll = P.head ? slide : null;
+    if(P.head) svg.addEventListener("focusin", reveal); else box.style.height = "";
+
+    /* ── 状態 ── 板と台は、中がそろうと自分で沈む */
+    var byId = {};
+    function done(list){ return list.every(function(o){ return o.st === 0; }) ? 0 : 1; }
+    function follow(ref, kids){ var o = body(pair(ref), done(kids), opt.still); o.kids = kids; return o; }
+    var boards = P.boards.map(function(b, i){
+      return follow(String(i), b.strips.map(function(s, j){
+        return follow(i + "_" + j, s.keys.map(function(k, n){ return keyOf(k, i + "_" + j + "_" + n); }));
+      }));
+    });
+    boards.forEach(function(b, i){ b.fade = svg.querySelector('[data-f="' + i + '"]'); });
+    P.boards.forEach(function(b, i){ b.strips.forEach(function(s, j){ boards[i].kids[j].group = s.group; }); });
+    /* 同じ group の板は、全部の中身を合わせて見る */
+    function stripDone(s){
+      if(s.group == null) return done(s.kids);
+      return boards.some(function(b){ return b.kids.some(function(x){ return x.group === s.group && done(x.kids); }); }) ? 1 : 0;
+    }
+    function settle(o, wait, st){
+      if(st === o.st) return;
+      o.st = st; clearTimeout(o.w);
+      o.w = setTimeout(function(){
+        if(st === 0 && !opt.still && !calm()){ go(o, -.55, DOWN); o.w = setTimeout(function(){ go(o, 0, UP); }, 130); }
+        else go(o, st, UP);
+      }, st === 0 ? wait : 0);
+    }
+    function heads(){ if(P.head) box.querySelector(".iso-stick").classList.toggle("iso-all", done(boards[0].kids) === 0); if(P.head) boards[0].kids.forEach(function(s){ Array.from(box.querySelectorAll(".iso-stick text")).forEach(function(t){
+      if(t.getAttribute("data-g") === String(s.group)) t.classList.toggle("iso-done", s.st === 0); }); }); }
+    function tidy(){ boards.forEach(function(b){ b.kids.forEach(function(s){ settle(s, 230, stripDone(s)); }); settle(b, 600, done(b.kids)); }); heads(); }
+    boards.forEach(function(b){
+      b.kids.forEach(function(s){ var st = stripDone(s); if(st !== s.st){ s.st = s.z = s.to = st; paint(s); } });
+      b.st = b.z = b.to = done(b.kids); paint(b);
+    });
+    heads();
+
+    function show(o, s){
+      var e = o.els[0], m = s.mark || "";
+      o.st = s.st; o.fixed = !!s.fixed;
+      e.setAttribute("data-st", s.st);
+      e.setAttribute("data-mark", m === "" || m === "o" || m === "t" ? m : "x");
+      e.querySelector(".iso-x").textContent = m === "o" || m === "t" ? "" : m;
+      e.setAttribute("aria-label", o.label + " " + (s.say || ""));
+      if(o.fixed) e.setAttribute("aria-disabled", "true"); else e.removeAttribute("aria-disabled");
+    }
+    function keyOf(k, ref){
+      var o = body(pair(ref), k.state.st, opt.still), e = o.els[0], t0 = 0, timer = 0, over = false;
+      o.label = k.label; show(o, k.state); byId[k.id] = o;
+      function press(){
+        if(t0 || o.fixed) return;
+        clearTimeout(o.w); t0 = performance.now(); over = false;
+        go(o, DIP, DOWN);
+        timer = setTimeout(function(){ over = true; var s = opt.hold && opt.hold(k.id); if(s){ show(o, s); tidy(); } go(o, -1.12, DOWN); }, HOLD);
+      }
+      function end(ok){
+        if(!t0) return;
+        clearTimeout(timer);
+        var wait = over || !ok ? 0 : Math.max(0, DWELL - (performance.now() - t0));
+        t0 = 0;
+        if(ok && !over){ var s = opt.tap && opt.tap(k.id); if(s){ show(o, s); tidy(); } }
+        o.w = setTimeout(function(){ go(o, o.st, UP); }, wait);
+      }
+      e.addEventListener("pointerdown", function(v){ if(v.button) return; try{ e.setPointerCapture(v.pointerId); }catch(x){} press(); });
+      e.addEventListener("pointerup", function(){ end(true); });
+      e.addEventListener("pointercancel", function(){ end(false); });
+      e.addEventListener("contextmenu", function(v){ v.preventDefault(); });
+      e.addEventListener("keydown", function(v){ if(v.key === " " || v.key === "Enter"){ v.preventDefault(); if(!v.repeat) press(); } });
+      e.addEventListener("keyup", function(v){ if(v.key === " " || v.key === "Enter") end(true); });
+      e.addEventListener("blur", function(){ end(false); });
+      o.busy = function(){ return t0 > 0; };
+      return o;
+    }
+    return {
+      set:function(id, s){
+        var o = byId[id];
+        if(!o) return false;
+        var same = o.st === s.st;
+        show(o, s); tidy();
+        if(!same && !o.busy()) go(o, s.st, UP);
+        return true;
+      }
+    };
+  }
+  return {mount:mount, KEY:KEY};
+})();

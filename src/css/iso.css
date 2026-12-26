@@ -1,0 +1,83 @@
+/* 立体の名簿（ぴったりの設計）。描くのは js/iso.js。
+   このファイルと js/iso.js の2つだけで動き、ほかの css・js を使わない（別のアプリへそのまま写せる）。
+   名前はすべて iso- で始め、色の変数は .iso の中だけで決める。
+
+   高さ --z だけで全部を決める：1＝浮いている（まだ）、0＝ぴったり（済んだ）、-1＝沈みすぎ（やり直し）。
+   影・側面・色・孔が同じ数から計算されるので、途中で飛ばない。
+   入れ子は 台（iso-board）＞ 板（iso-strip）＞ キー（iso-key）。収まった段の数だけ、すぐ外側の色に溶ける。 */
+.iso{--qs:0;--qb:0;--keep:1;background:var(--g);color:var(--tx);border-radius:20px;overflow:auto;font-weight:700;padding:8px}
+.iso-svg{display:block;margin:0 auto;overflow:visible}
+.iso .iso-svg{min-width:0;max-width:none;max-height:none}   /* 置いた先の図への指定を打ち消す。幅と高さは iso.js が style に書く */
+.iso-z{--u:max(0,var(--z));--n:max(0,0 - var(--z));--a:min(1,var(--u) + var(--n))}
+.iso-board{--h:20;--c:var(--bc);--d:var(--bd);--l:var(--bl);--sl:var(--bs);--in:color-mix(in srgb,var(--c) calc(100%*var(--a)),var(--g));--qb:calc(1 - var(--a))}
+.iso-strip{--h:9;--c:var(--rc);--d:var(--rd);--l:var(--bl);--sl:var(--bs);--in2:color-mix(in srgb,var(--c) calc(100%*var(--a)),var(--in));--qs:calc(1 - var(--a))}
+.iso-key{--g:var(--in2);--h:11;outline:none;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;
+  --tone:calc((15% - 9%*var(--qs) - 6%*var(--qb))*var(--keep));--left:calc((.55 - .29*var(--qs) - .13*var(--qb))*var(--keep))}
+.iso-key[aria-disabled]{cursor:default}
+.iso-mv{transform:translateY(calc((var(--n)*9 - var(--u)*var(--h))*var(--kh)*1px))}
+.iso-top{fill:color-mix(in srgb,var(--c) calc(100%*var(--a) + var(--tone)*(1 - var(--a))),var(--g));stroke:var(--l);stroke-width:1.2;stroke-opacity:var(--a)}
+.iso-board>g>.iso-mv>.iso-top{fill:var(--in)}
+.iso-strip>g>.iso-mv>.iso-top{fill:var(--in2)}
+.iso-side{fill:var(--d);fill-opacity:min(1,var(--u)*8);stroke:var(--sl);stroke-width:1.2;stroke-opacity:var(--u)}
+.iso-pit{fill:var(--pit)}
+.iso-base{fill:none;stroke:var(--sl);stroke-width:1.2;opacity:var(--u)}
+.iso-edge{fill:none;stroke:var(--e)}
+.iso-key>.iso-edge{opacity:calc((1 - var(--u))*var(--left)*(1 + .7*var(--qb)))}
+.iso-key[data-st="-1"]>.iso-edge{opacity:1}
+.iso-strip>.iso-edge{opacity:calc((1 - var(--u))*(.5 - .16*var(--qb))*var(--keep))}
+.iso-board>.iso-edge{opacity:calc((1 - var(--u))*.5*var(--keep))}
+/* 台まで沈みきったら、輪郭は奥から消え、手前の線だけが残る */
+.iso-out .iso-edge{stroke:var(--fade)}
+.iso-far,.iso-near{stop-color:var(--e)}
+.iso-key:focus-visible>.iso-edge{stroke:var(--tx);stroke-width:4;opacity:1}
+.iso-drop{opacity:max(0,var(--z))}
+.iso-lit,.iso-shd{fill:none;stroke-linejoin:round}
+.iso-lit{stroke:var(--hs);opacity:var(--ho);transform:translate(var(--hx),var(--hy))}
+.iso-shd{stroke:#000;opacity:var(--so);transform:translate(6px,7px)}
+/* 収まった物は、側面・孔・影・切り抜きを描かない（動きを軽くする要） */
+.iso-drop.iso-flat,.iso-flat>.iso-pit,.iso-flat>.iso-base,.iso-flat>g>.iso-mv>.iso-side,.iso-flat>g>.iso-mv>.iso-shade{display:none}
+.iso-flat>g{clip-path:none}
+/* 面の上の印と字。面と平行に寝かせ、名簿全体が収まったら細い輪郭線だけになる */
+.iso-mk{display:none;fill:none;stroke-width:4.5;stroke-linejoin:round}
+.iso-key[data-mark="o"] .iso-o,.iso-key[data-mark="t"] .iso-t,.iso-key[data-mark="x"] .iso-x{display:inline}
+.iso-key .iso-thin{display:none!important}.iso-out .iso-key[data-mark="o"] .iso-thin{display:inline!important}   /* 台が沈む時だけ描く（軽くするため） */
+.iso-o{stroke:color-mix(in srgb,var(--ok) calc(100% - 45%*var(--qs) - 55%*var(--qb)),var(--gy))}
+.iso-t{stroke:var(--ng)}
+.iso .iso-svg text{fill:var(--tx);stroke:var(--gy);stroke-width:.22;fill-opacity:calc(1 - var(--qb));stroke-opacity:var(--qb);text-anchor:middle;dominant-baseline:central;pointer-events:none}
+.iso .iso-key[data-st="-1"] .iso-x{fill:var(--ng)}
+.iso-key .iso-thin{stroke:var(--gy);stroke-width:.3;opacity:0}
+.iso-key[data-st="0"] .iso-mk{opacity:calc(var(--left)*(1 - var(--qb)))}
+.iso-key[data-st="0"] .iso-thin{opacity:calc(.62*var(--qb))}
+.iso-key[data-st="0"] .iso-x{opacity:min(1,var(--left)*1.5*(1 - var(--qb)) + .4*var(--qb))}
+.iso-strip>g>.iso-mv>text{opacity:calc(1 - var(--qs)*(1 - (.48 - .02*var(--qb))*var(--keep)))}
+.iso-board>g>.iso-mv>text{opacity:calc(1 - var(--qb)*(1 - .46*var(--keep)))}
+/* 確かめたい時は、指す・選ぶとその人だけ元の濃さに戻る */
+.iso-strip:is(:hover,:has(:focus-visible))>g>.iso-mv>text{opacity:1}
+.iso-strip:is(:hover,:has(:focus-visible)){--qb:0}
+.iso-strip:is(:hover,:has(:focus-visible)) .iso-key[data-st="0"] .iso-mk:not(.iso-thin){opacity:.8}
+
+/* 縦に送る形。見出しは上に残り、台はその下を滑る */
+.iso-slide{position:relative;overflow:clip;margin:0 auto}
+.iso-slide>.iso-svg{position:absolute;left:0;top:0;margin:0;will-change:transform}
+.iso-off>*{display:none}
+.iso-stick{position:sticky;top:-8px;height:0;z-index:1;pointer-events:none}
+.iso-top-svg{margin:0;overflow:hidden}
+.iso-cover{fill:var(--g)}
+.iso-plate{fill:var(--bc);stroke:var(--e);stroke-opacity:.5}
+.iso-stick text{transition:opacity .2s}.iso-stick .iso-done{opacity:.48}
+.iso-all{--qb:1}.iso-all .iso-plate{fill:var(--g);stroke-opacity:.3}
+
+/* 着せ替え。g＝地、b＝台、r＝板、その下がキーの色（面・側面・線） */
+.iso[data-look="clay"]{--g:#e6e3dc;--tx:#1f2328;--ok:#0033a0;--ng:#9a4a00;--e:#8f887a;--pit:#958c7c;--gy:#6a6a6a;--hs:#fff;--ho:.2;--hx:-4px;--hy:-3px;--so:.1;
+  --bc:#f1ede5;--bd:#bdb6a7;--rc:#fdfcf9;--rd:#cdc6b8;--bl:#ffffff80;--bs:none}
+.iso[data-look="clay"] [data-c="red"]{--c:#f0c8c2;--d:#dcaaa2}
+.iso[data-look="clay"] [data-c="blue"]{--c:#bdd5ee;--d:#9bbad9}
+.iso[data-look="clay"] [data-c="green"]{--c:#c9dfba;--d:#a5c092}
+.iso[data-look="clay"] [data-c="yellow"]{--c:#ecd994;--d:#d3bb68}
+.iso[data-look="neon"]{--g:#0b0d18;--tx:#eef1ff;--ok:#7f92e6;--ng:#1a0d00;--e:#39426f;--pit:#000;--gy:#a8a8a8;--hs:#0000;--ho:0;--hx:0px;--hy:-6px;--so:.25;
+  --bc:#11152a;--bd:#0a0c1a;--rc:#171c36;--rd:#0d1022;--bl:#4d5a96;--bs:#3c477a}
+.iso[data-look="neon"] [data-c]{--ho:.38;--hs:var(--l);--sl:var(--l)}
+.iso[data-look="neon"] [data-c="red"]{--c:#d42a8c;--d:#54103a;--l:#ffa6db}
+.iso[data-look="neon"] [data-c="blue"]{--c:#0fa0d0;--d:#063e55;--l:#9beeff}
+.iso[data-look="neon"] [data-c="green"]{--c:#22a862;--d:#0b4526;--l:#a4f5c6}
+.iso[data-look="neon"] [data-c="yellow"]{--c:#dcb414;--d:#574605;--l:#fff09a}

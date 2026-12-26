@@ -1,0 +1,55 @@
+/* ふつうの表の「済むほど薄くなる」（ぴったりの設計を平らな表に当てはめた物）。
+   .settle の中だけに効く（先生の画面の「済んだ所」で外せる）。色が付いているのは、まだの所だけにする。
+   収まった段の数だけ退く：1段＝マス、2段＝1人分（一回切りは提出物の列）、3段＝表全体。
+   まだ・忘・△ が1つでもあれば、その行と表は濃いまま残る。どの段かは :has() で決まり、js は印を付けない */
+.settle{--ln:#16213d24;--thin:#6a6a6a;--todo:#f4e3a6}
+.settle [data-tc=red]{--todo:#f6cfca}.settle [data-tc=blue]{--todo:#c6dcf4}.settle [data-tc=green]{--todo:#cfe5c0}
+.settle :is(.mat .c,.fv-c,td,th,.c span,.c small,.c .gm){transition:background-color .3s,color .3s,opacity .3s,border-color .3s,-webkit-text-stroke-color .3s}
+
+/* 1段：済んだマスは地と同じ色にし、印だけ残す */
+.teacher .settle .mat.tbl tbody tr:nth-child(n)>td,.neu .teacher .settle .mat.tbl tbody tr:nth-child(n)>td:nth-child(n){background-color:transparent}
+.teacher .settle .mat .c.s-none{background:var(--todo)}
+.teacher .settle .mat .c:is(.s-on,.s-rest,.ex){background:none;border:0;outline:0;box-shadow:none;color:var(--done)}
+.teacher .settle .mat .c:is(.s-rest,.ex){color:var(--ink)}
+.teacher .settle .mat .c:is(.s-on,.s-rest,.ex)>*{opacity:.6}
+.teacher .settle .mat td.cellw{padding:4px}
+.teacher .settle .mat .c{height:52px;border-radius:10px}
+.neu .teacher .settle .mat .c{height:48px}
+.teacher .settle .fv-c{height:41px;min-height:41px;width:calc(100% - 8px);margin:4px;border-radius:8px}
+.neu .teacher .settle .fv-c{width:100%;margin:0;height:40px;min-height:40px}
+.teacher .settle .fv-c:not(.ok,.na,.over){background:#d9e6f6}
+.teacher .settle .fv-c.soon:not(.ok,.na,.over){background:#f4e3a6}
+.teacher .settle .fv-c:is(.ok,.na){background:none;box-shadow:none;color:#1d4ed899}
+.teacher .settle .fv-c.na{color:#16213d99}
+
+/* 2段：1人分がそろったら、名前も退く */
+.teacher .settle .mat tbody tr:not(:has(.c:is(.s-none,.s-forgot,.s-doing)))>td:not(.cellw){color:#16213d73}
+.teacher .settle .mat tbody tr:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) .c{color:#4a5a80}
+.teacher .settle .mat tbody tr:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) .c>*{opacity:.32}
+/* 一回切りは、提出物の列がそろったら退く */
+.teacher .settle td.sunk .fv-c:is(.ok,.na){color:#4a5a8052}
+.teacher .settle th.sunk [data-fsel]{background:none}
+.teacher .settle th.sunk [data-fsel]>*{opacity:.45}
+
+/* 3段：全員そろったら、字も印も細い輪郭線だけ。罫線は手前（下と右）だけ残す */
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))){background:none;border-color:transparent #16213d2e #16213d2e transparent}
+.neu .teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))){box-shadow:1px 1px 0 #b9b3a6}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) :is(th,td):nth-child(n){border-color:#16213d0d}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) thead th:nth-child(n){background:none;border-bottom-color:#16213d1a;box-shadow:none}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) thead th:nth-child(n) .ic{opacity:.25;color:var(--thin)}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot):nth-child(n)>:is(th,td):nth-child(n),
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c:is(.s-rest,.ex)>*{color:transparent;-webkit-text-stroke:.4px var(--thin)}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c small{opacity:0}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c:is(.s-rest,.ex)>*{opacity:.6}
+.teacher .settle .mat .c.s-on span{position:relative;display:grid;place-items:center}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c.s-on span{opacity:.55}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c.s-on .gm{opacity:0}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c.s-on span::before,
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c.s-on span::after{content:"";position:absolute;border:.6px solid var(--thin);border-radius:50%;width:22px;height:22px}
+.teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c.s-on span::after{width:15px;height:15px}
+
+/* 確かめる時：指した・選んだ児童だけ元の濃さに戻る（.hot。押してそろえた直後は、離れるまで戻さない） */
+.teacher .settle .mat tbody tr.hot:nth-child(n)>td:not(.cellw){color:var(--ink)}
+.teacher .settle .mat tbody tr.hot:nth-child(n) .c.s-on{color:var(--done)}
+.teacher .settle .mat tbody tr.hot:nth-child(n) .c>*{opacity:1}
+@media(prefers-reduced-motion:reduce){.settle *{transition:none!important}}

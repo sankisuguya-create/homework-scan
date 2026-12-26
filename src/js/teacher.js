@@ -43,7 +43,8 @@ var Teacher = (function(){
     if(b){ b.disabled = true; b.classList.add("busy"); b.innerHTML = icon("sync") + "処理中<span class=\"ldots\" aria-hidden=\"true\"></span>"; }
     return call.apply(null, arguments).catch(function(err){
       if(b && b.isConnected){ b.disabled = false; b.classList.remove("busy"); b.innerHTML = keep; }
-      toast(errText(err), true); throw err;
+      if(!trouble(err)) toast(errText(err), true);
+      throw err;
     });
   }
 
@@ -67,13 +68,22 @@ var Teacher = (function(){
       + sub
       + '<div class="tbody">' + body + '</div></div>';
   }
-  function loading(){ frame('<div class="empty-msg">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'); }
+  /* 「読み込み中」のまま失敗したら、わけと「もう一度読む」に替える */
+  function trouble(err){
+    var box = active && root && $(".empty-msg.loading", root);
+    if(!box) return false;
+    box.outerHTML = troubleHtml(err, '<button class="btn" data-t="retry">' + icon("sync") + 'もう一度読む</button>');
+    fileCheck();
+    return true;
+  }
+  window.addEventListener("unhandledrejection", function(e){ trouble(e.reason); });   /* 届いた後、描く時の失敗 */
+  function loading(){ frame('<div class="empty-msg loading">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'); }
 
   function show(){
     if(!active) return;
     paneStale = false;   /* 全面描き直しで品目欄の陳腐化も解消される */
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
-    if(tab === "day") return D ? frame(dayHtml()) : loadDay(date);
+    if(tab === "day"){ if(!D) return loadDay(date); frame(dayHtml()); return isoShow(); }
     if(tab === "tidy") return showTerm("tidy");
     if(tab === "forms"){
       frame('<div id="fv"></div>');
@@ -136,7 +146,7 @@ var Teacher = (function(){
   function sendOpenLog(){
     if(homeOpened) return;
     homeOpened = true;
-    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").catch(function(){}); }, 1200);
+    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").then(oldCheck).catch(function(){}); }, 1200);
   }
   function loadHome(raw){
     loading();
@@ -308,15 +318,17 @@ var Teacher = (function(){
         : '<div class="empty-msg">名簿がまだありません。「名簿と品目」で登録してください。</div>')
       + '</div>';
 
-    h += '<div class="sec"><h2>' + icon("check") + 'この日の表</h2>';
+    h += '<div class="sec" id="daytbl"><h2>' + icon("check") + 'この日の表</h2>';
     if(!D.items.length || !D.roster.length){
       h += '<div class="empty-msg">この日は提出物がありません。</div></div>';
       return h;
     }
     h += '<div class="line savebar"><span id="save-st" class="note">' + saveStText() + '</span>'
       + '<button class="btn primary" data-t="save-marks"' + (tapPending.length ? '' : ' disabled') + '>' + icon("save") + '保存</button></div>'
-      + '<p class="note">マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。押し終えて2秒たつか「保存」を押すと保存します。</p>'
-      + '<div style="overflow-x:auto"><table class="tbl mat"><thead><tr><th class="num">番号</th><th>氏名</th>'
+      + formPickHtml();
+    if(dayForm() !== "table") return h + '<div id="isowrap"></div></div>';
+    h += '<div class="isohead"><b id="iso-left" role="status"></b><span class="note">マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。押し終えて2秒たつか「保存」を押すと保存します。</span></div>'
+      + '<div data-settle' + (IsoLook.now.fade ? ' class="settle"' : '') + ' style="overflow-x:auto"><table class="tbl mat"><thead><tr><th class="num">番号</th><th>氏名</th>'
       + D.items.map(function(it){ return '<th class="th-item' + tint(D.slots[it.slot - 1].color) + '"' + colAttr(it.slot) + '>' + icon(D.slots[it.slot - 1].icon) + ' ' + esc(it.name) + '</th>'; }).join("")
       + '</tr></thead><tbody>' + D.roster.map(function(r){
           return '<tr><td class="num">' + r.no + '</td><td>' + esc(r.name) + '</td>' + D.items.map(function(it){
@@ -325,6 +337,88 @@ var Teacher = (function(){
           }).join("") + '</tr>';
         }).join("") + '</tbody></table></div></div>';
     return h;
+  }
+  /* ────────── 表の形：表・立体の名簿・立体の座席 ──────────
+     この端末だけの設定（hs-iso）。描くのは iso.js、並べ方は isoday.js */
+  var isoView = null, seats = null, seatsBusy = false, seatErr = "";
+  function dayForm(){ return IsoLook.now.form; }
+  function formPickHtml(){
+    var form = '<div class="isoform" role="group" aria-label="表の形">' + IsoLook.picks("form") + '</div>';
+    return dayForm() === "table" ? '<div class="isorow">' + form + fadePickHtml() + '</div>' : form + IsoLook.html(dayForm() === "room");
+  }
+  /* ふつうの表：済んだ所を薄くするか（見た目は settle.css）。「一回切り」の表と共用 */
+  function fadePickHtml(){ return '<div class="isoform fadepick" role="group" aria-label="済んだ所"><span>済んだ所</span>' + IsoLook.picks("fade") + '</div>'; }
+  /* 指した・選んだ児童の行だけ元の濃さに戻す。押してそろえた直後（just）は、行を離れるまで戻さない */
+  var just = null;
+  function hotRow(tr, tapped){
+    if(tapped) just = tr; else if(tr !== just) just = null;
+    $$("#daytbl .mat tr.hot", root).forEach(function(x){ if(x !== tr || tapped) x.classList.remove("hot"); });
+    if(tr && tr !== just) tr.classList.add("hot");
+  }
+  function overRow(e){ if(tab === "day" && e.pointerType !== "touch") hotRow(e.target.closest("#daytbl .mat tbody tr")); }
+  function isoPick(b){
+    var key = b.getAttribute("data-iso");
+    IsoLook.set(key, b.getAttribute("data-v"));
+    if(key === "form" || key === "once"){
+      var y = window.scrollY;
+      if(key === "once") Forms.redraw(); else show();
+      window.scrollTo(0, y); $('[data-iso="' + key + '"][aria-pressed="true"]', root).focus({preventScroll:true}); return;
+    }
+    $$('[data-iso="' + key + '"]', root).forEach(function(x){ x.setAttribute("aria-pressed", x === b); });
+    if(key === "fade") $$("[data-settle]", root).forEach(function(x){ x.classList.toggle("settle", !!IsoLook.now.fade); });
+    else if(tab === "forms") Forms.relook(); else isoShow();
+  }
+  /* 印 → 立体の高さ。休と免除は、出した時と同じ「済んだ」に入る（ホームの未提出の数え方と同じ） */
+  function isoState(c){
+    c = c || {};
+    if(c.exempt) return {st:0, mark:"免", say:"免除", fixed:true};
+    var s = c.state || "";
+    return {st:s === "" ? 1 : s === "on" || s === "rest" ? 0 : -1, mark:{on:"o", rest:"休", forgot:"忘", doing:"t"}[s] || "", say:MARK[s].label};
+  }
+  function isoLeft(){
+    var el = $("#iso-left", root); if(!el) return;
+    var n = D.roster.filter(function(r){ return D.items.some(function(it){ return isoState(D.cells[r.no + ":" + it.slot]).st !== 0; }); }).length;
+    el.textContent = n ? "あと" + n + "人" : "全員そろいました";
+  }
+  function seatPasteHtml(){
+    return '<p class="note">ソシオメトリ分析のスプレッドシートで「席」シートを開き、全部を選んで（Ctrl＋A）コピーし、下に貼ってください。一番新しい席を使います。保存するのは番号と机の位置だけです。</p>'
+      + '<p class="note">Excel の席の表（前から行・左から列。マスは番号か氏名）も貼れます。</p>'
+      + '<textarea id="seat-in" aria-label="席を貼る欄"></textarea>'
+      + (seatErr ? '<p class="note" role="alert"><b>' + esc(seatErr) + '</b></p>' : '')
+      + '<div class="line"><button class="btn primary" data-t="save-seats">' + icon("save") + 'この席にする</button></div>';
+  }
+  function saveSeats(){
+    var r;
+    seatErr = "";
+    try{ r = Domain.parseSeats($("#seat-in", root).value, D.roster); }catch(e){ seatErr = errText(e); }
+    if(r && !r.seats.length) seatErr = "席を読み取れませんでした。「席」シート全体か、席の表を貼ってください。";
+    if(seatErr){ toast(seatErr, true); return; }
+    tcall("apiSaveSeats", r.seats).then(function(s){
+      seats = s.seats; isoShow();
+      toast(r.seats.length + "人の席を決めました" + (r.unknown.length ? "。名簿に無いので入れなかったマス：" + r.unknown.slice(0, 5).join("・") : ""));
+    });
+  }
+  function isoShow(){
+    var w = $("#isowrap", root), form = dayForm();
+    isoView = null;
+    if(!w){ isoLeft(); return; }
+    if(form === "room" && !seats){
+      w.innerHTML = '<div class="empty-msg loading">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>';
+      if(!seatsBusy){ seatsBusy = true; tcall("apiSeats").then(function(r){ seatsBusy = false; seats = r.seats; if(tab === "day" && D) isoShow(); }, function(){ seatsBusy = false; }); }
+      return;
+    }
+    if(form === "room" && !D.roster.some(function(r){ return seats.some(function(s){ return s[0] === r.no; }); })){ w.innerHTML = seatPasteHtml(); return; }
+    var model = {roster:D.roster, items:D.items.map(function(it){ return {slot:it.slot, name:it.name, color:D.slots[it.slot - 1].color}; }),
+      state:function(no, slot){ return isoState(D.cells[no + ":" + slot]); }};
+    w.innerHTML = '<div class="isohead"><b id="iso-left" role="status"></b>'
+      + (form === "room" ? '<span>左から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span>' : '')
+      + '<span class="note">押すと○、もう一度で戻す。長く押すと △→忘→休</span></div><div id="iso"></div>'
+      + (form === "room" ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '');
+    isoView = Iso.mount($("#iso", w), form === "room" ? IsoDay.room(model, seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
+      tap:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, s === "on" || s === "rest" ? "" : "on"); return isoState(D.cells[id]); },
+      hold:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, {doing:"forgot", forgot:"rest"}[s] || "doing"); return isoState(D.cells[id]); }
+    }));
+    isoLeft();
   }
   function matCell(no, slot, c){
     if(c.exempt) return '<div class="c ex">免除</div>';
@@ -374,6 +468,7 @@ var Teacher = (function(){
   }
   /* 押された1マスだけを DOM 差分更新する（画面全体の再構築を避ける） */
   function paintMatCell(k, c){
+    if(dayForm() !== "table"){ if(!isoView || !isoView.set(k, isoState(c))) return false; isoLeft(); return true; }
     var btn = root && root.querySelector('.mat [data-cell="' + k + '"]');
     if(!btn) return false;
     var p = k.split(":");
@@ -382,6 +477,7 @@ var Teacher = (function(){
     btn.className = "c s-" + (s || "none");
     btn.setAttribute("aria-label", p[0] + "番 " + MARK[s].label);
     btn.innerHTML = '<span>' + markGlyph(s) + '</span>' + (s && sub ? '<small>' + esc(sub) + '</small>' : '');
+    isoLeft();
     return true;
   }
   function diffMatCells(prevCells){
@@ -396,9 +492,9 @@ var Teacher = (function(){
       });
     });
   }
-  function tapCell(k){
-    var p = k.split(":"), c = D.cells[k] || {};
-    var next = Domain.nextState(c.state || "");
+  function tapCell(k){ setCell(k, Domain.nextState((D.cells[k] || {}).state || "")); }
+  function setCell(k, next){
+    var p = k.split(":");
     var ev = {id:"t-" + Date.now().toString(36) + "-" + (++seq), date:D.date, no:Number(p[0]), slot:Number(p[1]),
               op: next || "off", at:Date.now(), via:"teacher"};
     D.cells[k] = {state:next, via:"teacher", at:"", exempt:false};
@@ -885,8 +981,10 @@ var Teacher = (function(){
       }else show();
       return;
     }
+    var iso = e.target.closest("[data-iso]");
+    if(iso){ isoPick(iso); return; }
     var cl = e.target.closest("[data-cell]");
-    if(cl){ tapCell(cl.getAttribute("data-cell")); return; }
+    if(cl){ hotRow(cl.closest("tr"), true); tapCell(cl.getAttribute("data-cell")); return; }
     var b = e.target.closest("[data-t]");
     if(!b || b.disabled) return;
     busyBtn = b;   /* tcall がここからボタンを拾って「処理中…」にする */
@@ -928,6 +1026,8 @@ var Teacher = (function(){
     if(t === "today") return loadDay("");
     if(t === "save-day") return saveDay();
     if(t === "save-pane") return savePane(b.getAttribute("data-saveof"), b);
+    if(t === "retry") return show();
+    if(t === "save-seats") return saveSeats();
     if(t === "home-re") return loadHome(true);
     if(t === "slots-more"){ var g = b.closest(".slots, table"); if(g) g.classList.toggle("xopen"); return; }
     if(t === "save-abs") return saveAbs();
@@ -1024,6 +1124,8 @@ var Teacher = (function(){
   }
   document.addEventListener("click", onClick);
   document.addEventListener("change", onChange);
+  document.addEventListener("pointerover", overRow);
+  document.addEventListener("focusin", function(e){ if(e.target.matches && e.target.matches(":focus-visible")) overRow(e); });
   document.addEventListener("toggle", function(e){ if(e.target.classList && e.target.classList.contains("mvbox")) mvOpen = e.target.open; }, true);
   /* 画面が見えている間に戻ったら、ホームの未提出をすぐ取り直す */
   document.addEventListener("visibilitychange", function(){
@@ -1039,6 +1141,7 @@ var Teacher = (function(){
     var todayNow = Domain.jstDate(Date.now());
     if(H1 && H1.today !== todayNow){ D = SU = H1 = H2 = null; dropStats(); date = ""; }
     clearTimeout(homeT);
+    IsoLook.load();
     try{ bgTheme = localStorage.getItem("hs-bg") || "grad"; }catch(ignored){ bgTheme = "grad"; }
     Look.set(bgTheme === "neumo");
     show();
