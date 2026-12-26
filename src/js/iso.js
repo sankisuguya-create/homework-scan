@@ -8,6 +8,8 @@
          {x, y, w, d, texts:[…], keys:[{id, x, y, c, label, state}]}]}]}
        板に group を付けると、同じ group の板は、全部の中身がそろった時に一緒に沈む（1つの列を台ごとに分けて置く時）
        c＝色（red blue green yellow）。x y w d は面の上の長さで、キーは1辺 Iso.KEY。
+       head:{h, texts:[{x, y, z, t, group}]} を付けると、台1枚を縦に送る形になる。見出しは上に残り、
+       台は自分の列に沿って滑る（斜めでも、どの行も同じ場所に来る）。group の板が沈むと、その見出しも薄くなる
      state … {st, mark, say, fixed}
        st    1＝まだ（浮く）／0＝済んだ（ぴったり）／-1＝やり直し（沈みすぎ）
        mark  "o"＝丸／"t"＝三角／それ以外の1字＝その字／""＝なし
@@ -117,18 +119,61 @@ var Iso = (function(){
 
     var B = bounds(V, P.boards);
     box.className = "iso"; box.setAttribute("data-look", opt.look);
-    box.innerHTML = '<svg class="iso-svg" style="--kh:' + V.kh + '" viewBox="' + [B.x, B.y, B.w, B.h].join(" ") + '"><defs>' + defs + '</defs>' + html + '</svg>';
-    var svg = box.firstChild, refO = {}, refD = {};
+    html = '<svg class="iso-svg" style="--kh:' + V.kh + '" viewBox="' + [B.x, B.y, B.w, B.h].join(" ") + '"><defs>' + defs + '</defs>' + html + '</svg>';
+    box.innerHTML = P.head ? '<div class="iso-slide"><div class="iso-stick">' + headHtml(P.head, P.boards[0].w) + '</div>' + html + '</div>' : html;
+    var svg = box.querySelector(".iso-svg:not(.iso-top-svg)"), refO = {}, refD = {};
     /* 大きさ：入るだけ大きく。ただしキーが44pxより小さくなるなら、縮めずに横へ送る */
     function fit(){
       if(!box.isConnected){ window.removeEventListener("resize", fit); return; }
+      if(P.head){ slideFit(); return; }
       var k = Math.max(44 / V.side, Math.min((box.clientWidth - 16) / B.w, Math.max(420, window.innerHeight - 150) / B.h));
-      svg.setAttribute("width", Math.floor(B.w * k)); svg.setAttribute("height", Math.floor(B.h * k));
+      svg.style.width = Math.floor(B.w * k) + "px"; svg.style.height = Math.floor(B.h * k) + "px";
     }
-    fit(); window.addEventListener("resize", fit);
+    /* 縦に送る形。1px 送るごとに横へ slope px ずらすと、台は自分の列に沿って滑る */
+    function headHtml(h, w){
+      var lift = 20 * V.kh, far = 4000;
+      function up(p){ return [p[0], p[1] - lift]; }
+      var a = up(V.p(-far, h.h)), b = up(V.p(far, h.h));
+      return '<svg class="iso-svg iso-top-svg" aria-hidden="true"><path class="iso-cover" d="M' + pts([[a[0], Math.min(a[1], -far)], [b[0], -far], b, a]) + 'Z"/>'
+        + '<g transform="translate(0 ' + (-lift) + ')"><path class="iso-plate" d="M' + pts([V.p(0, 0), V.p(w, 0), V.p(w, h.h), V.p(0, h.h)]) + 'Z"/>'
+        + h.texts.map(function(t){ return '<text data-g="' + safe(t.group) + '" transform="' + V.m + '" x="' + t.x + '" y="' + t.y + '" font-size="' + t.z + '">' + safe(t.t) + '</text>'; }).join("") + '</g></svg>';
+    }
+    var slope = Math.tan(V.turn * Q) / Math.sin(opt.tilt * Q), left0 = 0, rows = [];
+    /* 見えていない段のキーは描かない（全部描くと、押した時の動きが重い）。押せる物としては残す */
+    function cull(){
+      var y = box.scrollTop - 160, z = box.scrollTop + box.clientHeight + 160;
+      rows.forEach(function(r){
+        var off = r.y + r.h < y || r.y > z;
+        if(off !== r.off){ r.off = off; r.els.forEach(function(e){ e.classList.toggle("iso-off", off); }); }
+      });
+    }
+    function reveal(v){
+      rows.forEach(function(r){ if(r.off && r.els[0] === v.target){ box.scrollTop = r.y + r.h / 2 - box.clientHeight / 2; slide(); } });
+    }
+    function slide(){ cull(); svg.style.transform = "translateX(" + (left0 + box.scrollTop * slope).toFixed(1) + "px)"; }
+    function slideFit(){
+      var cw = box.clientWidth - 16, b = P.boards[0], w1 = V.p(b.w, 0)[0], skew = -V.p(0, b.d)[0];
+      var H = Math.max(420, window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) - 16);
+      var k = Math.max(44, Math.min(46, (cw - 30 - H * slope) / w1 * V.side)) / V.side;
+      var lean = Math.min(H * slope, skew * k), need = w1 * k + lean + 30, wide = Math.max(cw, need);
+      var x0 = (wide - need) / 2 + lean + 14, wrap = svg.parentNode, top = svg.previousElementSibling.firstChild, h = V.p(b.w, P.head.h)[1] * k + 8;
+      box.style.height = H + "px"; box.style.scrollPaddingTop = Math.ceil(h) + "px";
+      wrap.style.width = wide + "px"; wrap.style.height = Math.ceil(B.h * k) + "px";
+      svg.style.width = Math.ceil(B.w * k) + "px"; svg.style.height = Math.ceil(B.h * k) + "px";
+      top.style.width = wide + "px"; top.style.height = Math.ceil(h) + "px";
+      top.setAttribute("viewBox", [-x0 / k, B.y, wide / k, Math.ceil(h) / k].join(" "));
+      left0 = x0 + B.x * k;
+      rows.forEach(function(r){ r.y = (r.p - B.y - 24 * V.kh) * k; r.h = (V.side + 60) * k; });
+      slide();
+    }
     Array.from(svg.querySelectorAll("[data-o]")).forEach(function(e){ refO[e.getAttribute("data-o")] = e; });
     Array.from(svg.querySelectorAll("[data-d]")).forEach(function(e){ refD[e.getAttribute("data-d")] = e; });
     function pair(ref){ return [refO[ref], refD[ref]]; }
+    if(P.head) P.boards[0].strips.forEach(function(s, j){ s.keys.forEach(function(q, n){
+      rows.push({els:pair("0_" + j + "_" + n), p:V.p(s.x + q.x, s.y + q.y)[1], off:false}); }); });
+    fit(); window.addEventListener("resize", fit);
+    box.onscroll = P.head ? slide : null;
+    if(P.head) svg.addEventListener("focusin", reveal); else box.style.height = "";
 
     /* ── 状態 ── 板と台は、中がそろうと自分で沈む */
     var byId = {};
@@ -153,11 +198,14 @@ var Iso = (function(){
         else go(o, st, UP);
       }, st === 0 ? wait : 0);
     }
-    function tidy(){ boards.forEach(function(b){ b.kids.forEach(function(s){ settle(s, 230, stripDone(s)); }); settle(b, 600, done(b.kids)); }); }
+    function heads(){ if(P.head) boards[0].kids.forEach(function(s){ Array.from(box.querySelectorAll(".iso-stick text")).forEach(function(t){
+      if(t.getAttribute("data-g") === String(s.group)) t.classList.toggle("iso-done", s.st === 0); }); }); }
+    function tidy(){ boards.forEach(function(b){ b.kids.forEach(function(s){ settle(s, 230, stripDone(s)); }); settle(b, 600, done(b.kids)); }); heads(); }
     boards.forEach(function(b){
       b.kids.forEach(function(s){ var st = stripDone(s); if(st !== s.st){ s.st = s.z = s.to = st; paint(s); } });
       b.st = b.z = b.to = done(b.kids); paint(b);
     });
+    heads();
 
     function show(o, s){
       var e = o.els[0], m = s.mark || "";

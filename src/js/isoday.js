@@ -34,7 +34,7 @@ var IsoLook = (function(){
 
 /* 「この日の表」を立体で並べる置き方。描くのは iso.js、どの印にするかは teacher.js。
    list＝番号順に台を1〜4枚／room＝教室の席の形に1枚。
-   once は「一回切り」の置き方：板が児童ごとでなく提出物ごと（縦の列）になる */
+   once は「一回切り」の置き方：板が児童ごとでなく提出物ごと（縦の列）になり、台は1枚のまま縦に送る */
 var IsoDay = (function(){
   var GAP = 54, HEAD = 56;
   function fitSize(s, room, most){ return Math.min(most, Math.floor(room / Math.max(1, Array.from(s).length) * 10) / 10); }
@@ -86,26 +86,22 @@ var IsoDay = (function(){
       return {boards:best};
     };
   }
-  /* m＝{roster, items:[{id, name, color}], state(id, no)}。台を分けても、同じ提出物の板は group で一緒に沈む */
+  /* m＝{roster, items:[{id, name, color}], state(id, no)}。児童を分けずに台1枚。長いので iso.js の slide で縦に送る */
   function once(m){
-    var names = shortNames(m.roster), n = m.roster.length, CW = 58, RH = 54, X = 104, TOP = 56, W = X + m.items.length * CW + 4;
-    return biggest(function(count, k, turn){
-      var per = Math.ceil(n / count), out = [];
-      for(var b = 0; b * per < n; b++){
-        var part = m.roster.slice(b * per, b * per + per), x = b * (W + 24);
-        out.push({x:x, y:-x * Math.tan(turn * Math.PI / 180) * k, w:W, d:TOP + per * RH + 16,
-          texts:[].concat.apply([], part.map(function(r, i){
-            var y = 8 + TOP + i * RH + 24, nm = names[b * per + i];
-            return [{x:16, y:y, z:13, t:r.no}, {x:63, y:y, z:fitSize(nm, 70, 19), t:nm}];
+    var names = shortNames(m.roster), CW = 58, RH = 54, X = 104, HEAD = 46, W = X + m.items.length * CW + 4, y0 = HEAD + 6, k0 = 18;
+    return function(){
+      return {head:{h:HEAD, texts:[].concat.apply([], m.items.map(function(it, i){
+          return headTexts(it.name, X + i * CW + (CW - 4) / 2).map(function(t){ t.y -= 3; t.group = it.id; return t; }); }))},
+        boards:[{x:0, y:0, w:W, d:y0 + k0 + m.roster.length * RH + 10,
+          texts:[].concat.apply([], m.roster.map(function(r, i){
+            var y = y0 + k0 + i * RH + 24;
+            return [{x:16, y:y, z:13, t:r.no}, {x:63, y:y, z:fitSize(names[i], 70, 19), t:names[i]}];
           })),
           strips:m.items.map(function(it, i){
-            return {x:X + i * CW, y:8, w:CW - 4, d:TOP + part.length * RH, group:it.id,
-              texts:headTexts(it.name, (CW - 4) / 2).map(function(t){ t.y -= 5; return t; }),
-              keys:part.map(function(r, j){ return {id:it.id + ":" + r.no, x:3.5, y:TOP + j * RH, c:it.color, label:r.no + "番 " + r.name + " " + it.name, state:m.state(it.id, r.no)}; })};
-          })});
-      }
-      return out;
-    });
+            return {x:X + i * CW, y:y0, w:CW - 4, d:k0 + m.roster.length * RH, group:it.id,
+              keys:m.roster.map(function(r, j){ return {id:it.id + ":" + r.no, x:3.5, y:k0 + j * RH, c:it.color, label:r.no + "番 " + r.name + " " + it.name, state:m.state(it.id, r.no)}; })};
+          })}]};
+    };
   }
   /* seats＝[[番号, 横, 縦], …]（縦は大きいほど後ろ）。flip＝教卓から見た向き。席の無い児童は一番後ろの列に並べる */
   function room(m, seats, flip){

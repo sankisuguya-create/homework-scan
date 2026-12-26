@@ -13,8 +13,7 @@ var Forms = (function(){
   var pend = {}, sending = false, timer = null, bad = false, busy = false, req = 0;
   var WAIT = 1500, RETRY = 6000;
 
-  /* 立体：一度に ISO 件ずつ見せる。isoAt は先頭の順番 */
-  var ISO = 4, isoAt = 0, isoView = null, isoSig = "";
+  var isoView = null, isoSig = "";
   function solid(){ return where === "front" && IsoLook.now.once === "iso"; }
   function md(d){ return d ? Number(d.slice(5, 7)) + "/" + Number(d.slice(8)) : ""; }
   function nPend(){ return Object.keys(pend).length; }
@@ -86,32 +85,25 @@ var Forms = (function(){
   }
   function rowsOf(list){ return F.roster.filter(function(r){ return !only || where === "back" || list.some(function(f){ return !stateOf(f, r.no); }); }); }
   /* ── 立体 ── 提出物1つ＝縦の板1枚。全員分そろった提出物から沈む */
-  function isoPage(list){
-    if(isoAt >= list.length) isoAt = Math.max(0, Math.ceil(list.length / ISO) - 1) * ISO;
-    return list.slice(isoAt, isoAt + ISO);
-  }
   function near(f){ return !f.due ? "blue" : f.due < F.today ? "red" : f.due <= Domain.addDays(F.today, 3) ? "yellow" : "blue"; }
   function isoState(f, no){
     var s = stateOf(f, no);
     return s ? {st:0, mark:s === "ok" ? "o" : "外", say:s === "ok" ? "提出済み" : "対象外"} : {st:1, mark:"", say:"まだ"};
   }
   function isoHtml(list){
-    var page = isoPage(list);
     return notesHtml() + '<div class="fv-items" role="group" aria-label="提出物。押すと中身を開く">' + list.map(function(f){
-        return '<div class="fv-item c-' + near(f) + (page.indexOf(f) >= 0 ? ' on' : '') + '" data-fh="' + f.id + '">' + headHtml(f) + '</div>'; }).join("") + '</div>'
-      + IsoLook.html(false)
-      + '<div class="isohead">' + (list.length > ISO ? '<span class="fv-turn"><button class="tv-btn" data-fpage="-1"' + (isoAt ? '' : ' disabled') + '>前の4件</button><button class="tv-btn" data-fpage="1"' + (isoAt + ISO < list.length ? '' : ' disabled') + '>次の4件</button></span>' : '')
-      + '<b>' + (isoAt + 1) + '〜' + (isoAt + page.length) + '件目／' + list.length + '件</b><span id="fv-st" class="note" aria-live="polite">' + stText() + '</span>'
+        return '<div class="fv-item c-' + near(f) + '" data-fh="' + f.id + '">' + headHtml(f) + '</div>'; }).join("") + '</div>'
+      + '<div class="isohead">' + IsoLook.html(false) + '<span id="fv-st" class="note" aria-live="polite">' + stText() + '</span>'
       + '<span class="note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先。長く押すと「対象外」</span></div><div id="fv-iso"></div>';
   }
-  function sigOf(list){ return isoPage(list).map(function(f){ return f.id + f.name + near(f); }).join("|") + "/" + rowsOf(list).map(function(r){ return r.no; }).join() + "/" + list.length; }
+  function sigOf(list){ return list.map(function(f){ return f.id + f.name + near(f); }).join("|") + "/" + rowsOf(list).map(function(r){ return r.no; }).join() + "/" + list.length; }
   function isoMount(list){
     isoView = null; isoSig = "";
     var box = $("#fv-iso", el), rs = rowsOf(list);
     if(!box) return;
     if(!rs.length){ box.innerHTML = '<div class="empty-msg">未提出の児童はいません。</div>'; return; }
     isoSig = sigOf(list);
-    isoView = Iso.mount(box, IsoDay.once({roster:rs, items:isoPage(list).map(function(f){ return {id:f.id, name:f.name, color:near(f)}; }),
+    isoView = Iso.mount(box, IsoDay.once({roster:rs, items:list.map(function(f){ return {id:f.id, name:f.name, color:near(f)}; }),
       state:function(id, no){ return isoState(byId(id), no); }}), IsoLook.opt({
         tap:function(key){ return isoPress(key, brush); }, hold:function(key){ return isoPress(key, "na"); }}));
   }
@@ -120,7 +112,7 @@ var Forms = (function(){
   function isoSync(){
     var list = cols();
     if(!isoView || !$("#fv-iso", el) || sigOf(list) !== isoSig) return false;
-    isoPage(list).forEach(function(f){ rowsOf(list).forEach(function(r){ isoView.set(f.id + ":" + r.no, isoState(f, r.no)); }); });
+    list.forEach(function(f){ rowsOf(list).forEach(function(r){ isoView.set(f.id + ":" + r.no, isoState(f, r.no)); }); });
     list.forEach(function(f){ $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f); });
     var s = sel && byId(sel); if(s && $("#fv-left", el)) $("#fv-left", el).innerHTML = leftHtml(s);
     stUpdate();
@@ -198,6 +190,7 @@ var Forms = (function(){
     var a = document.activeElement, typing = a && a.id && /^fv-/.test(a.id) && el.contains(a) ? a.id : "";
     /* 書きかけの入力は、裏で届いた描き直しで消さない */
     var form = $("[data-fform]", el), draft = form ? {id:form.getAttribute("data-fform"), v:["fv-name", "fv-due", "fv-tags"].map(function(i){ return $("#" + i, el).value; }), dirty:form.dirty} : null;
+    var ib = $("#fv-iso", el), iy = ib ? ib.scrollTop : 0;
     var side = $(".tv-side", el), sy = side ? side.scrollTop : 0;
     var opened = $(".isolook", el); opened = opened && opened.open;
     el.innerHTML = '<div class="tv fv' + (solid() ? ' fv-solid' : '') + '"><div>' + (!F.roster.length ? '<p>名簿がまだありません。「設定」の「名簿と品目」で登録してください。</p>' : list.length ? solid() ? isoHtml(list) : tableHtml(list)
@@ -205,7 +198,7 @@ var Forms = (function(){
       + '<div class="tv-side">' + sideHtml(list) + '</div></div>';
     $(".tv-side", el).scrollTop = sy;
     if(opened && $(".isolook", el)) $(".isolook", el).open = true;
-    if(solid() && list.length) isoMount(list); else isoView = null;
+    if(solid() && list.length){ isoMount(list); if($("#fv-iso", el)) $("#fv-iso", el).scrollTop = iy; }else isoView = null;
     var box = $(".fv-box", el);
     if(box && $(".fv-col", box)){
       pinRoom();
@@ -307,7 +300,6 @@ var Forms = (function(){
     if((v = g("pin"))){ pinTo(v, true); return; }
     if((v = g("step")) != null){ var pl = cols(), to = pl[pinIndex(pl) + Number(v)]; if(to) pinTo(to.id, true); return; }
     if(g("reload")){ load(); return; }
-    if((v = g("page"))){ isoAt = Math.max(0, isoAt + Number(v) * ISO); draw(); var nb = $('[data-fpage="' + v + '"]', el); if(nb && !nb.disabled) nb.focus({preventScroll:true}); return; }
     if((v = g("addtag"))){
       var inp = $("#fv-tags", el), now = words(inp.value), i = now.indexOf(v);
       if(i >= 0) now.splice(i, 1); else now.push(v);
@@ -322,11 +314,10 @@ var Forms = (function(){
     if(b.type === "submit" && b.closest("form")) return;
     armed = false;
     if((v = g("where")) != null){ where = v; tag = ""; sel = ""; adding = false; pin = ""; pinAt = 0; flush(); }
-    else if((v = g("sort")) != null){ sortBy = v; reorder(); pin = ""; pinAt = isoAt = 0; }   /* 並べ替えたら先頭から見せる */
+    else if((v = g("sort")) != null){ sortBy = v; reorder(); pin = ""; pinAt = 0; }   /* 並べ替えたら先頭から見せる */
     else if((v = g("brush")) != null) brush = v;
     else if((v = g("tag")) != null){ tag = v; if(pinIndex(cols()) < 0) pinAt = 0; }
-    else if((v = g("sel")) != null){ sel = sel === v ? "" : v; adding = false;
-      if(solid() && sel) isoAt = Math.floor(cols().indexOf(byId(sel)) / ISO) * ISO; }
+    else if((v = g("sel")) != null){ sel = sel === v ? "" : v; adding = false; }
     else if(g("add")) adding = true;
     else if(g("only")) only = !only;
     else if(g("close")){ sel = ""; adding = false; }
@@ -359,6 +350,6 @@ var Forms = (function(){
     },
     flush:flush,
     redraw:draw,
-    relook:function(){ if(solid() && F) isoMount(cols()); }
+    relook:function(){ if(solid() && F){ var ib = $("#fv-iso", el), y = ib ? ib.scrollTop : 0; isoMount(cols()); if(ib) ib.scrollTop = y; } }
   };
 })();
