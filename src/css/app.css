@@ -404,6 +404,9 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .mvbox h3{margin:16px 0 8px;font-size:20px}
 .mvbox .line{align-items:flex-end}
 .mvbox .note{margin-top:8px}
+.mvbox + .mvbox{margin-top:12px}
+.mvbox textarea{width:100%;box-sizing:border-box;font:inherit;font-size:18px;padding:8px 12px}
+.mvbox ul{margin:0 0 12px;padding-left:1.4em;line-height:1.7}
 .mv{display:inline-flex;align-items:center;gap:10px;margin-right:16px;white-space:nowrap}
 .mvbox .field :is(input,select){height:56px;box-sizing:border-box}
 /* 表の画面（今日の表・一回切り）。上は帯1段（48px の操作だけ）、残りは全部、表。

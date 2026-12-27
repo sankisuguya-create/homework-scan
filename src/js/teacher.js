@@ -856,9 +856,24 @@ var Teacher = (function(){
       + '<button class="btn primary" data-t="mv-add">' + icon("save") + '転入を登録</button></div>'
       + '<p class="note">「名簿」シートの最後に1行足します。この日より前は、出すべき数に入りません。転出した児童の番号は、記録が混ざるため今年度は使えません。</p></details>';
   }
+  /* 年度替わり。校務盤を使わずに、このアプリだけで行う時の欄。貼る → 内容を確かめる → 替える */
+  var ytOpen = false, YT = null;   /* YT = {text, grade, cls, say, stop, sig} */
+  function turnHtml(){
+    var y = YT || {}, near = !y.sig;
+    return '<details class="mvbox" id="ytbox"' + (ytOpen ? ' open' : '') + '><summary>新しい年度の名簿に替える</summary>'
+      + '<p class="note">前の年度の名簿・座席などの控えを作ってから、新しい学級の名簿に入れ替えます。前の年度は、上の年度の欄で見られます。校務盤で名簿を配る時は、校務盤が同じことをするので要りません。</p>'
+      + '<label class="field">自分の組の名簿（番号・氏名・アドレスの列を、表からコピーして貼る。アドレスは無くてもよい）<textarea id="yt-text" rows="6" autocomplete="off" spellcheck="false">' + esc(y.text || "") + '</textarea></label>'
+      + '<div class="line"><label class="field">学年<input type="number" id="yt-grade" min="1" max="6" value="' + esc(y.grade || "") + '" style="width:5em"></label>'
+      + '<label class="field">組<input type="number" id="yt-cls" min="1" max="20" value="' + esc(y.cls || "") + '" style="width:5em"></label>'
+      + '<button class="btn' + (near ? ' primary' : '') + '" data-t="yt-see">内容を確かめる</button></div>'
+      + '<div id="yt-out" role="status">' + (y.stop ? '<p class="note">' + icon("alert") + ' ' + esc(y.stop) + '</p>' : '')
+      + (y.sig ? '<h3>次のことをします</h3><ul>' + y.say.map(function(s){ return '<li>' + esc(s) + '</li>'; }).join("") + '</ul><div class="line"><button class="btn primary" data-t="yt-go">' + icon("save") + 'この内容で替える</button></div>' : '')
+      + '</div></details>';
+  }
+  function turnForm(){ return {text:$("#yt-text").value, grade:$("#yt-grade").value, cls:$("#yt-cls").value}; }
   function rosterHtml(){
     var list = SU.roster, now = list.filter(function(r){ return Domain.enrolled(r, SU.today); });
-    var h = '<div class="sec"><h2>' + icon("users") + '名簿（' + now.length + '人）</h2>' + moveHtml()
+    var h = '<div class="sec"><h2>' + icon("users") + '名簿（' + now.length + '人）</h2>' + moveHtml() + turnHtml()
       + '<p class="note">転入・転出のほかは、スプレッドシートの「名簿」シートを直接編集します。転出した児童の行は消さないでください（過去の記録から氏名が消えます）。'
       + '列の並びは「メールアドレス・学年・組・番号・氏名」（算数タイムアタックと同じ）です。'
       + (SU.sheetUrl ? '<a href="' + esc(SU.sheetUrl) + '" target="_blank" rel="noopener">スプレッドシートを開く</a>' : '') + '</p>'
@@ -1119,6 +1134,17 @@ var Teacher = (function(){
     }
     if(t === "mv-add") return saveMove("転入を登録しました", "apiAddStudent",
       {no:$("#mv-new").value, name:$("#mv-name").value, email:$("#mv-mail").value, date:$("#mv-in").value});
+    if(t === "yt-see"){
+      var f = turnForm();
+      return tcall("apiYearTurn", f).then(function(r){ YT = Object.assign(f, {say:r.say, stop:r.stop, sig:r.sig}); ytOpen = true; show(); }, function(){});
+    }
+    if(t === "yt-go"){
+      var ys = YT;
+      return tcall("apiYearTurn", {text:ys.text, grade:ys.grade, cls:ys.cls}, ys.sig).then(function(r){
+        SU = r; D = H1 = H2 = null; YT = null; ytOpen = false; dropStats(); show();
+        toast("新しい年度の名簿に替えました");
+      }, function(){});
+    }
     if(t === "mv-del"){
       var mk = b.getAttribute("data-k");
       return saveMove((mk === "in" ? "転入" : "転出") + "の日付を取り消しました", "apiSaveMove", Number(b.getAttribute("data-no")), mk, "");
@@ -1181,7 +1207,9 @@ var Teacher = (function(){
   document.addEventListener("change", onChange);
   document.addEventListener("pointerover", overRow);
   document.addEventListener("focusin", function(e){ if(e.target.matches && e.target.matches(":focus-visible")) overRow(e); });
-  document.addEventListener("toggle", function(e){ if(e.target.classList && e.target.classList.contains("mvbox")) mvOpen = e.target.open; }, true);
+  document.addEventListener("toggle", function(e){ if(e.target.classList && e.target.classList.contains("mvbox")){ if(e.target.id === "ytbox") ytOpen = e.target.open; else mvOpen = e.target.open; } }, true);
+  /* 貼り直したら、前に見せた内容では替えられないようにする */
+  document.addEventListener("input", function(e){ if(e.target.id && e.target.id.indexOf("yt-") === 0 && YT){ YT = null; $("#yt-out").innerHTML = ""; } });
   /* 画面が見えている間に戻ったら、ホームの未提出をすぐ取り直す */
   document.addEventListener("visibilitychange", function(){
     if(document.hidden){ flushTaps(); Forms.flush(); }

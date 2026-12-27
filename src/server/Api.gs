@@ -837,6 +837,86 @@ function apiSaveMove(no, kind, date){
   });
   return apiSetup(1);
 }
+/* ── 年度替わり（このアプリだけで行う時） ──────────────
+   校務盤（homeroom-tools の apps/homeroom-hub/src/server/roster.gs の homework・fold）が名簿を配る時と、同じ結果にする。
+   片方の決まり（写すシート・空けるシート）を変えたら、両方を直す。
+   前の年度の控えを全部作る → 確かめる → 空ける → 名簿、の順。名簿が最後なので、途中で止まっても、もう一度押せば続きから進む */
+var TURN_KEEP = ["名簿", "転入転出", "免除", "座席", "品目"], TURN_EMPTY = ["転入転出", "免除", "座席"];
+/* 貼った文から 番号・氏名・アドレス（あれば学年と組）を読む。氏名より前にある最後の数字が番号 */
+function turnRead(text){
+  var out = [], seen = {}, cls = {}, grade = 0, room = 0;
+  String(text || "").slice(0, 60000).split(/\r?\n/).forEach(function(line){
+    if(!line.trim()) return;
+    var c = line.split("\t").map(function(x){ return x.normalize("NFKC").trim(); });
+    if(c.length === 1){ var m = /^(\d{1,2})[\s.,:番]+([^@]+?)(?:\s+(\S+@\S+))?$/.exec(c[0]); if(m) c = [m[1], m[2], m[3] || ""]; }
+    var at = -1;
+    c.some(function(x, i){ if(x && x.indexOf("@") < 0 && !/^\d+[年組番]?$/.test(x)){ at = i; return true; } return false; });
+    var nums = c.slice(0, Math.max(0, at)).filter(function(x){ return /^\d{1,2}[年組番]?$/.test(x); }).map(function(x){ return parseInt(x, 10); });
+    if(!nums.length){ if(at >= 0 && !/番号|氏名|名前|アドレス|メール|学年|^\d+年\s*\d+組/.test(line.normalize("NFKC"))) throw new Error("番号の読めない行があります：" + c[at].slice(0, 20)); return; }
+    var no = nums[nums.length - 1], name = c[at].replace(/\s+/g, " ").replace(/^[=+\-@']+/, "").slice(0, 40), mail = Gate.norm(c.filter(function(x){ return x.indexOf("@") > 0; })[0] || "");
+    if(mail && !/^[0-9]{8}@kyoiku\.edu\.nishi\.or\.jp$/.test(mail)) mail = "";
+    if(nums.length >= 3){ grade = nums[nums.length - 3]; room = nums[nums.length - 2]; cls[grade + "-" + room] = 1; }
+    if(Object.keys(cls).length > 1) throw new Error("2つ以上の組が入っています。自分の組の分だけを貼ってください。");
+    if(no < 1 || !name) throw new Error("番号か氏名の読めない行があります。");
+    if(seen[no]) throw new Error(no + "番が2回あります。");
+    seen[no] = true; out.push({no:no, name:name, email:mail});
+  });
+  if(!out.length) throw new Error("児童が1人も読めませんでした。番号と氏名の列を貼ってください。");
+  if(out.length > 60) throw new Error("自分の組の分だけを貼ってください（60人まで）。");
+  return {rows: out.sort(function(a, b){ return a.no - b.no; }), grade:grade, cls:room};
+}
+function turnYear(d){ d = Domain.asDate(d); return d ? Number(Domain.yearStart(d).slice(0, 4)) : 0; }
+/* x = {text, grade, cls}。sig が無ければ、することを返すだけ（1件も書かない）。見せた時の sig を付けて呼ぶと、同じ内容の時だけ書く */
+function apiYearTurn(x, sig){
+  teacher();
+  x = x || {};
+  var got = turnRead(x.text), grade = got.grade || Domain.toInt(x.grade), cls = got.cls || Domain.toInt(x.cls);
+  if(!(grade >= 1 && grade <= 6) || !(cls >= 1 && cls <= 20)) throw new Error("学年と組を入れてください。");
+  function plan(){
+    var year = turnYear(today()), days = P.cols("記録", 1).concat(P.cols("日の品目", 1)).map(function(r){ return turnYear(r[0]); });
+    var past = days.reduce(function(m, y){ return y < year && y > m ? y : m; }, 0), used = P.cols("記録", 1).some(function(r){ return turnYear(r[0]) === year; });
+    var have = readRosterRows(), by = {}, bare = function(s){ return s.normalize("NFKC").replace(/\s/g, ""); };
+    have.forEach(function(s){ by[s.no] = s; });
+    var same = got.rows.filter(function(r){ return by[r.no] && bare(by[r.no].name) === bare(r.name); }), up = same.length * 2 > Math.max(got.rows.length, have.length);
+    var rows = got.rows.map(function(r){ var h = up && by[r.no]; return [r.email || (h && bare(h.name) === bare(r.name) ? h.email : ""), grade, cls, r.no, r.name]; });
+    var flat = function(list){ return JSON.stringify(list.map(function(r){ return r.map(function(v){ return String(v == null ? "" : v); }); })); };
+    var kept = past && P.has("名簿_" + past), p = {year:year, past:past, rows:rows, copy:[], clear:[], say:[], stop:""};
+    if(!have.length) past = p.past = 0;
+    if(used && !up){ p.stop = "今年度の記録がもうあるので、別の学級の名簿には替えられません。児童の出入りは「転入・転出」で入れてください。"; return p; }
+    if(used && (!past || kept)){ p.stop = "今年度の名簿に替わっています。児童の出入りは「転入・転出」で入れてください。"; return p; }
+    if(past && (!kept || flat(P.rows("名簿")) === flat(P.rows("名簿_" + past)))){
+      TURN_KEEP.forEach(function(n){
+        var to = n + "_" + past, src = P.rows(n);
+        if(!P.has(to) || (src.length && !P.rows(to).length)) p.copy.push(n);
+        else if(TURN_EMPTY.indexOf(n) >= 0 && src.length && flat(src) !== flat(P.rows(to))) p.stop = "「" + to + "」シートがもうあり、いまの「" + n + "」と中身が違います。1件も書かずに止めました。";
+      });
+      if(p.stop) return p;
+      p.say.push(p.copy.length ? past + "年度の控えを作る（" + p.copy.map(function(n){ return n + "_" + past; }).join("・") + "）" : past + "年度の控えは、もうできている");
+      if(!used) p.clear = TURN_EMPTY.slice();
+    }
+    if(used){   /* 持ち上がりで、もう今年度の記録がある：控えだけを作り、学年と組を直す。今年度に入れた免除や座席は残す */
+      p.rows = P.rows("名簿").map(function(r){ return Domain.toInt(r[0]) != null || !Domain.toInt(r[3]) ? r : [r[0], grade, cls, r[3], r[4]]; });
+      p.say.push("名簿の学年と組を" + grade + "年" + cls + "組にする（今年度の記録がもうあるので、児童・免除・座席はそのまま）");
+    }else p.say.push("名簿を" + grade + "年" + cls + "組の" + rows.length + "人（" + rows[0][4] + " 〜 " + rows[rows.length - 1][4] + "）に入れ替える" + (p.clear.length ? "。転入・転出、免除、座席は空にする（記録は残る）" : ""));
+    var none = p.rows.filter(function(r){ return !r[0]; }).length;
+    if(none && !used) p.say.push("アドレスの無い児童が" + none + "人いる（係に選べない。後から「名簿」シートに入れられる）");
+    p.sig = JSON.stringify([year, past, used, p.copy, p.rows]);
+    return p;
+  }
+  if(!sig){ var see = plan(); return {v:API_VER, say:see.say, stop:see.stop, sig:see.stop ? "" : see.sig}; }
+  P.lock(function(){
+    var p = plan();
+    if(p.stop) throw new Error(p.stop);
+    if(p.sig !== sig) throw new Error("見せた後に、名簿か記録が変わりました。もう一度「内容を確かめる」を押してください。");
+    p.copy.forEach(function(n){ P.replace(n + "_" + p.past, P.rows(n)); });
+    p.copy.forEach(function(n){ if(P.tail(n + "_" + p.past, 100000).length !== P.rows(n).length) throw new Error("「" + n + "」の控えを確かめられなかったので、入れ替えていません。もう一度押してください。"); });
+    p.clear.forEach(function(n){ P.replace(n, []); });
+    P.replace("名簿", p.rows);
+    P.cacheDel("years");
+    log("年度替わり", p.year + "年度 " + grade + "年" + cls + "組 " + p.rows.length + "人");
+  });
+  return apiSetup(1);
+}
 /* 転入生を名簿の終わりに足す。先に名簿シートへ書いてあった児童（番号と氏名が同じ）なら、日付だけを付ける。
    アドレスは8桁の数字だけでもよい。まだ無ければ空でよい（係には選べない） */
 function apiAddStudent(x){
