@@ -8,7 +8,7 @@ var IsoLook = (function(){
     tilt:["見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
     still:["動き", [[0, "動く"], [1, "動かない"]]],
     fade:["済んだ所", [[1, "薄くする"], [0, "そのまま"]]],
-    flip:["座席の向き", [[0, "黒板が上"], [1, "黒板が下（教卓から）"]]]
+    flip:["見る向き", [[0, "児童視点"], [1, "教師視点"]]]   /* 児童＝黒板が奥／教師＝黒板が手前。よく切り替えるので、座席の上の帯に出す */
   };
   var now = {form:"table", once:"table", look:"clay", turn:15, tilt:50, still:0, fade:1, flip:0};
   function load(){
@@ -25,9 +25,9 @@ var IsoLook = (function(){
     return '<div class="chips">' + LISTS[key][1].map(function(x){
       return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>';
   }
-  /* 立体の見た目を選ぶ欄。右の「表示」の中に置く */
-  function html(room){
-    return ["look", "turn", "tilt", "still"].concat(room ? ["flip"] : []).map(function(k){
+  /* 立体の見た目を選ぶ欄。右の「表示」の中に置く。座席の見る向きは、座席の上の帯に置く */
+  function html(){
+    return ["look", "turn", "tilt", "still"].map(function(k){
       return '<div class="field" role="group" aria-label="' + LISTS[k][0] + '">' + LISTS[k][0] + picks(k) + '</div>'; }).join("");
   }
   function opt(o){ ["look", "turn", "tilt"].forEach(function(k){ o[k] = now[k]; }); o.still = !!now.still; return o; }
@@ -38,7 +38,7 @@ var IsoLook = (function(){
    list＝番号順に台を1〜4枚／room＝教室の席の形に1枚。
    once は「一回切り」の置き方：板が児童ごとでなく提出物ごと（縦の列）になり、台は1枚のまま縦に送る */
 var IsoDay = (function(){
-  var GAP = 54, HEAD = 56;
+  var GAP = 54, HEAD = 56, ROW = 62;
   function fitSize(s, room, most){ return Math.min(most, Math.floor(room / Math.max(1, Array.from(s).length) * 10) / 10); }
   /* 苗字だけで区別がつく児童は苗字だけにする（字を大きくするため） */
   function shortNames(roster){
@@ -73,9 +73,10 @@ var IsoDay = (function(){
     return out || [s];
   }
   /* m＝{roster:[{no,name}], items:[{slot,name,color}], state(no, slot)} */
-  function keys(m, r, x, y, gap){
+  /* cols を渡すと折る。段の間は ROW（前の段のキーの立ち上がりが、後ろのキーにかぶらない幅） */
+  function keys(m, r, x, y, gap, cols){
     return m.items.map(function(it, i){
-      return {id:r.no + ":" + it.slot, x:x + i * gap, y:y, c:it.color || "yellow", label:r.no + "番 " + r.name + " " + it.name, state:m.state(r.no, it.slot)};
+      return {id:r.no + ":" + it.slot, x:x + (cols ? i % cols : i) * gap, y:y + (cols ? Math.floor(i / cols) : 0) * ROW, c:it.color || "yellow", label:r.no + "番 " + r.name + " " + it.name, state:m.state(r.no, it.slot)};
     });
   }
   function list(m){
@@ -133,38 +134,38 @@ var IsoDay = (function(){
   }
   /* seats＝[[番号, 横, 縦], …]（縦は大きいほど後ろ）。flip＝教卓から見た向き。席の無い児童は一番後ろの列に並べる */
   function room(m, seats, flip){
-    var names = shortNames(m.roster), R = 50, W = Math.max(112, 9 + m.items.length * R), D = 90, G = 4, pos = {};
+    var names = shortNames(m.roster), R = 50, G = 4, pos = {}, best = null, c;
     seats.forEach(function(s){ pos[s[0]] = [s[1], s[2]]; });
     var sat = m.roster.filter(function(r){ return pos[r.no]; }), rest = m.roster.filter(function(r){ return !pos[r.no]; });
-    /* 机どうしが重ならない一番小さい縮尺。まず横、次に、横で離れていない組を縦で離す */
-    var sx = W / 200, sy = D / 200;
     function each(f){ sat.forEach(function(a, i){ sat.slice(i + 1).forEach(function(b){ var p = pos[a.no], q = pos[b.no]; f(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])); }); }); }
-    each(function(dx, dy){ if(dy < 30 && dx > 0) sx = Math.max(sx, (W + G) / Math.max(30, dx)); });
-    each(function(dx, dy){ if(dx * sx < W + G - .1 && dy > 0) sy = Math.max(sy, (D + G) / Math.max(10, dy)); });
-    /* 通路は、班の切れ目が分かる幅（14）まで詰める。その分、キーが大きくなる */
-    function squeeze(i, scale, pitch){
-      var to = {}, last = null, at = 0;
-      sat.map(function(r){ return pos[r.no][i]; }).sort(function(a, b){ return a - b; }).forEach(function(v){
-        if(last !== null) at += Math.min((v - last) * scale, pitch + 14);
-        to[v] = at; last = v;
-      });
-      return to;
+    /* キーを1段に c 個ずつ並べた時の置き方。
+       席替えで決めた間隔のまま描く。横と縦は同じ縮尺で、通路も詰めない（間隔は、席替えで決めた教室の形そのもの）。
+       縮尺は、机どうしが重ならない一番小さい物。席替えの机は横80・奥行き60。机どうしが重なった記録では、机半分より詰まった分は重ねて描く */
+    function plan(c){
+      var W = Math.max(112, 9 + c * R), D = 90 + (Math.ceil(m.items.length / c) - 1) * ROW, s = 0, deep = 1e9;
+      each(function(dx, dy){ s = Math.max(s, Math.min((W + G) / Math.max(40, dx), (D + G) / Math.max(30, dy))); });
+      s = s || (W + G) / 80;
+      /* 板の奥行きも机に合わせて伸ばす（伸ばさないと、前後の間だけが広く見える）。後ろの机には重ねない */
+      each(function(dx, dy){ if(dx * s < W + G - .1) deep = Math.min(deep, dy * s - G); });
+      D = Math.max(D, Math.min(60 * s - G, deep));
+      var put = sat.map(function(r){ return {r:r, x:pos[r.no][0] * s, y:pos[r.no][1] * s}; });
+      var xs = put.map(function(p){ return p.x; }), ys = put.map(function(p){ return p.y; });
+      var x0 = Math.min.apply(0, xs), y0 = Math.min.apply(0, ys), y1 = Math.max.apply(0, ys), w = Math.max.apply(0, xs) - x0 + W + 20;
+      var per = Math.max(1, Math.floor((w - 20 + G) / (W + G)));
+      rest.forEach(function(r, i){ put.push({r:r, x:x0 + (i % per) * (W + G), y:y1 + (1 + Math.floor(i / per)) * (D + G) + 16, out:true}); });
+      y1 = Math.max.apply(0, put.map(function(p){ return p.y; }));
+      return {c:c, W:W, D:D, put:put, x0:x0, y0:y0, w:w, h:y1 - y0 + D + HEAD + 12};
     }
-    var tx = squeeze(0, sx, W + G), ty = squeeze(1, sy, D + G);
-    var put = sat.map(function(r){ return {r:r, x:tx[pos[r.no][0]], y:ty[pos[r.no][1]]}; });
-    var x0 = Math.min.apply(0, put.map(function(p){ return p.x; })), x1 = Math.max.apply(0, put.map(function(p){ return p.x; }));
-    var y0 = Math.min.apply(0, put.map(function(p){ return p.y; })), y1 = Math.max.apply(0, put.map(function(p){ return p.y; }));
-    var per = Math.max(1, Math.floor((x1 - x0 + W + G) / (W + G)));
-    rest.forEach(function(r, i){ put.push({r:r, x:x0 + (i % per) * (W + G), y:y1 + (1 + Math.floor(i / per)) * (D + G) + 16, out:true}); });
-    y1 = Math.max.apply(0, put.map(function(p){ return p.y; }));
-    var w = x1 - x0 + W + 20, h = y1 - y0 + D + HEAD + 12;
+    /* 横長の画面にいちばん大きく入る段の分け方を選ぶ。キーを折ると板が机の形に近づき、間隔を保ったまま全体が縮む */
+    for(c = m.items.length || 1; c >= Math.min(2, m.items.length || 1); c--){ var t = plan(c); if(!best || Math.max(t.w, t.h * 1.5) < Math.max(best.w, best.h * 1.5) - 1) best = t; }
+    var W = best.W, D = best.D, put = best.put, x0 = best.x0, y0 = best.y0, w = best.w, h = best.h;
     return function(){
       return {boards:[{x:0, y:0, w:w, d:h, texts:[{x:w / 2, y:flip ? h - 20 : 21, z:18, t:"黒　板"}],
         strips:put.map(function(p){
           var x = p.x - x0 + 10, y = p.y - y0 + HEAD, nm = names[m.roster.indexOf(p.r)];
           if(flip){ x = w - x - W; y = h - y - D; }
           return {x:x, y:y, w:W, d:D, texts:[{x:16, y:14, z:13, t:p.r.no}, {x:W / 2 + 8, y:14, z:fitSize(nm, W - 40, 19), t:nm}],
-            keys:keys(m, p.r, (W - m.items.length * R + R - Iso.KEY) / 2, 38, R)};
+            keys:keys(m, p.r, (W - best.c * R + R - Iso.KEY) / 2, 38, R, best.c)};
         }).sort(function(a, b){ return a.y - b.y || a.x - b.x; })}]};
     };
   }

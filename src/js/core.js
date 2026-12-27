@@ -1,37 +1,21 @@
 /* 共通の道具：サーバ呼び出し・文字の逃がし・音・トースト */
 
-/* 画面が期待するサーバの版。gas/Api.gs の API_VER と数を揃える。
-   デプロイはファイル一式の手貼りなので、片方だけ古いまま動き続けることがある。
-   応答の v が合わなければ、両画面に「貼り直してほしい」帯を出す */
-var WANT_VER = 7;
-var _verWarned = false;
-/* files: 古いと分かったファイルの名前（分からなければ省く）。名前が後から分かったら、帯の文を差し替える */
-function verWarn(files){
-  var named = !!(files && files.length);
-  if(_verWarned && !named) return;
-  _verWarned = true;
-  var shown = $(".verwarn"); if(shown) shown.remove();
-  var staff = typeof BOOT !== "undefined" && BOOT.role === "staff";
+/* 上の帯。text＝文、url＝あれば「開き直す」を付ける */
+function topBar(text, url){
+  if($(".verwarn")) return;
   var d = document.createElement("div");
   d.className = "verwarn";
   d.setAttribute("role", "alert");
-  d.innerHTML = icon("alert") + "<span>" + esc(staff
-    ? (named ? files.join("・") + " が古いままです。" : "サーバと画面のファイルの版が合っていません。")
-      + "Index.html・Api.gs・Domain.gs・Gate.gs・Platform.gs の5つを貼り直し、新しいバージョンでデプロイしてください。"
-    : "アプリの ばんが あっていません。先生に つたえてください。") + "</span>";
+  d.innerHTML = icon("alert") + "<span>" + esc(text) + "</span>" + (url ? '<a class="btn" target="_top" href="' + esc(url) + '">開き直す</a>' : "");
   document.body.appendChild(d);
 }
-/* strict: API の応答は新しい版なら必ず v を持つ。v が無い・違う = 古い .gs が
-   残っている（新しい Index.html だけ貼り直したとき）ので、どちらも帯を出す。
-   BOOT は緩く（v が数値のときだけ比べる。デモ版は ?ver= を付けなければ v が無いのが正しい） */
-function verCheck(r, strict){
-  if(!(r && typeof r === "object")) return;
-  if(r.v !== WANT_VER && (typeof r.v === "number" || strict)) verWarn();
+/* 画面が古すぎて、同じ版のサーバ側が用意できない時（gas/Loader.gs の HW_AGAIN）。自動では開き直さない（書きかけが消える）。係の未送信の印は端末に残っていて、開き直すと送られる */
+function newCheck(err){
+  if(!/新しくなりました/.test(String(err && err.message || err))) return;
+  var staff = BOOT.role === "staff";
+  topBar(staff ? "宿題チェックが新しくなりました。" : "あたらしく なりました。ひらきなおしてください。", BOOT.url ? BOOT.url + (BOOT.view === "teacher" ? "?view=teacher" : "") : "");
 }
 
-/* サーバに古いままのファイルがないかを聞く。読み込みに失敗した時に呼ぶ */
-function fileCheck(){ return call("apiFiles").then(function(r){ oldCheck(r); }).catch(function(){}); }
-function oldCheck(r){ if(r && r.old && r.old.length) verWarn(r.old); }
 /* 読み込めなかった時に「読み込み中」の代わりに出す。わけを添え、そのまま伝えてもらえるようにする */
 function troubleHtml(err, btn){
   var raw = String(err && err.message || err || "").replace(/^Error:\s*/, "").slice(0, 200), t = errText(err);
@@ -39,14 +23,12 @@ function troubleHtml(err, btn){
     + (raw ? '<p class="note">わけ：' + esc(raw) + '</p>' : '') + '</div>';
 }
 
+/* 本番は、読み込み係の hwCall に画面の版を付けて頼む。デモは版が無く、関数をそのまま呼ぶ */
 function call(name){
   var args = Array.prototype.slice.call(arguments, 1);
   return new Promise(function(resolve, reject){
-    var r = google.script.run.withSuccessHandler(function(v){ verCheck(v, true); resolve(v); })
-      .withFailureHandler(reject);
-    /* 古い Api.gs には新しい関数が無い */
-    if(typeof r[name] !== "function"){ verWarn(); reject(new Error("サーバに " + name + " がありません")); return; }
-    r[name].apply(r, args);
+    var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(function(err){ newCheck(err); reject(err); });
+    if(BOOT.rel) r.hwCall(BOOT.rel, name, args); else r[name].apply(r, args);
   });
 }
 function errText(err){

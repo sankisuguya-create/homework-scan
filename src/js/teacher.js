@@ -76,7 +76,6 @@ var Teacher = (function(){
     var box = active && root && $(".empty-msg.loading", root);
     if(!box) return false;
     box.outerHTML = troubleHtml(err, '<button class="btn" data-t="retry">' + icon("sync") + 'もう一度読む</button>');
-    fileCheck();
     return true;
   }
   window.addEventListener("unhandledrejection", function(e){ trouble(e.reason); });   /* 届いた後、描く時の失敗 */
@@ -149,7 +148,7 @@ var Teacher = (function(){
   function sendOpenLog(){
     if(homeOpened) return;
     homeOpened = true;
-    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").then(oldCheck).catch(function(){}); }, 1200);
+    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").catch(function(){}); }, 1200);
   }
   function loadHome(raw){
     loading();
@@ -349,7 +348,7 @@ var Teacher = (function(){
   function dayViewHtml(some){
     var form = dayForm(), room = form === "room";
     return '<div class="field" role="group" aria-label="表の形">表の形' + IsoLook.picks("form") + '</div>'
-      + (form === "table" ? '<div class="field" role="group" aria-label="済んだ所">済んだ所' + IsoLook.picks("fade") + '</div>' : IsoLook.html(room))
+      + (form === "table" ? '<div class="field" role="group" aria-label="済んだ所">済んだ所' + IsoLook.picks("fade") + '</div>' : IsoLook.html())
       + '<p class="note">' + (form === "table" ? 'マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。' : '押すと○、もう一度で戻す。長く押すと △→忘→休。') + '押し終えて2秒たつと自動で保存します。</p>'
       + (room && some && seats && seats.length ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '')
       + DAY_CLOSE;
@@ -376,7 +375,8 @@ var Teacher = (function(){
     }
     $$('[data-iso="' + key + '"]', root).forEach(function(x){ x.setAttribute("aria-pressed", x === b); });
     if(key === "fade") $$("[data-settle]", root).forEach(function(x){ x.classList.toggle("settle", !!IsoLook.now.fade); });
-    else if(tab === "forms") Forms.relook(); else isoShow();
+    else if(tab === "forms") Forms.relook();
+    else if(key === "flip") isoMount(); else isoShow();
   }
   /* 印 → 立体の高さ。休と免除は、出した時と同じ「済んだ」に入る（ホームの未提出の数え方と同じ） */
   function isoState(c){
@@ -391,7 +391,7 @@ var Teacher = (function(){
     el.textContent = n ? "あと" + n + "人" : "全員そろいました";
   }
   function seatPasteHtml(){
-    return '<p class="note">ソシオメトリ分析のスプレッドシートで「席」シートを開き、全部を選んで（Ctrl＋A）コピーし、下に貼ってください。一番新しい席を使います。保存するのは番号と机の位置だけです。</p>'
+    return '<p class="note">席替えで決めた席は、校務盤を開くと自動で入ります。手で入れる時は、ソシオメトリ分析のスプレッドシートで「席」シートを開き、全部を選んで（Ctrl＋A）コピーし、下に貼ってください。一番新しい席を使います。保存するのは番号と机の位置だけです。</p>'
       + '<p class="note">Excel の席の表（前から行・左から列。マスは番号か氏名）も貼れます。</p>'
       + '<textarea id="seat-in" aria-label="席を貼る欄"></textarea>'
       + (seatErr ? '<p class="note" role="alert"><b>' + esc(seatErr) + '</b></p>' : '')
@@ -418,10 +418,15 @@ var Teacher = (function(){
       return;
     }
     if(form === "room" && !D.roster.some(function(r){ return seats.some(function(s){ return s[0] === r.no; }); })){ w.innerHTML = seatPasteHtml(); return; }
+    var room = form === "room";
+    w.innerHTML = (room ? '<div class="isobar"><div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div><span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span></div>' : '') + '<div id="iso"></div>';
+    isoMount();
+  }
+  /* 立体だけを描く。見る向きの切り替えでは、上の帯と画面の位置を動かさないよう、ここだけを描き直す */
+  function isoMount(){
     var model = {roster:D.roster, items:D.items.map(function(it){ return {slot:it.slot, name:it.name, color:D.slots[it.slot - 1].color}; }),
       state:function(no, slot){ return isoState(D.cells[no + ":" + slot]); }};
-    w.innerHTML = (form === "room" ? '<p class="isoorder">左から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</p>' : '') + '<div id="iso"></div>';
-    isoView = Iso.mount($("#iso", w), form === "room" ? IsoDay.room(model, seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
+    isoView = Iso.mount($("#iso", root), dayForm() === "room" ? IsoDay.room(model, seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
       tap:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, s === "on" || s === "rest" ? "" : "on"); return isoState(D.cells[id]); },
       hold:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, {doing:"forgot", forgot:"rest"}[s] || "doing"); return isoState(D.cells[id]); }
     }));

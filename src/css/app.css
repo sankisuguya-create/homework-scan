@@ -214,10 +214,11 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .mat .c .ic{width:26px;height:26px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:14px 26px;border-radius:var(--r);font-size:22px;font-weight:700;z-index:80;display:flex;gap:10px;align-items:center}
 .toast.ng{background:var(--warn);color:var(--ink)}
-/* サーバと画面の版ずれ警告（API_VER / WANT_VER）。見逃せないので上端に張り付ける */
+/* 画面・読み込み係が古い時の知らせ（core.js の topBar）。見逃せないので上端に張り付ける */
 .verwarn{position:fixed;top:0;left:0;right:0;z-index:99;background:var(--warn);color:var(--ink);
   display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 20px;
   font-size:24px;font-weight:800;border-bottom:var(--line);text-align:center}
+.verwarn .btn{text-decoration:none;color:var(--ink)}
 .verwarn .ic{width:32px;height:32px;flex:none}
 .empty-msg{border:3px dashed var(--ink);border-radius:var(--r);padding:20px;font-size:22px;font-weight:700}
 
@@ -443,7 +444,9 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher.wide .mat .num{width:36px;text-align:right}.teacher.wide .mat .mname{width:140px;text-align:left}
 .teacher.wide .mat .mname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .teacher.wide .mat .c{min-width:0;height:48px;gap:0;font-size:22px}.teacher.wide .mat .c small{font-size:12px}
-.isoorder{margin:0 0 4px;font-size:15px;font-weight:700}
+/* 立体の座席の帯：見る向きと、キーの並び順 */
+.isobar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:0 0 4px;font-size:15px;font-weight:700}
+.isobar .isoform{display:flex;gap:8px}.isobar .pick{min-height:48px;width:104px;justify-content:center;font-size:16px;padding:0 8px}
 @media (min-width:901px){
   .teacher.wide{height:100vh;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
   .teacher.wide .tbar{flex:none}

@@ -150,7 +150,7 @@ var Helper = (function(){
     if(openedSent) return;
     openedSent = true;
     setTimeout(function(){
-      if(active) call("apiLogOpen", "helper").then(oldCheck).catch(function(){});
+      if(active) call("apiLogOpen", "helper").catch(function(){});
     }, 1500);
   }
   function sync(){
@@ -168,7 +168,6 @@ var Helper = (function(){
     }, function(err){
       busy = false;
       if(last || !active || closedNow()) return;   /* 表が出ている時は、上の「つながっていません」で知らせる */
-      if(!failed) fileCheck();
       failed = err; root.innerHTML = failedHtml();
     });
   }

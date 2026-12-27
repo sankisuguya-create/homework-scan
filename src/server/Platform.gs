@@ -5,8 +5,6 @@
    デモ版と手元の検査は、同じ名前の P を別に用意して Api.gs を動かす
    （src/js/mock-platform.js、tests/harness.js）。
 ================================================================== */
-/* このファイルの版。Api.gs の API_VER と同じ数にする（貼り忘れを画面の帯で知らせるため） */
-var PLATFORM_VER = 7;
 
 var P = (function(){
 
@@ -232,15 +230,14 @@ var P = (function(){
           who:function(){ return Gate.checkAny(); }};
 })();
 
-/* 最初に1回、Apps Script エディタから実行する。表を全部作る。 */
-function setupSheets(){
+/* 足りない表を作る。読み込み係の hwCheck（配る人がエディタで動かす）が呼ぶ */
+function hwTables_(){
   try{ P.cacheDel("schema:v2"); }catch(err){}
   Object.keys(Domain.SCHEMA).forEach(function(name){ P.rows(name); });
   P.markSchemaVerified();
   var first = SpreadsheetApp.getActive().getSheetByName("シート1");
   if(first && first.getLastRow() === 0 && SpreadsheetApp.getActive().getSheets().length > 1)
     SpreadsheetApp.getActive().deleteSheet(first);
-  try { ensureIcon_(); } catch (e) { console.log("タブのアイコンを作れなかった: " + e.message); }
 }
 
 /* ------------------------------------------------------------------
@@ -248,16 +245,19 @@ function setupSheets(){
    名簿はページに埋め込まない（ページの控えとして端末に残さないため）。
    画面が開いてから apiToday で取り、サーバが時刻・休業日・欠席を見て渡すか決める。
 ------------------------------------------------------------------ */
-function doGet(e){
+var HW_NEED = 1;   /* 要る読み込み係の版（gas/Loader.gs の HW_LOADER）。足りない時は、先生の画面に「貼り直してください」が出る */
+function hwOpen_(e){
   var w = Gate.who();
   if(w.role === "none") return Gate.denyPage(w);
-  var q = (e && e.parameter) || {};
+  var q = (e && e.parameter) || {}, url = "";
   var view = (w.role === "staff" && q.view === "teacher") ? "teacher" : "helper";
-  var boot = {view:view, role:w.role, v:API_VER};
-  var t = HtmlService.createTemplateFromFile("Index");
-  t.boot = JSON.stringify(boot);
-  return withIcon_(t.evaluate()
+  try{ url = ScriptApp.getService().getUrl() || ""; }catch(err){}
+  /* rel＝この画面の版。画面からの呼び出しに付け、同じ版のサーバ側で動かす。url＝開き直す時の行き先 */
+  var boot = {view:view, role:w.role, v:API_VER, rel:HW_NOW.ver, url:url, old:HW_LOADER < HW_NEED};
+  var out = HtmlService.createHtmlOutput(HW_NOW.text["Index.html"].replace("<?!= boot ?>", function(){ return JSON.stringify(boot).replace(/</g, "\\u003c"); }))
     .setTitle("宿題チェック")
     .addMetaTag("viewport", "width=device-width, initial-scale=1")
-    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL));
+    .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
+  try{ out.setFaviconUrl("https://cdn.jsdelivr.net/gh/" + HW_REPO + "@" + HW_NOW.ver + "/icon.png"); }catch(err){ /* アイコンが無くても開く */ }
+  return out;
 }
