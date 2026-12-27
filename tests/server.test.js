@@ -176,7 +176,7 @@ console.log("■ 係が名前をタップして休みを切り替える（apiMar
   ok("今日の欠席も残る", s.P.rows("欠席").some(x => x[0] === st.date && Number(x[1]) === 2), s.P.rows("欠席"));
 }
 
-console.log("■ 版ずれ検知（API_VER）と応答の棚卸し");
+console.log("■ 応答の版（API_VER）と棚卸し");
 {
   const s = fresh();
   ok("apiToday は版番号を返す", s.apiToday().v === s.API_VER, s.apiToday().v);
@@ -184,14 +184,9 @@ console.log("■ 版ずれ検知（API_VER）と応答の棚卸し");
   ok("apiTeacherDay も", s.apiTeacherDay("").v === s.API_VER);
   ok("apiSetup も", s.apiSetup().v === s.API_VER);
   ok("apiStats も", s.apiStats().v === s.API_VER);
-  const src = n => require("fs").readFileSync(__dirname + "/../" + n, "utf8"), num = (n, k) => Number((new RegExp("^var " + k + " = (\\d+);", "m").exec(src(n)) || [])[1]);
-  const vers = [num("gas/Domain.gs", "DOMAIN_VER"), num("gas/Gate.gs", "GATE_VER"), num("gas/Platform.gs", "PLATFORM_VER"), num("src/js/core.js", "WANT_VER")];
-  ok("5つのファイルの版の数がそろっている", vers.every(v => v === s.API_VER), vers);
-  ok("そろっていれば、古いファイルは無い", s.apiFiles().old.length === 0 && s.apiLogOpen("helper").old.length === 0);
-  { const o = fresh(); o.DOMAIN_VER = undefined; o.PLATFORM_VER = 5; o.Domain = o.P = o.Gate = null;
-    ok("古いファイルの名前を、ほかが壊れていても返す", o.apiFiles().old.join() === "Domain.gs,Platform.gs", o.apiFiles()); }
+  const src = n => require("fs").readFileSync(__dirname + "/../" + n, "utf8");
   const names = /\["apiToday"[\s\S]*?\]/.exec(src("src/js/mock-run.js"))[0].match(/api\w+/g);
-  ok("画面が呼ぶ関数は、すべて function で宣言されている", names.every(n => new RegExp("^function " + n + "\\(", "m").test(src("gas/Api.gs"))), names);
+  ok("画面が呼ぶ関数は、すべて function で宣言されている", names.every(n => new RegExp("^function " + n + "\\(", "m").test(src("src/server/Api.gs"))), names);
   const lg = s.apiLogs();
   ok("apiLogs は {v, list} の形", lg.v === s.API_VER && Array.isArray(lg.list), lg);
   ok("係の応答に未使用の now は無い", s.apiToday().now === undefined);
@@ -585,7 +580,7 @@ console.log("■ 欠席・休業日の係には名簿を送らない");
   ok("先生は閉じている日も開ける", s.apiToday().date === "2026-09-29");
   ok("読めない日付・逆の時刻は保存しない", /冬休み/.test(throws(() => set({breaks:[["冬休み", "12/26", ""]]})) || "") && /後にして/.test(throws(() => set({to:400})) || "")
      && /ほかに閉じる日/.test(throws(() => set({days:"あした"})) || "") && s.apiSetup().settings.open.to === 600);
-  ok("ページに名簿を埋め込まない", !/hstate|boot\.init/.test(require("fs").readFileSync(__dirname + "/../gas/Platform.gs", "utf8").split("function doGet")[1]));
+  ok("ページに名簿を埋め込まない", !/hstate|boot\.init/.test(require("fs").readFileSync(__dirname + "/../src/server/Platform.gs", "utf8").split("function doGet")[1]));
 }
 
 console.log("■ 係の画面の見た目（先生が選び、係の端末すべてに届く）");

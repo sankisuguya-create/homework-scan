@@ -1,0 +1,41 @@
+# 自動更新：main に入ったら検査を通し、配る物（dist/auto・icon.png）が変わっていれば release.json（版と指紋）を書く。
+# 学校の読み込み係（gas/Loader.gs）は、それを読んで10分ほどで新しい版にする。
+# つまり、PR のマージが「学校に出してよい」の承認になる。検査が落ちたら release.json は変わらず、学校は前の版のまま。
+name: release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+  release:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: release.json を書いて push
+        run: |
+          old=$(node -p "try{require('./release.json').ver}catch(e){''}")
+          if [ -n "$old" ] && git diff --quiet "$old" HEAD -- dist/auto icon.png; then echo "配る物は変わっていない"; exit 0; fi
+          node scripts/release.js "$GITHUB_SHA"
+          cat release.json
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add release.json
+          git commit -m "release.json を更新（${GITHUB_SHA::7}）[skip ci]"
+          # 検査の間に、ほかの変更が main に入っていてもよいように、取り込んでから送る
+          for i in 1 2 3; do git pull --rebase --quiet origin main && git push origin HEAD:main && exit 0; sleep 5; done
+          exit 1

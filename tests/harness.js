@@ -1,4 +1,4 @@
-/* サーバ側（gas/Domain.gs・gas/Api.gs）を、Google なしで node の中で動かす。
+/* サーバ側（src/server/ の Domain.gs・Api.gs）を、Google なしで node の中で動かす。
    シートの代わりに src/js/mock-platform.js の P を使う。 */
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const ROOT = path.join(__dirname, "..");
@@ -8,8 +8,8 @@ function load(opts){
   const sb = {console, Math, Date, JSON, Array, Object, String, Number, isFinite, RegExp, Error};
   sb.window = sb;
   vm.createContext(sb);
-  const files = ["gas/Domain.gs", "gas/Api.gs"];
-  if(opts.gate) files.unshift("gas/Gate.gs");
+  const files = ["src/server/Domain.gs", "src/server/Api.gs"];
+  if(opts.gate) files.unshift("src/server/Gate.gs");
   files.push("src/js/mock-platform.js");
   for(const f of files)
     vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), sb, {filename:f});

@@ -4,7 +4,7 @@
 (function(){
   var app = document.getElementById("app");
   var staff = BOOT.role === "staff";
-  verCheck(BOOT);   /* 貼り直した Index.html と古い .gs（またはその逆）を開いたときに帯を出す */
+  if(BOOT.old && staff) topBar("読み込み係が古いままです。配った人に、Loader.gs の貼り直しを頼んでください。");
 
   function helper(){ Teacher.unmount(); Helper.mount(app, {staff:staff, openTeacher:teacher}); }
   function teacher(){
