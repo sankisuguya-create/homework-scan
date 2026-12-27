@@ -56,16 +56,24 @@
 .iso-strip:is(:hover,:has(:focus-visible)){--qb:0}
 .iso-strip:is(:hover,:has(:focus-visible)) .iso-key[data-st="0"] .iso-mk:not(.iso-thin){opacity:.8}
 
-/* 縦に送る形。見出しは上に残り、台はその下を滑る */
+/* 縦に送る形。見出しは台をまたぐ橋の上に残り、台は橋の下の隙間を滑る */
 .iso-slide{position:relative;overflow:clip;margin:0 auto}
 .iso-slide>.iso-svg{position:absolute;left:0;top:0;margin:0;will-change:transform}
 .iso-off>*{display:none}
 .iso-stick{position:sticky;top:-8px;height:0;z-index:1;pointer-events:none}
 .iso-top-svg{margin:0;overflow:hidden}
+/* 橋と、橋の向こうは押せない（下に隠れたキーを押してしまわないように） */
+.iso-cover,.iso-plate,.iso-wall{pointer-events:auto}
 .iso-cover{fill:var(--g)}
-.iso-plate{fill:var(--bc);stroke:var(--e);stroke-opacity:.5}
-.iso-stick text{transition:opacity .2s}.iso-stick .iso-done{opacity:.48}
-.iso-all{--qb:1}.iso-all .iso-plate{fill:var(--g);stroke-opacity:.3}
+.iso-plate{fill:var(--rc);stroke:var(--e);stroke-opacity:.5}
+.iso-wall{fill:var(--rd);stroke:var(--e);stroke-opacity:.5}
+.iso-under{fill:#000;opacity:calc(var(--so)*.7)}
+.iso-head{transition:opacity .2s;outline:none}.iso-head.iso-done:not(:hover,:focus-visible){opacity:.48}
+.iso-head rect{fill:var(--e);fill-opacity:0}
+.iso-head[role]{cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+.iso-head[role] rect{pointer-events:auto}.iso-head[role]:hover rect{fill-opacity:.14}.iso-head[role]:active rect{fill-opacity:.32}
+.iso-head:focus-visible rect{stroke:var(--tx);stroke-width:3}
+.iso-all{--qb:1}.iso-all :is(.iso-plate,.iso-wall){fill:var(--g);stroke-opacity:.3}.iso-all .iso-under{opacity:0}
 
 /* 着せ替え。g＝地、b＝台、r＝板、その下がキーの色（面・側面・線） */
 .iso[data-look="clay"]{--g:#e6e3dc;--tx:#1f2328;--ok:#0033a0;--ng:#9a4a00;--e:#8f887a;--pit:#958c7c;--gy:#6a6a6a;--hs:#fff;--ho:.2;--hx:-4px;--hy:-3px;--so:.1;

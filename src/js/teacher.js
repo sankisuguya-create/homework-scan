@@ -55,17 +55,20 @@ var Teacher = (function(){
        デモ版の #selfcheck が src/js/selfcheck.js で機械計測する。
        表が長いタブは sticky の操作バー越しにスクロールする設計）
      ・児童の詳細カードは印刷が常用（1人/全員分。帯と表は app.css の print 用） */
-  function frame(body){
-    var g = groupOf(tab);
+  /* 表の画面（今日の表・一回切り）は .wide：上は帯1段だけにし、残りを全部、表に使う。
+     bar＝その帯に入れる、画面ごとの操作。ほかの設定・編集は、押した時だけ右の欄に出す */
+  function frame(body, bar){
+    var g = groupOf(tab), wide = tab === "day" || tab === "forms";
     lastTab[g[0]] = tab;
     var sub = g[3].length < 2 ? "" : '<div class="tabs" role="group" aria-label="' + g[2] + 'の画面">' + g[3].map(function(x){
       return '<button class="tab" data-tab="' + x[0] + '"' + (x[2] ? ' data-sview="' + x[2] + '"' : '') + ' aria-pressed="' + (tab === x[0] && (!x[2] || x[2] === statsView)) + '">' + x[1] + '</button>';
     }).join("") + '</div>';
-    root.innerHTML = '<div class="teacher" data-bg="' + esc(bgTheme) + '">'
+    root.innerHTML = '<div class="teacher' + (wide ? ' wide' : '') + '" data-bg="' + esc(bgTheme) + '">'
       + '<div class="tbar"><h1 class="sr">先生の画面</h1><nav class="tgroups" aria-label="系統">' + GROUPS.map(function(x){
           return '<button data-group="' + x[0] + '"' + (x === g ? ' aria-current="page"' : '') + '>' + icon(x[1]) + x[2] + '</button>'; }).join("") + '</nav>'
+      + (wide ? sub + '<div class="tslot">' + (bar || "") + '</div>' : '')
       + '<button class="btn" data-t="back">' + icon("back") + esc(opts.backLabel || "戻る") + '</button></div>'
-      + sub
+      + (wide ? '' : sub)
       + '<div class="tbody">' + body + '</div></div>';
   }
   /* 「読み込み中」のまま失敗したら、わけと「もう一度読む」に替える */
@@ -83,11 +86,11 @@ var Teacher = (function(){
     if(!active) return;
     paneStale = false;   /* 全面描き直しで品目欄の陳腐化も解消される */
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
-    if(tab === "day"){ if(!D) return loadDay(date); frame(dayHtml()); return isoShow(); }
+    if(tab === "day"){ if(!D) return loadDay(date); frame(dayHtml(), dayBarHtml()); return isoShow(); }
     if(tab === "tidy") return showTerm("tidy");
     if(tab === "forms"){
       frame('<div id="fv"></div>');
-      return Forms.mount($("#fv", root), function(err){ toast(errText(err), true); });
+      return Forms.mount($("#fv", root), $(".tslot", root), function(err){ toast(errText(err), true); });
     }
     if(tab === "stats" && statsView !== "table") return showTerm(statsView);
     if(tab === "stats") return ST ? frame(statsHtml()) : loadStats();
@@ -295,59 +298,66 @@ var Teacher = (function(){
   function dayHtml(){
     var onDay = {};
     D.items.forEach(function(it){ onDay[it.slot] = it.name; });
-    var minDate = Domain.yearStart(D.today);
-    var h = '<div class="sec"><div class="daynav">'
-      + '<button class="btn" data-t="prev"' + (D.date <= minDate ? " disabled" : "") + '>' + icon("left") + '前の日</button>'
-      + '<label class="d">' + esc(dateLabel(D.date, D.wd))
-      + '<input type="date" id="day-pick" aria-label="日付を選ぶ" value="' + esc(D.date) + '" min="' + esc(minDate) + '" max="' + esc(D.today) + '"></label>'
-      + '<button class="btn" data-t="next"' + (D.date >= D.today ? " disabled" : "") + '>次の日' + icon("right") + '</button>'
-      + (D.date !== D.today ? '<button class="btn" data-t="today">' + icon("calendar") + '今日</button>' : '')
-      + '</div></div>';
-
-    h += '<div class="sec"><h2>' + icon("paper") + 'この日の提出物</h2>'
-      + slotGrid(D.slots, onDay, false, "data-slot", "data-slotname")
-      + '<div class="line"><button class="btn primary" data-t="save-day">' + icon("save") + 'この日の提出物を決定</button></div></div>';
-
-    var abs = {}; D.absent.forEach(function(n){ abs[n] = true; });
-    h += '<div class="sec"><h2>' + icon("bed") + '欠席</h2>'
-      + '<p class="note">欠席にした児童は、係の画面ですべてのマスが「休」になります（提出として数えます）。</p>'
-      + (D.roster.length ? '<div class="chips">' + D.roster.map(function(r){
-          return '<button class="pick" data-abs="' + r.no + '" aria-pressed="' + !!abs[r.no] + '">'
-               + (abs[r.no] ? icon("bed") : '') + r.no + ' ' + esc(r.name) + '</button>';
-        }).join("") + '</div><div class="line"><button class="btn primary" data-t="save-abs">' + icon("save") + '欠席を保存</button></div>'
-        : '<div class="empty-msg">名簿がまだありません。「名簿と品目」で登録してください。</div>')
-      + '</div>';
-
-    h += '<div class="sec" id="daytbl"><h2>' + icon("check") + 'この日の表</h2>';
-    if(!D.items.length || !D.roster.length){
-      h += '<div class="empty-msg">この日は提出物がありません。</div></div>';
-      return h;
-    }
-    h += '<div class="line savebar"><span id="save-st" class="note">' + saveStText() + '</span>'
-      + '<button class="btn primary" data-t="save-marks"' + (tapPending.length ? '' : ' disabled') + '>' + icon("save") + '保存</button></div>'
-      + formPickHtml();
-    if(dayForm() !== "table") return h + '<div id="isowrap"></div></div>';
-    h += '<div class="isohead"><b id="iso-left" role="status"></b><span class="note">マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。押し終えて2秒たつか「保存」を押すと保存します。</span></div>'
-      + '<div data-settle' + (IsoLook.now.fade ? ' class="settle"' : '') + ' style="overflow-x:auto"><table class="tbl mat"><thead><tr><th class="num">番号</th><th>氏名</th>'
-      + D.items.map(function(it){ return '<th class="th-item' + tint(D.slots[it.slot - 1].color) + '"' + colAttr(it.slot) + '>' + icon(D.slots[it.slot - 1].icon) + ' ' + esc(it.name) + '</th>'; }).join("")
-      + '</tr></thead><tbody>' + D.roster.map(function(r){
-          return '<tr><td class="num">' + r.no + '</td><td>' + esc(r.name) + '</td>' + D.items.map(function(it){
-            var c = D.cells[r.no + ":" + it.slot] || {};
-            return '<td class="cellw"' + colAttr(it.slot) + '>' + matCell(r.no, it.slot, c) + '</td>';
+    var some = D.items.length && D.roster.length, h;
+    if(!D.roster.length) h = '<div class="empty-msg">名簿がまだありません。「名簿と品目」で登録してください。</div>';
+    else if(!D.items.length) h = '<div class="empty-msg">この日は提出物がありません。</div>';
+    else if(dayForm() !== "table") h = '<div id="isowrap"></div>';
+    else h = '<div data-settle class="matbox' + (IsoLook.now.fade ? ' settle' : '') + '">' + matParts().map(matHtml).join("") + '</div>';
+    var p = dayPanelNow();
+    return '<div class="dayv' + (p ? ' open' : '') + '"><div id="daytbl">' + h + '</div>' + (p ? '<div class="dayside">' + (p === "edit" ? dayEditHtml(onDay) : dayViewHtml(some)) + '</div>' : '') + '</div>';
+  }
+  /* 横に余りがあれば、名簿を2〜3つの表に割って並べる（全員が一度に見えるように） */
+  function matParts(){
+    var room = window.innerWidth - 16 - (dayPanelNow() && window.innerWidth > 900 ? 352 : 0), n = D.roster.length;
+    var k = Math.max(1, Math.min(3, Math.floor((room + 12) / (176 + D.items.length * 80 + 12)))), per = Math.ceil(n / k), out = [];
+    for(var i = 0; i < n; i += per) out.push(D.roster.slice(i, i + per));
+    return out;
+  }
+  function matHtml(part){
+    return '<table class="tbl mat" style="min-width:' + (176 + D.items.length * 80) + 'px"><thead><tr><th class="num">番</th><th class="mname">氏名</th>'
+      + D.items.map(function(it){ return '<th class="th-item' + tint(D.slots[it.slot - 1].color) + '"' + colAttr(it.slot) + '>' + esc(it.name) + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + part.map(function(r){
+          return '<tr><td class="num">' + r.no + '</td><td class="mname">' + esc(r.name) + '</td>' + D.items.map(function(it){
+            return '<td class="cellw"' + colAttr(it.slot) + '>' + matCell(r.no, it.slot, D.cells[r.no + ":" + it.slot] || {}) + '</td>';
           }).join("") + '</tr>';
-        }).join("") + '</tbody></table></div></div>';
-    return h;
+        }).join("") + '</tbody></table>';
+  }
+  /* 右の欄：edit＝提出物と欠席、view＝表の形と見た目、""＝出さない。提出物が無い日は、決める欄を初めから出す */
+  var dayPanel = "";
+  function dayPanelNow(){ return dayPanel || (D.roster.length && !D.items.length ? "edit" : ""); }
+  function dayBarHtml(){
+    var minDate = Domain.yearStart(D.today), p = dayPanelNow();
+    return '<div class="tday"><button class="tbtn" data-t="prev" aria-label="前の日"' + (D.date <= minDate ? " disabled" : "") + '>' + icon("left") + '</button>'
+      + '<label class="tbtn tdate">' + Number(D.date.slice(5, 7)) + "/" + Number(D.date.slice(8)) + '（' + esc(D.wd || Domain.weekday(D.date)) + '）'
+      + '<input type="date" id="day-pick" aria-label="日付を選ぶ" value="' + esc(D.date) + '" min="' + esc(minDate) + '" max="' + esc(D.today) + '"></label>'
+      + '<button class="tbtn" data-t="next" aria-label="次の日"' + (D.date >= D.today ? " disabled" : "") + '>' + icon("right") + '</button>'
+      + (D.date !== D.today ? '<button class="tbtn" data-t="today">今日</button>' : '') + '</div>'
+      + (D.items.length && D.roster.length ? '<p class="tst"><b id="iso-left" role="status"></b><span id="save-st">' + saveStText() + '</span></p>'
+        + '<button class="tbtn" data-t="save-marks"' + (tapPending.length ? '' : ' disabled') + '>保存</button>' : '')
+      + [["edit", "提出物・欠席"], ["view", "表示"]].map(function(x){ return '<button class="tbtn" data-t="day-' + x[0] + '" aria-expanded="' + (p === x[0]) + '">' + x[1] + '</button>'; }).join("");
+  }
+  function dayEditHtml(onDay){
+    var abs = {}; D.absent.forEach(function(n){ abs[n] = true; });
+    return '<h2>この日の提出物</h2>' + slotGrid(D.slots, onDay, false, "data-slot", "data-slotname")
+      + '<button class="btn primary" data-t="save-day">' + icon("save") + 'この日の提出物を決定</button>'
+      + (D.roster.length ? '<h2>欠席</h2><p class="note">係の画面ですべてのマスが「休」になります（提出として数えます）。</p><div class="chips">' + D.roster.map(function(r){
+          return '<button class="pick" data-abs="' + r.no + '" aria-pressed="' + !!abs[r.no] + '">' + (abs[r.no] ? icon("bed") : '') + r.no + ' ' + esc(r.name) + '</button>';
+        }).join("") + '</div><button class="btn primary" data-t="save-abs">' + icon("save") + '欠席を保存</button>' : '')
+      + (D.items.length ? DAY_CLOSE : '');
+  }
+  var DAY_CLOSE = '<button class="btn" data-t="day-close">閉じる</button>';
+  function dayViewHtml(some){
+    var form = dayForm(), room = form === "room";
+    return '<div class="field" role="group" aria-label="表の形">表の形' + IsoLook.picks("form") + '</div>'
+      + (form === "table" ? '<div class="field" role="group" aria-label="済んだ所">済んだ所' + IsoLook.picks("fade") + '</div>' : IsoLook.html(room))
+      + '<p class="note">' + (form === "table" ? 'マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。' : '押すと○、もう一度で戻す。長く押すと △→忘→休。') + '押し終えて2秒たつと自動で保存します。</p>'
+      + (room && some && seats && seats.length ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '')
+      + DAY_CLOSE;
   }
   /* ────────── 表の形：表・立体の名簿・立体の座席 ──────────
      この端末だけの設定（hs-iso）。描くのは iso.js、並べ方は isoday.js */
   var isoView = null, seats = null, seatsBusy = false, seatErr = "";
   function dayForm(){ return IsoLook.now.form; }
-  function formPickHtml(){
-    var form = '<div class="isoform" role="group" aria-label="表の形">' + IsoLook.picks("form") + '</div>';
-    return dayForm() === "table" ? '<div class="isorow">' + form + fadePickHtml() + '</div>' : form + IsoLook.html(dayForm() === "room");
-  }
-  /* ふつうの表：済んだ所を薄くするか（見た目は settle.css）。「一回切り」の表と共用 */
-  function fadePickHtml(){ return '<div class="isoform fadepick" role="group" aria-label="済んだ所"><span>済んだ所</span>' + IsoLook.picks("fade") + '</div>'; }
   /* 指した・選んだ児童の行だけ元の濃さに戻す。押してそろえた直後（just）は、行を離れるまで戻さない */
   var just = null;
   function hotRow(tr, tapped){
@@ -394,7 +404,7 @@ var Teacher = (function(){
     if(r && !r.seats.length) seatErr = "席を読み取れませんでした。「席」シート全体か、席の表を貼ってください。";
     if(seatErr){ toast(seatErr, true); return; }
     tcall("apiSaveSeats", r.seats).then(function(s){
-      seats = s.seats; isoShow();
+      seats = s.seats; if(dayPanelNow() === "view") show(); else isoShow();
       toast(r.seats.length + "人の席を決めました" + (r.unknown.length ? "。名簿に無いので入れなかったマス：" + r.unknown.slice(0, 5).join("・") : ""));
     });
   }
@@ -404,16 +414,13 @@ var Teacher = (function(){
     if(!w){ isoLeft(); return; }
     if(form === "room" && !seats){
       w.innerHTML = '<div class="empty-msg loading">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>';
-      if(!seatsBusy){ seatsBusy = true; tcall("apiSeats").then(function(r){ seatsBusy = false; seats = r.seats; if(tab === "day" && D) isoShow(); }, function(){ seatsBusy = false; }); }
+      if(!seatsBusy){ seatsBusy = true; tcall("apiSeats").then(function(r){ seatsBusy = false; seats = r.seats; if(tab === "day" && D){ if(dayPanelNow() === "view") show(); else isoShow(); } }, function(){ seatsBusy = false; }); }
       return;
     }
     if(form === "room" && !D.roster.some(function(r){ return seats.some(function(s){ return s[0] === r.no; }); })){ w.innerHTML = seatPasteHtml(); return; }
     var model = {roster:D.roster, items:D.items.map(function(it){ return {slot:it.slot, name:it.name, color:D.slots[it.slot - 1].color}; }),
       state:function(no, slot){ return isoState(D.cells[no + ":" + slot]); }};
-    w.innerHTML = '<div class="isohead"><b id="iso-left" role="status"></b>'
-      + (form === "room" ? '<span>左から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span>' : '')
-      + '<span class="note">押すと○、もう一度で戻す。長く押すと △→忘→休</span></div><div id="iso"></div>'
-      + (form === "room" ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '');
+    w.innerHTML = (form === "room" ? '<p class="isoorder">左から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</p>' : '') + '<div id="iso"></div>';
     isoView = Iso.mount($("#iso", w), form === "room" ? IsoDay.room(model, seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
       tap:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, s === "on" || s === "rest" ? "" : "on"); return isoState(D.cells[id]); },
       hold:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, {doing:"forgot", forgot:"rest"}[s] || "doing"); return isoState(D.cells[id]); }
@@ -453,7 +460,7 @@ var Teacher = (function(){
     if(tapFail && tapPending.length && !tapBusy)
       return "保存できていません " + tapPending.length + " マス（"
         + (tapFail <= RETRY_WAIT.length ? Math.round(RETRY_WAIT[tapFail - 1] / 1000) + "秒後にもう一度送ります" : "「保存」を押すと送ります") + "）";
-    return tapPending.length ? "未保存 " + tapPending.length + " マス（2秒後に保存）" : tapBusy ? "保存中<span class=\"ldots\" aria-hidden=\"true\"></span>" : "保存済み"; /* HTML を返す（保存中の点） */
+    return tapPending.length ? "未保存 " + tapPending.length + " マス" : tapBusy ? "保存中<span class=\"ldots\" aria-hidden=\"true\"></span>" : "保存済み"; /* HTML を返す（保存中の点） */
   }
   function saveStUpdate(){
     var el = $("#save-st", root), b = $('[data-t="save-marks"]', root);
@@ -1024,6 +1031,16 @@ var Teacher = (function(){
     if(t === "prev") return loadDay(Domain.addDays(D.date, -1));
     if(t === "next") return loadDay(Domain.addDays(D.date, 1));
     if(t === "today") return loadDay("");
+    if(/^day-/.test(t)){
+      var to = t.slice(4), box = $(".matbox", root), y = box ? box.scrollTop : 0;
+      dayPanel = to === "close" || dayPanelNow() === to ? "" : to;
+      show();
+      if((box = $(".matbox", root))) box.scrollTop = y;
+      var key = $('[data-t="' + t + '"]', root) || $('[data-t="day-view"]', root), side = $(".dayside", root);
+      if(key) key.focus({preventScroll:true});
+      if(side && dayPanel && window.innerWidth <= 900) side.scrollIntoView({block:"start"});
+      return;
+    }
     if(t === "save-day") return saveDay();
     if(t === "save-pane") return savePane(b.getAttribute("data-saveof"), b);
     if(t === "retry") return show();
