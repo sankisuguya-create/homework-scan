@@ -224,10 +224,11 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .mat .c .ic{width:26px;height:26px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:14px 26px;border-radius:var(--r);font-size:22px;font-weight:700;z-index:80;display:flex;gap:10px;align-items:center}
 .toast.ng{background:var(--warn);color:var(--ink)}
-/* サーバと画面の版ずれ警告（API_VER / WANT_VER）。見逃せないので上端に張り付ける */
+/* 画面・読み込み係が古い時の知らせ（core.js の topBar）。見逃せないので上端に張り付ける */
 .verwarn{position:fixed;top:0;left:0;right:0;z-index:99;background:var(--warn);color:var(--ink);
   display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 20px;
   font-size:24px;font-weight:800;border-bottom:var(--line);text-align:center}
+.verwarn .btn{text-decoration:none;color:var(--ink)}
 .verwarn .ic{width:32px;height:32px;flex:none}
 .empty-msg{border:3px dashed var(--ink);border-radius:var(--r);padding:20px;font-size:22px;font-weight:700}
 
@@ -861,7 +862,7 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 <body>
 <div id="app"></div>
 <script>
-var BOOT = (function(){var q = new URLSearchParams(location.search), h = location.hash;return {view: q.get("view") || (/teacher/.test(h) ? "teacher" : "helper"),        role: q.get("role") || (/helper/.test(h) ? "helper" : "staff"),        v: q.get("ver") != null ? +q.get("ver") : undefined};})();
+var BOOT = (function(){var q = new URLSearchParams(location.search), h = location.hash;return {view: q.get("view") || (/teacher/.test(h) ? "teacher" : "helper"),        role: q.get("role") || (/helper/.test(h) ? "helper" : "staff")};})();
 </script>
 <script>
 /* ==================================================================
@@ -883,8 +884,6 @@ var BOOT = (function(){var q = new URLSearchParams(location.search), h = locatio
        **最後の操作**で書きかわる（消えてから足すのではなく上書き）。
        集計では ○ と 休 を「提出」、忘・△・空白を「未提出」として数える。
 ================================================================== */
-/* このファイルの版。Api.gs の API_VER と同じ数にする（貼り忘れを画面の帯で知らせるため） */
-var DOMAIN_VER = 7;
 
 var Domain = (function(){
 
@@ -1494,20 +1493,10 @@ var Domain = (function(){
    Domain の値はすべて関数の中で使う */
 var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した分を受ける幅（分） */
 
-/* サーバ側の版。画面（src/js/core.js の WANT_VER）と数を揃える。
-   デプロイは Index.html＋.gs の手貼りなので、片方だけ古い組み合わせがあり得る。
-   api の応答と boot に v で載せ、ずれていたら画面側が警告を出す。
-   数を上げる時は DOMAIN_VER・GATE_VER・PLATFORM_VER・WANT_VER も同じ数にする（試験が確かめる） */
+/* やりとりの形の版。api の応答に v で載せ、一時保存した今日の状態（hstate）が前の形の時に捨てるのに使う。形を変えたら上げる。
+   開いたままの画面は、その画面の版のサーバ側で動く（gas/Loader.gs）。新旧が同じシートと一時保存を使うので、
+   列や表を変える時は、前の版でも読み書きできる形にする */
 var API_VER = 7;
-/* 貼り忘れて古いままの .gs の名前。ほかのファイルが壊れていても答えられるよう、
-   ここでは Domain・Gate・P を使わない。返すのはファイル名だけなので、だれが呼んでもよい */
-function apiFiles(){
-  var old = [];
-  if(typeof DOMAIN_VER === "undefined" || DOMAIN_VER !== API_VER) old.push("Domain.gs");
-  if(typeof GATE_VER === "undefined" || GATE_VER !== API_VER) old.push("Gate.gs");
-  if(typeof PLATFORM_VER === "undefined" || PLATFORM_VER !== API_VER) old.push("Platform.gs");
-  return {v:API_VER, old:old};
-}
 
 /* ── 関門 ───────────────────────────────── */
 /* 教職員、または「係」シートの児童（期限内）。どちらでもなければ例外 */
@@ -1862,7 +1851,7 @@ function apiLogOpen(kind){
   }else{
     try{ log("係の画面を開いた", "", who.email); }catch(err){}
   }
-  return {v:API_VER, ok:true, old:apiFiles().old};
+  return {v:API_VER, ok:true};
 }
 
 /* マスの状態を変える。events は端末に貯めた分をまとめて送ってくる。
@@ -2508,7 +2497,6 @@ function apiFormMove(id, to){
 <script>
 /* デモ版と手元の検査で使う P（Platform.gs の代わり）。
    表は配列のまま持ち、ブラウザでは localStorage に残す。 */
-var GATE_VER = API_VER, PLATFORM_VER = API_VER;   /* デモには Gate.gs と Platform.gs が無い */
 var P = (function(){
   var KEY = "homework-scan/demo-v6";
   var hasLS = (function(){ try{ return typeof localStorage !== "undefined" && !!localStorage; }catch(e){ return false; } })();
@@ -2740,7 +2728,7 @@ var google = {script: {run: (function(){
       withSuccessHandler: function(f){ return runner(f, ng); },
       withFailureHandler: function(f){ return runner(ok, f); }
     };
-    ["apiToday", "apiFiles", "apiLogOpen", "apiNetSeen", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
+    ["apiToday", "apiLogOpen", "apiNetSeen", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
      "apiSaveDay", "apiSaveDays", "apiTerm", "apiForms", "apiFormSave", "apiFormMark", "apiFormMove", "apiSetAbsent", "apiSetup", "apiSaveSlots",
      "apiSaveExemptions", "apiSaveSettings", "apiSaveHelperLook", "apiStats", "apiLogs", "apiSaveHelpers", "apiSaveMove", "apiAddStudent", "apiSeats", "apiSaveSeats"].forEach(function(name){
       r[name] = function(){
@@ -2878,38 +2866,22 @@ function icon(name, cls){
 }
 /* 共通の道具：サーバ呼び出し・文字の逃がし・音・トースト */
 
-/* 画面が期待するサーバの版。gas/Api.gs の API_VER と数を揃える。
-   デプロイはファイル一式の手貼りなので、片方だけ古いまま動き続けることがある。
-   応答の v が合わなければ、両画面に「貼り直してほしい」帯を出す */
-var WANT_VER = 7;
-var _verWarned = false;
-/* files: 古いと分かったファイルの名前（分からなければ省く）。名前が後から分かったら、帯の文を差し替える */
-function verWarn(files){
-  var named = !!(files && files.length);
-  if(_verWarned && !named) return;
-  _verWarned = true;
-  var shown = $(".verwarn"); if(shown) shown.remove();
-  var staff = typeof BOOT !== "undefined" && BOOT.role === "staff";
+/* 上の帯。text＝文、url＝あれば「開き直す」を付ける */
+function topBar(text, url){
+  if($(".verwarn")) return;
   var d = document.createElement("div");
   d.className = "verwarn";
   d.setAttribute("role", "alert");
-  d.innerHTML = icon("alert") + "<span>" + esc(staff
-    ? (named ? files.join("・") + " が古いままです。" : "サーバと画面のファイルの版が合っていません。")
-      + "Index.html・Api.gs・Domain.gs・Gate.gs・Platform.gs の5つを貼り直し、新しいバージョンでデプロイしてください。"
-    : "アプリの ばんが あっていません。先生に つたえてください。") + "</span>";
+  d.innerHTML = icon("alert") + "<span>" + esc(text) + "</span>" + (url ? '<a class="btn" target="_top" href="' + esc(url) + '">開き直す</a>' : "");
   document.body.appendChild(d);
 }
-/* strict: API の応答は新しい版なら必ず v を持つ。v が無い・違う = 古い .gs が
-   残っている（新しい Index.html だけ貼り直したとき）ので、どちらも帯を出す。
-   BOOT は緩く（v が数値のときだけ比べる。デモ版は ?ver= を付けなければ v が無いのが正しい） */
-function verCheck(r, strict){
-  if(!(r && typeof r === "object")) return;
-  if(r.v !== WANT_VER && (typeof r.v === "number" || strict)) verWarn();
+/* 画面が古すぎて、同じ版のサーバ側が用意できない時（gas/Loader.gs の HW_AGAIN）。自動では開き直さない（書きかけが消える）。係の未送信の印は端末に残っていて、開き直すと送られる */
+function newCheck(err){
+  if(!/新しくなりました/.test(String(err && err.message || err))) return;
+  var staff = BOOT.role === "staff";
+  topBar(staff ? "宿題チェックが新しくなりました。" : "あたらしく なりました。ひらきなおしてください。", BOOT.url ? BOOT.url + (BOOT.view === "teacher" ? "?view=teacher" : "") : "");
 }
 
-/* サーバに古いままのファイルがないかを聞く。読み込みに失敗した時に呼ぶ */
-function fileCheck(){ return call("apiFiles").then(function(r){ oldCheck(r); }).catch(function(){}); }
-function oldCheck(r){ if(r && r.old && r.old.length) verWarn(r.old); }
 /* 読み込めなかった時に「読み込み中」の代わりに出す。わけを添え、そのまま伝えてもらえるようにする */
 function troubleHtml(err, btn){
   var raw = String(err && err.message || err || "").replace(/^Error:\s*/, "").slice(0, 200), t = errText(err);
@@ -2917,14 +2889,12 @@ function troubleHtml(err, btn){
     + (raw ? '<p class="note">わけ：' + esc(raw) + '</p>' : '') + '</div>';
 }
 
+/* 本番は、読み込み係の hwCall に画面の版を付けて頼む。デモは版が無く、関数をそのまま呼ぶ */
 function call(name){
   var args = Array.prototype.slice.call(arguments, 1);
   return new Promise(function(resolve, reject){
-    var r = google.script.run.withSuccessHandler(function(v){ verCheck(v, true); resolve(v); })
-      .withFailureHandler(reject);
-    /* 古い Api.gs には新しい関数が無い */
-    if(typeof r[name] !== "function"){ verWarn(); reject(new Error("サーバに " + name + " がありません")); return; }
-    r[name].apply(r, args);
+    var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(function(err){ newCheck(err); reject(err); });
+    if(BOOT.rel) r.hwCall(BOOT.rel, name, args); else r[name].apply(r, args);
   });
 }
 function errText(err){
@@ -3215,7 +3185,7 @@ var Helper = (function(){
     if(openedSent) return;
     openedSent = true;
     setTimeout(function(){
-      if(active) call("apiLogOpen", "helper").then(oldCheck).catch(function(){});
+      if(active) call("apiLogOpen", "helper").catch(function(){});
     }, 1500);
   }
   function sync(){
@@ -3233,7 +3203,6 @@ var Helper = (function(){
     }, function(err){
       busy = false;
       if(last || !active || closedNow()) return;   /* 表が出ている時は、上の「つながっていません」で知らせる */
-      if(!failed) fileCheck();
       failed = err; root.innerHTML = failedHtml();
     });
   }
@@ -4055,7 +4024,7 @@ var Term = (function(){
     draw();
     call("apiTerm", range.from, range.to).then(function(r){ if(my === req){ take(r); draw(); } })
       .catch(function(err){ if(my !== req) return; hooks.fail(err);
-        if(el && el.isConnected) el.innerHTML = troubleHtml(err, '<button class="btn" data-vreload="1">もう一度読む</button>'); fileCheck(); });
+        if(el && el.isConnected) el.innerHTML = troubleHtml(err, '<button class="btn" data-vreload="1">もう一度読む</button>'); });
   }
   function save(){
     if(busy) return;
@@ -4360,7 +4329,7 @@ var Forms = (function(){
     call("apiForms").then(function(r){ if(my === req){ take(r); reorder(); draw(); } }).catch(function(err){
       if(my !== req) return;
       fail(err);
-      if(!F && el && el.isConnected){ el.innerHTML = troubleHtml(err, '<button class="btn" data-freload="1">もう一度読む</button>'); fileCheck(); }
+      if(!F && el && el.isConnected){ el.innerHTML = troubleHtml(err, '<button class="btn" data-freload="1">もう一度読む</button>'); }
     });
   }
   /* 溜めた印を送る。1本ずつ。失敗した印は未保存に戻して送り直す */
@@ -4975,7 +4944,6 @@ var Teacher = (function(){
     var box = active && root && $(".empty-msg.loading", root);
     if(!box) return false;
     box.outerHTML = troubleHtml(err, '<button class="btn" data-t="retry">' + icon("sync") + 'もう一度読む</button>');
-    fileCheck();
     return true;
   }
   window.addEventListener("unhandledrejection", function(e){ trouble(e.reason); });   /* 届いた後、描く時の失敗 */
@@ -5048,7 +5016,7 @@ var Teacher = (function(){
   function sendOpenLog(){
     if(homeOpened) return;
     homeOpened = true;
-    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").then(oldCheck).catch(function(){}); }, 1200);
+    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").catch(function(){}); }, 1200);
   }
   function loadHome(raw){
     loading();
@@ -6065,7 +6033,7 @@ var Teacher = (function(){
 (function(){
   var app = document.getElementById("app");
   var staff = BOOT.role === "staff";
-  verCheck(BOOT);   /* 貼り直した Index.html と古い .gs（またはその逆）を開いたときに帯を出す */
+  if(BOOT.old && staff) topBar("読み込み係が古いままです。配った人に、Loader.gs の貼り直しを頼んでください。");
 
   function helper(){ Teacher.unmount(); Helper.mount(app, {staff:staff, openTeacher:teacher}); }
   function teacher(){

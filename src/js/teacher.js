@@ -73,7 +73,6 @@ var Teacher = (function(){
     var box = active && root && $(".empty-msg.loading", root);
     if(!box) return false;
     box.outerHTML = troubleHtml(err, '<button class="btn" data-t="retry">' + icon("sync") + 'もう一度読む</button>');
-    fileCheck();
     return true;
   }
   window.addEventListener("unhandledrejection", function(e){ trouble(e.reason); });   /* 届いた後、描く時の失敗 */
@@ -146,7 +145,7 @@ var Teacher = (function(){
   function sendOpenLog(){
     if(homeOpened) return;
     homeOpened = true;
-    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").then(oldCheck).catch(function(){}); }, 1200);
+    setTimeout(function(){ if(active) call("apiLogOpen", "teacher").catch(function(){}); }, 1200);
   }
   function loadHome(raw){
     loading();
