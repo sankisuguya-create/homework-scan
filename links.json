@@ -1,4 +1,4 @@
 {
  "_": "相手ごとの、受け渡しの形の番号［受け取れる一番古い番号, いまの番号］。形を変えたら同じコミットで上げる（homeroom-tools/apps/update-board/docs/design.md）",
- "hub": [1, 1]
+ "hub": [1, 2]
 }
