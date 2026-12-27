@@ -940,4 +940,11 @@ console.log("■ 立体の座席の置き方（席替えの間隔のまま）");
     const r = see(seats, n, flip); ok(name + "・" + n + "品" + (flip ? "・教卓から" : "") + "：横も縦も同じ縮尺で、通路を詰めない。重ならず、板からはみ出さない", r.true2 && r.clear && r.inside && r.all, r); })));
 }
 
+/* 校務盤（homeroom-tools/apps/homeroom-hub）は、このアプリのシートを列の場所で直接読み書きする。links.json の _sheets は、その見出しの約束 */
+{
+  const want = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../links.json"), "utf8"))._sheets, real = load().Domain.SCHEMA;
+  Object.keys(want).forEach(k => ok("校務盤との約束：「" + k + "」の見出し（変える時は、先に校務盤を両方の形に対応させる）", JSON.stringify((real[k] || []).slice(0, want[k].length)) === JSON.stringify(want[k]), real[k]));
+  ok("校務盤との約束：年度の控えを作るシート", load().Domain.YEARLY.join() === "名簿,転入転出,免除,座席,品目", load().Domain.YEARLY);
+}
+
 done();
