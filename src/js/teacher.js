@@ -381,7 +381,7 @@ var Teacher = (function(){
     el.textContent = n ? "あと" + n + "人" : "全員そろいました";
   }
   function seatPasteHtml(){
-    return '<p class="note">ソシオメトリ分析のスプレッドシートで「席」シートを開き、全部を選んで（Ctrl＋A）コピーし、下に貼ってください。一番新しい席を使います。保存するのは番号と机の位置だけです。</p>'
+    return '<p class="note">席替えで決めた席は、校務盤を開くと自動で入ります。手で入れる時は、ソシオメトリ分析のスプレッドシートで「席」シートを開き、全部を選んで（Ctrl＋A）コピーし、下に貼ってください。一番新しい席を使います。保存するのは番号と机の位置だけです。</p>'
       + '<p class="note">Excel の席の表（前から行・左から列。マスは番号か氏名）も貼れます。</p>'
       + '<textarea id="seat-in" aria-label="席を貼る欄"></textarea>'
       + (seatErr ? '<p class="note" role="alert"><b>' + esc(seatErr) + '</b></p>' : '')
@@ -411,7 +411,7 @@ var Teacher = (function(){
     var model = {roster:D.roster, items:D.items.map(function(it){ return {slot:it.slot, name:it.name, color:D.slots[it.slot - 1].color}; }),
       state:function(no, slot){ return isoState(D.cells[no + ":" + slot]); }};
     w.innerHTML = '<div class="isohead"><b id="iso-left" role="status"></b>'
-      + (form === "room" ? '<span>左から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span>' : '')
+      + (form === "room" ? '<span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span>' : '')
       + '<span class="note">押すと○、もう一度で戻す。長く押すと △→忘→休</span></div><div id="iso"></div>'
       + (form === "room" ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '');
     isoView = Iso.mount($("#iso", w), form === "room" ? IsoDay.room(model, seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({

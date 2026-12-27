@@ -4789,7 +4789,7 @@ var IsoLook = (function(){
    list＝番号順に台を1〜4枚／room＝教室の席の形に1枚。
    once は「一回切り」の置き方：板が児童ごとでなく提出物ごと（縦の列）になり、台は1枚のまま縦に送る */
 var IsoDay = (function(){
-  var GAP = 54, HEAD = 56;
+  var GAP = 54, HEAD = 56, ROW = 62;
   function fitSize(s, room, most){ return Math.min(most, Math.floor(room / Math.max(1, Array.from(s).length) * 10) / 10); }
   /* 苗字だけで区別がつく児童は苗字だけにする（字を大きくするため） */
   function shortNames(roster){
@@ -4805,9 +4805,10 @@ var IsoDay = (function(){
     return [a.slice(0, cut).join(""), a.slice(cut).join("")].map(function(t, i){ return {x:x, y:21 + i * 17, z:fitSize(t, 51, 15), t:t}; });
   }
   /* m＝{roster:[{no,name}], items:[{slot,name,color}], state(no, slot)} */
-  function keys(m, r, x, y, gap){
+  /* cols を渡すと折る。段の間は ROW（前の段のキーの立ち上がりが、後ろのキーにかぶらない幅） */
+  function keys(m, r, x, y, gap, cols){
     return m.items.map(function(it, i){
-      return {id:r.no + ":" + it.slot, x:x + i * gap, y:y, c:it.color || "yellow", label:r.no + "番 " + r.name + " " + it.name, state:m.state(r.no, it.slot)};
+      return {id:r.no + ":" + it.slot, x:x + (cols ? i % cols : i) * gap, y:y + (cols ? Math.floor(i / cols) : 0) * ROW, c:it.color || "yellow", label:r.no + "番 " + r.name + " " + it.name, state:m.state(r.no, it.slot)};
     });
   }
   function list(m){
@@ -4858,38 +4859,38 @@ var IsoDay = (function(){
   }
   /* seats＝[[番号, 横, 縦], …]（縦は大きいほど後ろ）。flip＝教卓から見た向き。席の無い児童は一番後ろの列に並べる */
   function room(m, seats, flip){
-    var names = shortNames(m.roster), R = 50, W = Math.max(112, 9 + m.items.length * R), D = 90, G = 4, pos = {};
+    var names = shortNames(m.roster), R = 50, G = 4, pos = {}, best = null, c;
     seats.forEach(function(s){ pos[s[0]] = [s[1], s[2]]; });
     var sat = m.roster.filter(function(r){ return pos[r.no]; }), rest = m.roster.filter(function(r){ return !pos[r.no]; });
-    /* 机どうしが重ならない一番小さい縮尺。まず横、次に、横で離れていない組を縦で離す */
-    var sx = W / 200, sy = D / 200;
     function each(f){ sat.forEach(function(a, i){ sat.slice(i + 1).forEach(function(b){ var p = pos[a.no], q = pos[b.no]; f(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])); }); }); }
-    each(function(dx, dy){ if(dy < 30 && dx > 0) sx = Math.max(sx, (W + G) / Math.max(30, dx)); });
-    each(function(dx, dy){ if(dx * sx < W + G - .1 && dy > 0) sy = Math.max(sy, (D + G) / Math.max(10, dy)); });
-    /* 通路は、班の切れ目が分かる幅（14）まで詰める。その分、キーが大きくなる */
-    function squeeze(i, scale, pitch){
-      var to = {}, last = null, at = 0;
-      sat.map(function(r){ return pos[r.no][i]; }).sort(function(a, b){ return a - b; }).forEach(function(v){
-        if(last !== null) at += Math.min((v - last) * scale, pitch + 14);
-        to[v] = at; last = v;
-      });
-      return to;
+    /* キーを1段に c 個ずつ並べた時の置き方。
+       席替えで決めた間隔のまま描く。横と縦は同じ縮尺で、通路も詰めない（間隔は、席替えで決めた教室の形そのもの）。
+       縮尺は、机どうしが重ならない一番小さい物。席替えの机は横80・奥行き60。机どうしが重なった記録では、机半分より詰まった分は重ねて描く */
+    function plan(c){
+      var W = Math.max(112, 9 + c * R), D = 90 + (Math.ceil(m.items.length / c) - 1) * ROW, s = 0, deep = 1e9;
+      each(function(dx, dy){ s = Math.max(s, Math.min((W + G) / Math.max(40, dx), (D + G) / Math.max(30, dy))); });
+      s = s || (W + G) / 80;
+      /* 板の奥行きも机に合わせて伸ばす（伸ばさないと、前後の間だけが広く見える）。後ろの机には重ねない */
+      each(function(dx, dy){ if(dx * s < W + G - .1) deep = Math.min(deep, dy * s - G); });
+      D = Math.max(D, Math.min(60 * s - G, deep));
+      var put = sat.map(function(r){ return {r:r, x:pos[r.no][0] * s, y:pos[r.no][1] * s}; });
+      var xs = put.map(function(p){ return p.x; }), ys = put.map(function(p){ return p.y; });
+      var x0 = Math.min.apply(0, xs), y0 = Math.min.apply(0, ys), y1 = Math.max.apply(0, ys), w = Math.max.apply(0, xs) - x0 + W + 20;
+      var per = Math.max(1, Math.floor((w - 20 + G) / (W + G)));
+      rest.forEach(function(r, i){ put.push({r:r, x:x0 + (i % per) * (W + G), y:y1 + (1 + Math.floor(i / per)) * (D + G) + 16, out:true}); });
+      y1 = Math.max.apply(0, put.map(function(p){ return p.y; }));
+      return {c:c, W:W, D:D, put:put, x0:x0, y0:y0, w:w, h:y1 - y0 + D + HEAD + 12};
     }
-    var tx = squeeze(0, sx, W + G), ty = squeeze(1, sy, D + G);
-    var put = sat.map(function(r){ return {r:r, x:tx[pos[r.no][0]], y:ty[pos[r.no][1]]}; });
-    var x0 = Math.min.apply(0, put.map(function(p){ return p.x; })), x1 = Math.max.apply(0, put.map(function(p){ return p.x; }));
-    var y0 = Math.min.apply(0, put.map(function(p){ return p.y; })), y1 = Math.max.apply(0, put.map(function(p){ return p.y; }));
-    var per = Math.max(1, Math.floor((x1 - x0 + W + G) / (W + G)));
-    rest.forEach(function(r, i){ put.push({r:r, x:x0 + (i % per) * (W + G), y:y1 + (1 + Math.floor(i / per)) * (D + G) + 16, out:true}); });
-    y1 = Math.max.apply(0, put.map(function(p){ return p.y; }));
-    var w = x1 - x0 + W + 20, h = y1 - y0 + D + HEAD + 12;
+    /* 横長の画面にいちばん大きく入る段の分け方を選ぶ。キーを折ると板が机の形に近づき、間隔を保ったまま全体が縮む */
+    for(c = m.items.length || 1; c >= Math.min(2, m.items.length || 1); c--){ var t = plan(c); if(!best || Math.max(t.w, t.h * 1.5) < Math.max(best.w, best.h * 1.5) - 1) best = t; }
+    var W = best.W, D = best.D, put = best.put, x0 = best.x0, y0 = best.y0, w = best.w, h = best.h;
     return function(){
       return {boards:[{x:0, y:0, w:w, d:h, texts:[{x:w / 2, y:flip ? h - 20 : 21, z:18, t:"黒　板"}],
         strips:put.map(function(p){
           var x = p.x - x0 + 10, y = p.y - y0 + HEAD, nm = names[m.roster.indexOf(p.r)];
           if(flip){ x = w - x - W; y = h - y - D; }
           return {x:x, y:y, w:W, d:D, texts:[{x:16, y:14, z:13, t:p.r.no}, {x:W / 2 + 8, y:14, z:fitSize(nm, W - 40, 19), t:nm}],
-            keys:keys(m, p.r, (W - m.items.length * R + R - Iso.KEY) / 2, 38, R)};
+            keys:keys(m, p.r, (W - best.c * R + R - Iso.KEY) / 2, 38, R, best.c)};
         }).sort(function(a, b){ return a.y - b.y || a.x - b.x; })}]};
     };
   }
@@ -5278,7 +5279,7 @@ var Teacher = (function(){
     el.textContent = n ? "あと" + n + "人" : "全員そろいました";
   }
   function seatPasteHtml(){
-    return '<p class="note">ソシオメトリ分析のスプレッドシートで「席」シートを開き、全部を選んで（Ctrl＋A）コピーし、下に貼ってください。一番新しい席を使います。保存するのは番号と机の位置だけです。</p>'
+    return '<p class="note">席替えで決めた席は、校務盤を開くと自動で入ります。手で入れる時は、ソシオメトリ分析のスプレッドシートで「席」シートを開き、全部を選んで（Ctrl＋A）コピーし、下に貼ってください。一番新しい席を使います。保存するのは番号と机の位置だけです。</p>'
       + '<p class="note">Excel の席の表（前から行・左から列。マスは番号か氏名）も貼れます。</p>'
       + '<textarea id="seat-in" aria-label="席を貼る欄"></textarea>'
       + (seatErr ? '<p class="note" role="alert"><b>' + esc(seatErr) + '</b></p>' : '')
@@ -5308,7 +5309,7 @@ var Teacher = (function(){
     var model = {roster:D.roster, items:D.items.map(function(it){ return {slot:it.slot, name:it.name, color:D.slots[it.slot - 1].color}; }),
       state:function(no, slot){ return isoState(D.cells[no + ":" + slot]); }};
     w.innerHTML = '<div class="isohead"><b id="iso-left" role="status"></b>'
-      + (form === "room" ? '<span>左から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span>' : '')
+      + (form === "room" ? '<span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span>' : '')
       + '<span class="note">押すと○、もう一度で戻す。長く押すと △→忘→休</span></div><div id="iso"></div>'
       + (form === "room" ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '');
     isoView = Iso.mount($("#iso", w), form === "room" ? IsoDay.room(model, seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({

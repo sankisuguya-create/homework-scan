@@ -862,4 +862,26 @@ console.log("■ 立体の座席（番号と机の位置）");
   ok("係の児童は座席を読めない・変えられない", [() => s.apiSeats(), () => s.apiSaveSeats([[1, 0, 0]])].every(f => /先生/.test(throws(f) || "")));
 }
 
+console.log("■ 立体の座席の置き方（席替えの間隔のまま）");
+{
+  const src = require("fs").readFileSync(require("path").join(__dirname, "../src/js/isoday.js"), "utf8");
+  const Day = new Function("localStorage", "icon", "Iso", src + ";return IsoDay;")({getItem(){ return null; }}, () => "", {KEY:46});
+  const std = [], u = [];
+  for(let r = 0, n = 1; r < 5; r++) for(let c = 0; c < 6; c++) std.push([n++, 100 + (c >> 1) * 220 + (c % 2) * 80, 140 + (r >> 1) * 220 + (r % 2) * 100]);
+  for(let i = 0; i < 16; i++) u.push([i + 1, (i < 8 ? 60 : 900) + (i % 2) * 80, 100 + ((i % 8) >> 1) * 100]);
+  for(let i = 0; i < 14; i++) u.push([i + 17, 220 + (i % 7) * 90, 560 + (i / 7 | 0) * 100]);
+  const near = (a, b) => Math.abs(a - b) < .01, see = (seats, items, flip) => {
+    const roster = seats.map(s => ({no:s[0], name:"児童" + s[0]})).concat({no:99, name:"席なし"});
+    const b = Day.room({roster, items:Array.from({length:items}, (_, i) => ({slot:i + 1, name:"品" + i})), state:() => ""}, seats, flip)().boards[0], at = {};
+    b.strips.forEach(p => { at[p.texts[0].t] = p; });
+    const A = at[seats[0][0]], far = seats[seats.length - 1], scale = Math.abs((at[far[0]].x - A.x) / (far[1] - seats[0][1])), sign = flip ? -1 : 1;
+    const true2 = seats.every(s => near(at[s[0]].x - A.x, sign * scale * (s[1] - seats[0][1])) && near(at[s[0]].y - A.y, sign * scale * (s[2] - seats[0][2])));
+    const clear = b.strips.every((p, i) => b.strips.slice(i + 1).every(q => Math.abs(p.x - q.x) >= Math.min(p.w, q.w) || Math.abs(p.y - q.y) >= Math.min(p.d, q.d)));
+    const inside = b.strips.every(p => p.x >= 0 && p.y >= 0 && p.x + p.w <= b.w && p.y + p.d <= b.d && p.keys.every(k => k.x >= 0 && k.x + 46 <= p.w && k.y + 46 <= p.d));
+    return {true2, clear, inside, all:b.strips.length === seats.length + 1 && b.strips.every(p => p.keys.length === items), w:b.w};
+  };
+  [["標準", std], ["コの字", u]].forEach(([name, seats]) => [1, 3, 4, 6, 9].forEach(n => [false, true].forEach(flip => {
+    const r = see(seats, n, flip); ok(name + "・" + n + "品" + (flip ? "・教卓から" : "") + "：横も縦も同じ縮尺で、通路を詰めない。重ならず、板からはみ出さない", r.true2 && r.clear && r.inside && r.all, r); })));
+}
+
 done();
