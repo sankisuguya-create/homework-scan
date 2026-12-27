@@ -420,6 +420,9 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .isolook{margin:0 0 8px}.isoopts{display:flex;flex-wrap:wrap;gap:8px 32px}
 .isohead{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;margin:8px 0;font-weight:700;font-size:18px}
 .isohead b{font-size:26px}
+/* 立体の座席の帯。教室が画面より縦に長いので、下へ送っても見る向きを切り替えられるよう、上の帯（.tbar）のすぐ下に残す */
+.isobar{align-items:center;margin:0 0 8px;padding:4px 0}.isobar .isoform{margin:0}.isobar .isoform .pick{width:124px}
+@media (min-width:1000px){.isobar{position:sticky;top:var(--isotop,73px);z-index:4;background:var(--isobar,#fff)}}
 #iso+.fold{margin-top:12px}
 /* ================= 記録の整理・分析の図（term.js） =================
    教師用・指とマウス・CZ1104 と Dynabook。押せるものは 48px（9mm × 5.3px/mm）、余白の単位 8px。
@@ -622,6 +625,7 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .neu .teacher{--ink:#1f2328;--sub:#3f444b;--done:#0033a0;--warn:#ffc20e;--soft:var(--g);--paper:var(--g);
 --up:3px 3px 6px var(--lo2),-3px -3px 6px var(--hi2);--dn:inset 3px 3px 6px var(--lo2),inset -3px -3px 6px var(--hi2);--edge:1px solid #827c70;--row2:#d0cec9;--tb:#d3e3f4;--tr:#f5d8d4;--tg:#dcebd2;color:var(--ink)}
 .neu .teacher[data-bg]{background:var(--g)}.neu .teacher[data-bg]::before{display:none}
+.neu .teacher{--isobar:var(--g);--isotop:64px}
 .neu .teacher .tbar{background:var(--g);border:0;box-shadow:0 4px 8px #3c321e2b;gap:16px}
 .neu .teacher .tabs{background:none;padding:12px 16px 4px;gap:12px;overflow:visible;flex-wrap:wrap}
 .neu .teacher .tbody{padding:12px 16px 32px;gap:20px}
@@ -4225,7 +4229,7 @@ var Forms = (function(){
   function isoHtml(list){
     return notesHtml() + '<div class="fv-items" role="group" aria-label="提出物。押すと中身を開く">' + list.map(function(f){
         return '<div class="fv-item c-' + near(f) + '" data-fh="' + f.id + '">' + headHtml(f) + '</div>'; }).join("") + '</div>'
-      + '<div class="isohead">' + IsoLook.html(false) + '<span id="fv-st" class="note" aria-live="polite">' + stText() + '</span>'
+      + '<div class="isohead">' + IsoLook.html() + '<span id="fv-st" class="note" aria-live="polite">' + stText() + '</span>'
       + '<span class="note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先。長く押すと「対象外」</span></div><div id="fv-iso"></div>';
   }
   function sigOf(list){ return list.map(function(f){ return f.id + f.name + near(f); }).join("|") + "/" + rowsOf(list).map(function(r){ return r.no; }).join() + "/" + list.length; }
@@ -4760,7 +4764,7 @@ var IsoLook = (function(){
     tilt:["見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
     still:["動き", [[0, "動く"], [1, "動かない"]]],
     fade:["済んだ所", [[1, "薄くする"], [0, "そのまま"]]],
-    flip:["座席の向き", [[0, "黒板が上"], [1, "黒板が下（教卓から）"]]]
+    flip:["見る向き", [[0, "児童視点"], [1, "教師視点"]]]   /* 児童＝黒板が奥／教師＝黒板が手前。よく切り替えるので、座席の上の帯に出す */
   };
   var now = {form:"table", once:"table", look:"clay", turn:15, tilt:50, still:0, fade:1, flip:0};
   function load(){
@@ -4777,8 +4781,8 @@ var IsoLook = (function(){
     return '<div class="chips">' + LISTS[key][1].map(function(x){
       return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>';
   }
-  function html(room){
-    return '<details class="fold isolook"><summary>' + icon("gear") + '見た目を変える</summary><div class="isoopts">' + ["look", "turn", "tilt", "still"].concat(room ? ["flip"] : []).map(function(k){
+  function html(){
+    return '<details class="fold isolook"><summary>' + icon("gear") + '見た目を変える</summary><div class="isoopts">' + ["look", "turn", "tilt", "still"].map(function(k){
       return '<div class="field" role="group" aria-label="' + LISTS[k][0] + '">' + LISTS[k][0] + picks(k) + '</div>'; }).join("") + '</div></details>';
   }
   function opt(o){ ["look", "turn", "tilt"].forEach(function(k){ o[k] = now[k]; }); o.still = !!now.still; return o; }
@@ -5242,7 +5246,7 @@ var Teacher = (function(){
   function dayForm(){ return IsoLook.now.form; }
   function formPickHtml(){
     var form = '<div class="isoform" role="group" aria-label="表の形">' + IsoLook.picks("form") + '</div>';
-    return dayForm() === "table" ? '<div class="isorow">' + form + fadePickHtml() + '</div>' : form + IsoLook.html(dayForm() === "room");
+    return dayForm() === "table" ? '<div class="isorow">' + form + fadePickHtml() + '</div>' : form + IsoLook.html();
   }
   /* ふつうの表：済んだ所を薄くするか（見た目は settle.css）。「一回切り」の表と共用 */
   function fadePickHtml(){ return '<div class="isoform fadepick" role="group" aria-label="済んだ所"><span>済んだ所</span>' + IsoLook.picks("fade") + '</div>'; }
@@ -5264,7 +5268,8 @@ var Teacher = (function(){
     }
     $$('[data-iso="' + key + '"]', root).forEach(function(x){ x.setAttribute("aria-pressed", x === b); });
     if(key === "fade") $$("[data-settle]", root).forEach(function(x){ x.classList.toggle("settle", !!IsoLook.now.fade); });
-    else if(tab === "forms") Forms.relook(); else isoShow();
+    else if(tab === "forms") Forms.relook();
+    else if(key === "flip") isoMount(); else isoShow();
   }
   /* 印 → 立体の高さ。休と免除は、出した時と同じ「済んだ」に入る（ホームの未提出の数え方と同じ） */
   function isoState(c){
@@ -5306,13 +5311,18 @@ var Teacher = (function(){
       return;
     }
     if(form === "room" && !D.roster.some(function(r){ return seats.some(function(s){ return s[0] === r.no; }); })){ w.innerHTML = seatPasteHtml(); return; }
+    var room = form === "room";
+    w.innerHTML = '<div class="isohead' + (room ? ' isobar' : '') + '"><b id="iso-left" role="status"></b>'
+      + (room ? '<div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div><span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span>' : '')
+      + '<span class="note">押すと○、もう一度で戻す。長く押すと △→忘→休</span></div><div id="iso"></div>'
+      + (room ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '');
+    isoMount();
+  }
+  /* 立体だけを描く。見る向きの切り替えでは、上の帯と画面の位置を動かさないよう、ここだけを描き直す */
+  function isoMount(){
     var model = {roster:D.roster, items:D.items.map(function(it){ return {slot:it.slot, name:it.name, color:D.slots[it.slot - 1].color}; }),
       state:function(no, slot){ return isoState(D.cells[no + ":" + slot]); }};
-    w.innerHTML = '<div class="isohead"><b id="iso-left" role="status"></b>'
-      + (form === "room" ? '<span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span>' : '')
-      + '<span class="note">押すと○、もう一度で戻す。長く押すと △→忘→休</span></div><div id="iso"></div>'
-      + (form === "room" ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '');
-    isoView = Iso.mount($("#iso", w), form === "room" ? IsoDay.room(model, seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
+    isoView = Iso.mount($("#iso", root), dayForm() === "room" ? IsoDay.room(model, seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
       tap:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, s === "on" || s === "rest" ? "" : "on"); return isoState(D.cells[id]); },
       hold:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, {doing:"forgot", forgot:"rest"}[s] || "doing"); return isoState(D.cells[id]); }
     }));

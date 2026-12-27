@@ -93,7 +93,7 @@ var Forms = (function(){
   function isoHtml(list){
     return notesHtml() + '<div class="fv-items" role="group" aria-label="提出物。押すと中身を開く">' + list.map(function(f){
         return '<div class="fv-item c-' + near(f) + '" data-fh="' + f.id + '">' + headHtml(f) + '</div>'; }).join("") + '</div>'
-      + '<div class="isohead">' + IsoLook.html(false) + '<span id="fv-st" class="note" aria-live="polite">' + stText() + '</span>'
+      + '<div class="isohead">' + IsoLook.html() + '<span id="fv-st" class="note" aria-live="polite">' + stText() + '</span>'
       + '<span class="note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先。長く押すと「対象外」</span></div><div id="fv-iso"></div>';
   }
   function sigOf(list){ return list.map(function(f){ return f.id + f.name + near(f); }).join("|") + "/" + rowsOf(list).map(function(r){ return r.no; }).join() + "/" + list.length; }
