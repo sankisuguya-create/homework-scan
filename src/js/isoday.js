@@ -8,7 +8,7 @@ var IsoLook = (function(){
     tilt:["見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
     still:["動き", [[0, "動く"], [1, "動かない"]]],
     fade:["済んだ所", [[1, "薄くする"], [0, "そのまま"]]],
-    flip:["座席の向き", [[0, "黒板が上"], [1, "黒板が下（教卓から）"]]]
+    flip:["見る向き", [[0, "児童視点"], [1, "教師視点"]]]   /* 児童＝黒板が奥／教師＝黒板が手前。よく切り替えるので、座席の上の帯に出す */
   };
   var now = {form:"table", once:"table", look:"clay", turn:15, tilt:50, still:0, fade:1, flip:0};
   function load(){
@@ -25,8 +25,8 @@ var IsoLook = (function(){
     return '<div class="chips">' + LISTS[key][1].map(function(x){
       return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>';
   }
-  function html(room){
-    return '<details class="fold isolook"><summary>' + icon("gear") + '見た目を変える</summary><div class="isoopts">' + ["look", "turn", "tilt", "still"].concat(room ? ["flip"] : []).map(function(k){
+  function html(){
+    return '<details class="fold isolook"><summary>' + icon("gear") + '見た目を変える</summary><div class="isoopts">' + ["look", "turn", "tilt", "still"].map(function(k){
       return '<div class="field" role="group" aria-label="' + LISTS[k][0] + '">' + LISTS[k][0] + picks(k) + '</div>'; }).join("") + '</div></details>';
   }
   function opt(o){ ["look", "turn", "tilt"].forEach(function(k){ o[k] = now[k]; }); o.still = !!now.still; return o; }

@@ -78,6 +78,7 @@
 .neu .teacher{--ink:#1f2328;--sub:#3f444b;--done:#0033a0;--warn:#ffc20e;--soft:var(--g);--paper:var(--g);
 --up:3px 3px 6px var(--lo2),-3px -3px 6px var(--hi2);--dn:inset 3px 3px 6px var(--lo2),inset -3px -3px 6px var(--hi2);--edge:1px solid #827c70;--row2:#d0cec9;--tb:#d3e3f4;--tr:#f5d8d4;--tg:#dcebd2;color:var(--ink)}
 .neu .teacher[data-bg]{background:var(--g)}.neu .teacher[data-bg]::before{display:none}
+.neu .teacher{--isobar:var(--g);--isotop:64px}
 .neu .teacher .tbar{background:var(--g);border:0;box-shadow:0 4px 8px #3c321e2b;gap:16px}
 .neu .teacher .tabs{background:none;padding:12px 16px 4px;gap:12px;overflow:visible;flex-wrap:wrap}
 .neu .teacher .tbody{padding:12px 16px 32px;gap:20px}
