@@ -238,6 +238,7 @@ var Term = (function(){
   /* ── 分析の図 ── */
   function warn(){
     var n = suspects().length;
+    if(Past.year) return n ? 'ほぼ全員が空白の品目が ' + n + '件あります。宿題が無かった日なら、提出率は実際より低く出ています。' : '';
     return n ? '「記録の整理」で未確認の疑いが ' + n + '件あり、提出率は低めに出ています。' : '';
   }
   function kidHtml(us){
@@ -447,6 +448,9 @@ var Term = (function(){
       el.addEventListener("click", onClick); el.addEventListener("change", onChange);
       if(TV) draw(); else load();
     },
+    /* 年度を切り替えた時：期間と選んだ児童・日も、はじめに戻す */
+    reset:function(){ TV = null; req++; busy = false; edits = {}; range = {from:"", to:""}; sel = ""; kid = 0; focus = ""; },
+    changes:function(){ return TV ? changes() : 0; },
     /* ほかの画面で記録・品目・免除を直したら読み直す。未保存の直しは残す */
     drop:function(){ TV = null; req++; }
   };

@@ -7,7 +7,7 @@
    そろったかどうかはサーバが決めるので、最後の1人を押し間違えても、送る前なら戻せる。
 ================================================================== */
 var Forms = (function(){
-  var F = null, el = null, fail = function(){}, where = "front", tag = "", brush = "ok", only = false, sel = "", adding = false, armed = false;
+  var F = null, el = null, bar = null, view = false, fail = function(){}, where = "front", tag = "", brush = "ok", only = false, sel = "", adding = false, armed = false;
   var sortBy = "due", order = [];   /* 列の並べ方（due=締切が近い順 / left=残りが多い順）と、決めた並び */
   var pin = "", pinAt = 0, aim = null;   /* 📍を立てた列（id と、前にいた順番）。aim は送っている途中の行き先 */
   var pend = {}, sending = false, timer = null, bad = false, busy = false, req = 0;
@@ -49,12 +49,12 @@ var Forms = (function(){
   function cellHtml(f, r){
     var s = stateOf(f, r.no);
     return '<button class="fv-c ' + (s || (f.due && f.due < F.today && !f.done ? "over" : near(f) === "yellow" ? "soon" : "")) + '" data-fc="' + f.id + ':' + r.no + '" aria-label="' + r.no + '番 ' + esc(f.name) + ' ' + (s === "ok" ? "提出済み" : s === "na" ? "対象外" : "まだ") + '"'
-      + (where === "back" ? ' disabled' : '') + '>' + (s === "ok" ? "○" : s === "na" ? "対象外" : "") + '</button>';
+      + (where === "back" || Past.year ? ' disabled' : '') + '>' + (s === "ok" ? "○" : s === "na" ? "対象外" : "") + '</button>';
   }
   function headHtml(f){
     var n = left(f).length, late = !f.done && f.due && f.due < F.today;
     return '<button data-fsel="' + f.id + '" aria-pressed="' + (sel === f.id) + '"><b>' + esc(f.name) + '</b><span>'
-      + (f.done ? md(f.done) + ' 済' : '残り ' + n + '人' + (f.due ? '<br>' + (late ? '締切超過 ' : '締切 ') + md(f.due) : '')) + '</span></button>';
+      + (f.done ? md(f.done) + ' 済' : '残' + n + '人' + (f.due ? ' ' + (late ? '超過' : '締切') + md(f.due) : '')) + '</span></button>';
   }
   /* 📍 … 立てた列が、いつも名前のすぐ右に来る。◀📍▶ は動かない名前欄の上に置き、続けて押せるようにする。
      手で横に送っても📍は動かない。まん中を押すと📍の列へ戻る */
@@ -88,14 +88,10 @@ var Forms = (function(){
   function near(f){ return !f.due ? "blue" : f.due < F.today ? "red" : f.due <= Domain.addDays(F.today, 3) ? "yellow" : "blue"; }
   function isoState(f, no){
     var s = stateOf(f, no);
-    return s ? {st:0, mark:s === "ok" ? "o" : "外", say:s === "ok" ? "提出済み" : "対象外"} : {st:1, mark:"", say:"まだ"};
+    return s ? {st:0, mark:s === "ok" ? "o" : "外", say:s === "ok" ? "提出済み" : "対象外", fixed:!!Past.year} : {st:1, mark:"", say:"まだ", fixed:!!Past.year};
   }
-  function isoHtml(list){
-    return notesHtml() + '<div class="fv-items" role="group" aria-label="提出物。押すと中身を開く">' + list.map(function(f){
-        return '<div class="fv-item c-' + near(f) + '" data-fh="' + f.id + '">' + headHtml(f) + '</div>'; }).join("") + '</div>'
-      + '<div class="isohead">' + IsoLook.html() + '<span id="fv-st" class="note" aria-live="polite">' + stText() + '</span>'
-      + '<span class="note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先。長く押すと「対象外」</span></div><div id="fv-iso"></div>';
-  }
+  function noteOf(f){ return "残" + left(f).length + "人"; }
+  function isoHtml(){ return notesHtml() + '<div id="fv-iso"></div>'; }
   function sigOf(list){ return list.map(function(f){ return f.id + f.name + near(f); }).join("|") + "/" + rowsOf(list).map(function(r){ return r.no; }).join() + "/" + list.length; }
   function isoMount(list){
     isoView = null; isoSig = "";
@@ -103,9 +99,9 @@ var Forms = (function(){
     if(!box) return;
     if(!rs.length){ box.innerHTML = '<div class="empty-msg">未提出の児童はいません。</div>'; return; }
     isoSig = sigOf(list);
-    isoView = Iso.mount(box, IsoDay.once({roster:rs, items:list.map(function(f){ return {id:f.id, name:f.name, color:near(f)}; }),
+    isoView = Iso.mount(box, IsoDay.once({roster:rs, items:list.map(function(f){ return {id:f.id, name:f.name, color:near(f), note:noteOf(f)}; }),
       state:function(id, no){ return isoState(byId(id), no); }}), IsoLook.opt({
-        tap:function(key){ return isoPress(key, brush); }, hold:function(key){ return isoPress(key, "na"); }}));
+        tap:function(key){ return isoPress(key, brush); }, hold:function(key){ return isoPress(key, "na"); }, head:pick}));
   }
   function isoPress(key, st){ mark(key, st); var p = key.split(":"); return isoState(byId(p[0]), Number(p[1])); }
   /* 保存の返事で、変わった所だけを直す。列や行が変わった時は false（描き直す） */
@@ -113,14 +109,14 @@ var Forms = (function(){
     var list = cols();
     if(!isoView || !$("#fv-iso", el) || sigOf(list) !== isoSig) return false;
     list.forEach(function(f){ rowsOf(list).forEach(function(r){ isoView.set(f.id + ":" + r.no, isoState(f, r.no)); }); });
-    list.forEach(function(f){ $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f); });
+    list.forEach(function(f){ isoView.head(f.id, noteOf(f)); });
     var s = sel && byId(sel); if(s && $("#fv-left", el)) $("#fv-left", el).innerHTML = leftHtml(s);
     stUpdate();
     return true;
   }
   function tableHtml(list){
     var rs = rowsOf(list);
-    return '<div class="fv-box' + (where === "front" && IsoLook.now.fade ? ' settle' : '') + '"' + (where === "front" ? ' data-settle' : '') + '><table class="fv-tbl"><thead><tr><th class="nm">' + pinBar() + (where === "front" ? '<b>未提出</b>' : '') + '児童</th>' + list.map(function(f){
+    return notesHtml() + '<div class="fv-box' + (where === "front" && IsoLook.now.fade ? ' settle' : '') + '"' + (where === "front" ? ' data-settle' : '') + '><table class="fv-tbl"><thead><tr><th class="nm">' + pinBar() + (where === "front" ? '<b>未提出</b>' : '') + '児童</th>' + list.map(function(f){
         return '<th data-col="' + f.id + '" class="fv-col' + (left(f).length ? '' : ' sunk') + (!f.done && f.due && f.due < F.today ? ' late' : '') + '"><button class="fv-pin" data-fpin="' + f.id + '" aria-label="' + esc(f.name) + ' に📍を立てる"></button><div data-fh="' + f.id + '">' + headHtml(f) + '</div></th>'; }).join("") + '<th class="fv-end"></th></tr></thead><tbody>'
       + rs.map(function(r){
         return '<tr><th class="nm" scope="row"><b data-fn="' + r.no + '">' + rowLeft(list, r.no) + '</b>' + r.no + ' ' + esc(r.name) + '</th>'
@@ -143,33 +139,48 @@ var Forms = (function(){
     var l = left(f);
     return '<h3>未提出 ' + l.length + '人</h3><p class="fv-left">' + l.map(function(r){ return '<span>' + r.no + ' ' + esc(r.name) + '</span>'; }).join("") + '</p>';
   }
-  /* 右の欄の下段：選んだ提出物の中身か、足すための欄 */
+  var CLOSE = '<button class="tv-btn" data-fclose="1">閉じる</button>';
+  /* 右の欄は、押した時だけ出す：選んだ提出物の中身・足すための欄・「表示」のどれか1つ。空なら欄ごと出さない */
   function panelHtml(nFront){
     var f = sel && byId(sel);
-    if(!f) return where === "back" ? '<p class="tv-note">題名を押すと、表に戻す・削除ができます。</p>'
-      : adding || !nFront ? formHtml(null) + (nFront ? '<button class="tv-btn" data-fclose="1">閉じる</button>' : '')
-      : '<button class="tv-btn main" data-fadd="1">提出物を足す</button>';
-    var del = '<button class="tv-btn" data-fmove="delete">' + (armed ? 'もう一度押すと削除' : '削除') + '</button>', close = '<button class="tv-btn" data-fclose="1">閉じる</button>';
+    if(view) return viewHtml(nFront);
+    if(Past.year) return f ? '<h3>' + esc(f.name) + '</h3><p class="tv-note">提出 ' + f.ok.length + '人・対象外 ' + f.na.length + '人' + (f.due ? '<br>締切 ' + md(f.due) : '') + (f.done ? '<br>' + md(f.done) + ' に全員分そろう' : '') + '</p><div id="fv-left">' + leftHtml(f) + '</div>' + CLOSE : '';
+    if(!f) return where === "back" ? ''
+      : adding || !nFront ? formHtml(null) + (nFront ? CLOSE : '') : '';
+    var del = '<button class="tv-btn" data-fmove="delete">' + (armed ? 'もう一度押すと削除' : '削除') + '</button>', close = CLOSE;
     if(f.done) return '<div><h3>' + esc(f.name) + '</h3><p class="tv-note">' + md(f.done) + ' に裏方へ　提出 ' + f.ok.length + '人・対象外 ' + f.na.length + '人' + (left(f).length ? '・未提出 ' + left(f).length + '人' : '')
       + (f.tags.length ? '<br>タグ：' + f.tags.map(esc).join("・") : '') + '</p></div><button class="tv-btn main" data-fmove="front">表に戻す</button><div class="tv-two">' + del + close + '</div>';
     return '<div id="fv-left">' + leftHtml(f) + '</div>' + formHtml(f) + '<div class="tv-two"><button class="tv-btn" data-fmove="back">裏方へ回す</button>' + del + '</div>' + close;
   }
   function group(label, html){ return '<div class="fv-g"><span class="tv-note">' + label + '</span>' + html + '</div>'; }
   function notesHtml(){
+    if(Past.year) return "";
     return F.list.filter(function(f){ return f.done && !f.seen; }).map(function(f){
-        return '<div class="fv-note" role="status"><span>「' + esc(f.name) + '」が全員分そろったので、裏方へ回しました</span><div class="tv-two"><button class="tv-btn" data-fmove="front" data-id="' + f.id + '">表に戻す</button><button class="tv-btn" data-fmove="seen" data-id="' + f.id + '">確認した</button></div></div>'; }).join("");
+        return '<div class="fv-note" role="status"><span>「' + esc(f.name) + '」がそろい、裏方へ回しました</span><div class="tv-two"><button class="tv-btn" data-fmove="front" data-id="' + f.id + '">表に戻す</button><button class="tv-btn" data-fmove="seen" data-id="' + f.id + '">確認した</button></div></div>'; }).join("");
   }
-  function sideHtml(list){
-    var front = where === "front", nf = F.list.filter(function(f){ return !f.done; }).length;
-    return (solid() ? '' : notesHtml())
-      + '<div><h2>' + headNote(list) + '</h2>' + (front && !solid() ? '<p class="tv-note" id="fv-st" aria-live="polite">' + stText() + '</p>' : '') + '</div>'
-      + (front ? '<div class="fv-g fv-shape"><span class="tv-note">表の形</span>' + IsoLook.picks("once") + '</div>' : '')
-      + seg("where", [["front", "集めている " + nf], ["back", "裏方 " + (F.list.length - nf)]], where, "", "置き場")
-      + (front ? group("押したときに付ける印", seg("brush", [["ok", "○ 提出済み"], ["na", "対象外"]], brush, "", "押したときに付ける印"))
-               + group("提出物の並べ方", seg("sort", [["due", "締切が近い順"], ["left", "残りが多い順"]], sortBy, "", "提出物の並べ方")) : '')
+  /* 最上部の帯の中。いつも要る物だけ：締切と保存の状態・押した時の印・「表示」・足す。
+     絞り込みや並べ方を変えている間は、「表示」の横にそれを出す（隠れた絞り込みで見落とさないため） */
+  function barHtml(list, shown){
+    var front = where === "front", now = [tag, front && sortBy === "left" ? "残りが多い順" : "", front && only ? "未提出のある児童" : ""].filter(Boolean);
+    if(Past.year) return '<p class="tst"><b>' + (front ? '残っていたもの ' : 'そろったもの ') + list.length + '件</b></p>'
+      + seg("where", [["front", "残り"], ["back", "裏方"]], where, "", "置き場")
+      + '<button class="tbtn" data-fview="1" data-fkey="view" aria-expanded="' + (shown && view) + '">表示' + (now.length ? '：' + now.join("・") : '') + '</button>';
+    return '<p class="tst"><b>' + headNote(list) + '</b>' + (front ? '<span id="fv-st" aria-live="polite">' + stText() + '</span>' : '') + '</p>'
+      + (front ? '<div class="tv-seg" role="group" aria-label="押したときに付ける印">' + [["ok", "○ 提出済み"], ["na", "対象外"]].map(function(x){
+            return '<button data-fbrush="' + x[0] + '" data-fkey="' + x[0] + '" aria-pressed="' + (brush === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>' : '')
+      + '<button class="tbtn" data-fview="1" data-fkey="view" aria-expanded="' + (shown && view) + '">表示' + (now.length ? '：' + now.join("・") : '') + '</button>'
+      + (front ? '<button class="tbtn main" data-fadd="1" data-fkey="add" aria-expanded="' + (shown && adding) + '">提出物を足す</button>'
+               : '<button class="tbtn main" data-fwhere="front" data-fkey="add">集めている表へ</button>');
+  }
+  function viewHtml(nf){
+    var front = where === "front";
+    return (front ? '<div class="fv-g fv-shape"><span class="tv-note">表の形</span>' + IsoLook.picks("once") + '</div>' : '')
+      + group("置き場", seg("where", [["front", "集めている " + nf], ["back", "裏方 " + (F.list.length - nf)]], where, "", "置き場"))
+      + (front ? group("提出物の並べ方", seg("sort", [["due", "締切が近い順"], ["left", "残りが多い順"]], sortBy, "", "提出物の並べ方")) : '')
       + group("タグで絞る", seg("tag", [["", "すべて"]].concat(Domain.FORM_TAGS.map(function(t){ return [t, t]; })), tag, "", "タグで絞る"))
       + (front ? '<button class="fv-tag" data-fonly="1" aria-pressed="' + only + '">未提出のある児童だけ</button>' : '')
-      + '<div id="fv-panel" class="fv-panel">' + panelHtml(nf) + '</div>';
+      + (solid() ? '<p class="tv-note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先<br>マスを長く押すと「対象外」。橋の題名を押すと中身を開く</p>' + IsoLook.html(false) : '<p class="tv-note">題名を押すと、その提出物の中身を開きます。</p>')
+      + CLOSE;
   }
   function stText(){
     var n = nPend();
@@ -190,15 +201,17 @@ var Forms = (function(){
     var a = document.activeElement, typing = a && a.id && /^fv-/.test(a.id) && el.contains(a) ? a.id : "";
     /* 書きかけの入力は、裏で届いた描き直しで消さない */
     var form = $("[data-fform]", el), draft = form ? {id:form.getAttribute("data-fform"), v:["fv-name", "fv-due", "fv-tags"].map(function(i){ return $("#" + i, el).value; }), dirty:form.dirty} : null;
-    var ib = $("#fv-iso", el), iy = ib ? ib.scrollTop : 0;
+    var ib = $("#fv-iso", el), iy = ib ? ib.scrollTop : 0, ix = ib ? ib.scrollLeft : 0, iw = ib ? ib.clientWidth : 0;
     var side = $(".tv-side", el), sy = side ? side.scrollTop : 0;
-    var opened = $(".isolook", el); opened = opened && opened.open;
-    el.innerHTML = '<div class="tv fv' + (solid() ? ' fv-solid' : '') + '"><div>' + (!F.roster.length ? '<p>名簿がまだありません。「設定」の「名簿と品目」で登録してください。</p>' : list.length ? solid() ? isoHtml(list) : tableHtml(list)
-        : '<p class="tv-note">' + (tag ? 'このタグの提出物はありません。' : where === "front" ? '名前を入れて「表に足す」を押すと、ここに列ができます。' : '全員分そろった提出物が、自動でここに入ります。') + '</p>') + '</div>'
-      + '<div class="tv-side">' + sideHtml(list) + '</div></div>';
-    $(".tv-side", el).scrollTop = sy;
-    if(opened && $(".isolook", el)) $(".isolook", el).open = true;
-    if(solid() && list.length){ isoMount(list); if($("#fv-iso", el)) $("#fv-iso", el).scrollTop = iy; }else isoView = null;
+    var nf = F.list.filter(function(f){ return !f.done; }).length, shown = panelHtml(nf);
+    var at = a && bar.contains(a) && a.getAttribute("data-fkey");
+    bar.innerHTML = barHtml(list, !!shown);
+    if(at && $('[data-fkey="' + at + '"]', bar)) $('[data-fkey="' + at + '"]', bar).focus({preventScroll:true});
+    el.innerHTML = '<div class="tv fv' + (shown ? ' fv-open' : '') + '"><div class="fv-main">' + (!F.roster.length ? '<p>名簿がまだありません。「設定」の「名簿と品目」で登録してください。</p>' : list.length ? solid() ? isoHtml(list) : tableHtml(list)
+        : '<p class="tv-note">' + (tag ? 'このタグの提出物はありません。' : Past.year ? 'この年度の提出物はありません。' : where === "front" ? '名前を入れて「表に足す」を押すと、ここに列ができます。' : '全員分そろった提出物が、自動でここに入ります。') + '</p>') + '</div>'
+      + (shown ? '<div class="tv-side" id="fv-panel">' + shown + '</div>' : '') + '</div>';
+    if(shown) $(".tv-side", el).scrollTop = sy;
+    if(solid() && list.length){ isoMount(list); ib = $("#fv-iso", el); if(ib){ ib.scrollTop = iy; if(ib.clientWidth === iw) ib.scrollLeft = ix; } }else isoView = null;
     var box = $(".fv-box", el);
     if(box && $(".fv-col", box)){
       pinRoom();
@@ -212,7 +225,7 @@ var Forms = (function(){
     }
     if(typing && $("#" + typing, el)) $("#" + typing, el).focus({preventScroll:true});
   }
-  function stUpdate(){ var s = el && $("#fv-st", el); if(s) s.innerHTML = stText(); }
+  function stUpdate(){ var s = bar && $("#fv-st", bar); if(s) s.innerHTML = stText(); }
 
   function take(r){
     F = r;
@@ -252,7 +265,7 @@ var Forms = (function(){
   }
   function tap(key){
     var p = key.split(":"), f = byId(p[0]), no = Number(p[1]);
-    if(!f || f.done) return;
+    if(!f || f.done || Past.year) return;
     mark(key, brush);
     var r = F.roster.filter(function(x){ return x.no === no; })[0], b = $('[data-fc="' + key + '"]', el);
     b.outerHTML = cellHtml(f, r);
@@ -266,7 +279,7 @@ var Forms = (function(){
     var st = stateOf(f, no) === want || want === "ok" && stateOf(f, no) === "na" && solid() ? "" : want;
     put(f, no, st);
     pend[key] = {id:f.id, no:no, state:st};
-    $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f);
+    if(solid()){ if(isoView) isoView.head(f.id, noteOf(f)); }else $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f);
     var sunk = !left(f).length;
     $$('[data-col="' + f.id + '"]', el).forEach(function(x){ x.classList.toggle("sunk", sunk); });
     if(sel === f.id && $("#fv-left", el)) $("#fv-left", el).innerHTML = leftHtml(f);
@@ -315,21 +328,23 @@ var Forms = (function(){
     }
     if(b.type === "submit" && b.closest("form")) return;
     armed = false;
-    if((v = g("where")) != null){ where = v; tag = ""; sel = ""; adding = false; pin = ""; pinAt = 0; flush(); }
+    if((v = g("where")) != null){ where = v; tag = ""; sel = ""; adding = false; view = false; pin = ""; pinAt = 0; flush(); }
     else if((v = g("sort")) != null){ sortBy = v; reorder(); pin = ""; pinAt = 0; }   /* 並べ替えたら先頭から見せる */
     else if((v = g("brush")) != null) brush = v;
     else if((v = g("tag")) != null){ tag = v; if(pinIndex(cols()) < 0) pinAt = 0; }
-    else if((v = g("sel")) != null){ sel = sel === v ? "" : v; adding = false; }
-    else if(g("add")) adding = true;
+    else if((v = g("sel")) != null){ pick(v); return; }
+    else if(g("add")){ adding = !adding; sel = ""; view = false; }
+    else if(g("view")){ view = !view; sel = ""; adding = false; }
     else if(g("only")) only = !only;
-    else if(g("close")){ sel = ""; adding = false; }
+    else if(g("close")){ sel = ""; adding = false; view = false; }
     else return;
     draw();
-    if(g("sel") && sel || g("add")){
-      $("#fv-panel", el).scrollIntoView({block:window.innerWidth <= 900 ? "start" : "nearest"});
-      if(g("add")) $("#fv-name", el).focus({preventScroll:true});
-    }
+    if(g("add") || g("view")) toPanel();
+    if(g("add") && $("#fv-name", el)) $("#fv-name", el).focus({preventScroll:true});
   }
+  /* 狭い画面では欄が表の下に来るので、そこまで送る */
+  function toPanel(){ var p = $("#fv-panel", el); if(p && window.innerWidth <= 900) p.scrollIntoView({block:"start"}); }
+  function pick(id){ sel = sel === id ? "" : id; adding = false; view = false; armed = false; draw(); toPanel(); }
   function onSubmit(e){
     e.preventDefault();
     var form = e.target, id = form.getAttribute("data-fform"), name = $("#fv-name", el).value.trim();
@@ -345,12 +360,17 @@ var Forms = (function(){
   window.addEventListener("resize", pinRoom);
 
   return {
-    mount:function(box, onFail){
-      el = box; fail = onFail; armed = false;
+    /* box＝表を置く所、top＝最上部の帯の中の、この画面の操作を置く所 */
+    mount:function(box, top, onFail){
+      el = box; bar = top; fail = onFail; armed = false; view = false;
+      bar.addEventListener("click", onClick);
       el.addEventListener("click", onClick); el.addEventListener("submit", onSubmit); el.addEventListener("input", onInput);
       load();   /* もう1台で付けた印も出るよう、開くたびに読む（控えがあれば先に描く） */
     },
     flush:flush,
+    unsaved:function(){ return nPend() > 0 || sending || busy; },
+    /* 年度を切り替えた時：前の年度の表を残さない */
+    reset:function(){ F = null; ++req; order = []; sel = ""; adding = false; view = false; tag = ""; only = false; where = "front"; pin = ""; pinAt = 0; bad = false; },
     redraw:draw,
     relook:function(){ if(solid() && F){ var ib = $("#fv-iso", el), y = ib ? ib.scrollTop : 0; isoMount(cols()); if(ib) ib.scrollTop = y; } }
   };

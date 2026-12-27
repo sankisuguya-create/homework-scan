@@ -81,5 +81,27 @@ function demoSeed(){
     if(r[0] === "集計の開始日") r[1] = days[0];
     return r;
   }));
+  pastSeed(Number(Domain.yearStart(today).slice(0, 4)) - 1);
+  /* 前の年度（去年の学級）。年度替わりに校務盤が作る写しと同じ形。1〜2月の登校日の記録を入れる */
+  function pastSeed(y){
+    var old = ["あべ こう", "いのうえ ゆめ", "うちだ りん", "おがわ そうま", "かわい つむぎ", "きのした なお", "くぼ はな", "こんどう けい", "さとう まひろ", "しのはら えいと",
+      "すぎもと かなで", "たけだ ひより", "ちかま じん", "てらい すず", "なかの ともき", "にしむら あさひ", "はらだ りお", "ふくい せな", "まるやま いと", "もり たくみ"];
+    P.replace("名簿_" + y, old.map(function(n, i){ return ["80" + ("000000" + (i + 1)).slice(-6) + "@kyoiku.edu.nishi.or.jp", 2, 3, i + 1, n]; }));
+    P.replace("転入転出_" + y, [["17", "", (y + 1) + "-02-10"]]);
+    P.replace("免除_" + y, []); P.replace("座席_" + y, []);
+    P.replace("品目_" + y, [["1", "漢字ドリル", "book", "○", "red"], ["2", "音読カード", "paper", "○", "green"]]);
+    var ds = [], rs = [], at = (y + 1) + "-01-08";
+    for(; at <= (y + 1) + "-02-27"; at = Domain.addDays(at, 1)){
+      if(!Domain.schoolDay || Domain.schoolDay(at) !== at) continue;
+      ds.push([at, 1, "漢字ドリル"], [at, 2, "音読カード"]);
+      old.forEach(function(_, i){
+        if(i === 16 && at > (y + 1) + "-02-10") return;
+        rs.push([at, String(i + 1)].concat([1, 2].map(function(){ return rnd() < (i === 4 ? 0.6 : 0.94) ? "○ 8:" + (10 + Math.floor(rnd() * 15)) : "忘 8:20"; }), ["", "", "", "", "", "", ""]));
+      });
+    }
+    P.replace("日の品目", ds.concat(P.rows("日の品目"))); P.replace("記録", rs.concat(P.rows("記録")));
+    P.append("一回の提出物", [["p1", "学年末アンケート", (y + 1) + "-02-20", "書類", (y + 1) + "-02-06", "", "", "1,2,3,5,6,7,8,9,10,11,12,13,14,15,16,18,19", "17"],
+      ["p2", "文集の原稿", (y + 1) + "-01-30", "学習", (y + 1) + "-01-14", (y + 1) + "-02-02", "済", old.map(function(_, i){ return i + 1; }).join(","), ""]]);
+  }
 }
 demoSeed();

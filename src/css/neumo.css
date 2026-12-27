@@ -78,7 +78,6 @@
 .neu .teacher{--ink:#1f2328;--sub:#3f444b;--done:#0033a0;--warn:#ffc20e;--soft:var(--g);--paper:var(--g);
 --up:3px 3px 6px var(--lo2),-3px -3px 6px var(--hi2);--dn:inset 3px 3px 6px var(--lo2),inset -3px -3px 6px var(--hi2);--edge:1px solid #827c70;--row2:#d0cec9;--tb:#d3e3f4;--tr:#f5d8d4;--tg:#dcebd2;color:var(--ink)}
 .neu .teacher[data-bg]{background:var(--g)}.neu .teacher[data-bg]::before{display:none}
-.neu .teacher{--isobar:var(--g);--isotop:64px}
 .neu .teacher .tbar{background:var(--g);border:0;box-shadow:0 4px 8px #3c321e2b;gap:16px}
 .neu .teacher .tabs{background:none;padding:12px 16px 4px;gap:12px;overflow:visible;flex-wrap:wrap}
 .neu .teacher .tbody{padding:12px 16px 32px;gap:20px}
@@ -155,7 +154,7 @@
 .neu .teacher .tv-day.sus{background:var(--warn)}
 .neu .teacher .tv-day:active{transform:none;box-shadow:var(--dn)}
 .neu .teacher .tv-day[aria-pressed=true]{outline:3px solid var(--b);outline-offset:-1px;box-shadow:var(--dn)}
-.neu .teacher .tv svg{background:#f4f2ed;border-radius:8px;box-shadow:0 0 0 6px #f4f2ed,2px 2px 6px 6px var(--lo2)}
+.neu .teacher .tv svg:not(.iso-svg){background:#f4f2ed;border-radius:8px;box-shadow:0 0 0 6px #f4f2ed,2px 2px 6px 6px var(--lo2)}
 .neu .teacher .tv :is(button,.tv-facts) svg,.neu .teacher .tv svg.ic{background:none;box-shadow:none}
 .neu .teacher .tv-heat .c{border-radius:10px;box-shadow:2px 2px 4px var(--lo2)}
 .neu .teacher .itag{border-radius:6px}
@@ -163,10 +162,19 @@
 .neu body>.toast.ng{background:var(--warn);color:#1f2328}
 @media(max-width:900px){.neu .teacher .tgroups{gap:8px}.neu .teacher .tbar{gap:8px}}
 .neu .teacher .tv-wk svg{box-shadow:none;border-radius:0;background:none}
-.neu .teacher .fv{padding:12px 16px}.neu .teacher .tbody:has(.fv){padding-bottom:12px}
-@media(min-width:901px){.neu .teacher :is(.fv-box,.fv .tv-side){max-height:max(400px,calc(100vh - 124px))}}
+/* 表の画面：帯1段と表だけ。面の飾りと余白を外す */
+.neu .teacher.wide .tbody{padding:8px;gap:0}
+.neu .teacher.wide .tv.fv{padding:0;background:none;box-shadow:none;border-radius:0}
+.neu .teacher.wide .tbar{padding:4px 8px;gap:4px 12px}.neu .teacher.wide .tgroups{gap:4px}
+.neu .teacher.wide .tabs{padding:0 0 0 8px;gap:0;flex-wrap:nowrap}
+.neu .teacher.wide .tab{box-shadow:none;background:none}.neu .teacher.wide .tab[aria-pressed=true]{box-shadow:inset 0 -4px var(--b);border-radius:0}
+.neu .teacher.wide .tslot .tbtn{border:0;background:var(--g);box-shadow:var(--up)}
+.neu .teacher.wide .tslot .tbtn.main{background:var(--b);color:#fff}
+.neu .teacher.wide .tslot .tbtn:not(.main):is([aria-expanded=true],:active:not(:disabled)){background:#dbd8d0;color:var(--b);box-shadow:var(--dn)}
+.neu .teacher.wide .tslot .tbtn:disabled{background:none;box-shadow:none;border:1px dashed #827c70;color:#55514a}
+.neu .teacher.wide :is(.dayside,.fv .tv-side){background:var(--g);box-shadow:var(--up)}
 .neu .teacher td:has(>.bar){white-space:nowrap}
-.neu .teacher .tbar .btn{width:168px;min-height:48px;height:48px;padding:0 8px}
+.neu .teacher .tbar .btn{width:168px;min-height:48px;height:48px;padding:0 8px}.neu .teacher.wide .tbar .btn{width:auto}
 /* 今日の表の列の色（係の画面と同じ） */
 .neu .teacher .tbl.mat thead th.th-item[data-tc]{background:var(--c2);box-shadow:none}
 .neu .teacher .tbl.mat tbody td[data-tc]{background-color:var(--c1)}

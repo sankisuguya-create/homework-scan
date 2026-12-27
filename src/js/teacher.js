@@ -27,8 +27,39 @@ var Teacher = (function(){
     ["once", "note", "一回切り", [["forms", "一回の提出物"]]],
     ["look", "chart", "分析", [["stats", "学級の表", "table"], ["stats", "学期の帯", "band"], ["stats", "前半と後半", "turn"], ["stats", "曜日と品目", "task"], ["student", "児童ごと"]]],
     ["conf", "gear", "設定", [["roster", "名簿と品目"], ["exempt", "免除"], ["settings", "全般"]]]];
-  var lastTab = {};
-  function groupOf(t){ return GROUPS.filter(function(g){ return g[3].some(function(x){ return x[0] === t; }); })[0]; }
+  /* 過年度は見るだけ：決める・直す・設定の画面は出さない */
+  var PAST_GROUPS = [["daily", "calendar", "毎日", [["day", "日ごとの表"]]], GROUPS[1], GROUPS[2]];
+  function groups(){ return Past.year ? PAST_GROUPS : GROUPS; }
+  var lastTab = {}, years = [];   /* years＝前の年度の名簿の控えがある年度（新しい順） */
+  /* 年度を選ぶ欄。控えが1つも無いうちは出さない。今年度の表の画面では、表を広く取るために出さない（ほかの画面で替える） */
+  function yearHtml(){
+    if(!years.length) return "";
+    var now = Number(Domain.yearStart(Domain.jstDate(Date.now())).slice(0, 4));
+    return (Past.year ? '<b class="pastnote">過年度（見るだけ）</b>' : '') + '<label class="yr"><span class="sr">年度</span><select id="yr">' + [now].concat(years).map(function(y){
+        return '<option value="' + (y === now ? 0 : y) + '"' + ((y === now ? 0 : y) === Past.year ? ' selected' : '') + '>' + y + '年度' + (y === now ? '（今年度）' : '') + '</option>'; }).join("") + '</select></label>'
+      + (Past.year ? '<button class="btn" data-t="year-now">今年度に戻る</button>' : '');
+  }
+  function goYear(y){
+    Past.year = y; D = H1 = H2 = SU = null; seats = null; seatsBusy = false; date = ""; sdNo = null; dayPanel = "";
+    dropStats(); Term.reset(); Forms.reset(); isoView = null;
+    if(!groups().some(function(g){ return g[3].some(function(x){ return x[0] === tab; }); })){ tab = "stats"; statsView = "table"; }
+    lastTab = {}; show(); $("#yr", root).focus({preventScroll:true});
+  }
+  /* 送っていない印・保存していない直しを残したまま、年度を替えない */
+  function setYear(y){
+    if(y === Past.year) return;
+    flushTaps(); Forms.flush();
+    var sel = $("#yr", root), n = 0;
+    if(sel) sel.disabled = true;
+    (function wait(){
+      if(!active) return;
+      if(!tapPending.length && !tapBusy && !Forms.unsaved() && !Term.changes()) return goYear(y);
+      if(!Term.changes() && ++n < 40) return setTimeout(wait, 200);
+      if(sel && sel.isConnected){ sel.disabled = false; sel.value = String(Past.year); }
+      toast(Term.changes() ? "「記録の整理」に、保存していない直しがあります。保存するか元に戻してから、年度を替えてください" : "保存できていない印があるので、年度を替えていません。つながってから、もう一度選んでください", true);
+    })();
+  }
+  function groupOf(t){ return groups().filter(function(g){ return g[3].some(function(x){ return x[0] === t; }); })[0]; }
 
   /* 品目の色。「品目の枠」で決めた列の色を、先生の画面のどこでも同じ品目に付ける。
      色は場所と品目名の上に重ねるだけで、色が無くても読める */
@@ -55,17 +86,20 @@ var Teacher = (function(){
        デモ版の #selfcheck が src/js/selfcheck.js で機械計測する。
        表が長いタブは sticky の操作バー越しにスクロールする設計）
      ・児童の詳細カードは印刷が常用（1人/全員分。帯と表は app.css の print 用） */
-  function frame(body){
-    var g = groupOf(tab);
+  /* 表の画面（今日の表・一回切り）は .wide：上は帯1段だけにし、残りを全部、表に使う。
+     bar＝その帯に入れる、画面ごとの操作。ほかの設定・編集は、押した時だけ右の欄に出す */
+  function frame(body, bar){
+    var g = groupOf(tab), wide = tab === "day" || tab === "forms";
     lastTab[g[0]] = tab;
     var sub = g[3].length < 2 ? "" : '<div class="tabs" role="group" aria-label="' + g[2] + 'の画面">' + g[3].map(function(x){
       return '<button class="tab" data-tab="' + x[0] + '"' + (x[2] ? ' data-sview="' + x[2] + '"' : '') + ' aria-pressed="' + (tab === x[0] && (!x[2] || x[2] === statsView)) + '">' + x[1] + '</button>';
     }).join("") + '</div>';
-    root.innerHTML = '<div class="teacher" data-bg="' + esc(bgTheme) + '">'
-      + '<div class="tbar"><h1 class="sr">先生の画面</h1><nav class="tgroups" aria-label="系統">' + GROUPS.map(function(x){
+    root.innerHTML = '<div class="teacher' + (wide ? ' wide' : '') + (Past.year ? ' past' : '') + '" data-bg="' + esc(bgTheme) + '">'
+      + '<div class="tbar"><h1 class="sr">先生の画面</h1><nav class="tgroups" aria-label="系統">' + groups().map(function(x){
           return '<button data-group="' + x[0] + '"' + (x === g ? ' aria-current="page"' : '') + '>' + icon(x[1]) + x[2] + '</button>'; }).join("") + '</nav>'
-      + '<button class="btn" data-t="back">' + icon("back") + esc(opts.backLabel || "戻る") + '</button></div>'
-      + sub
+      + (wide ? sub + '<div class="tslot">' + (bar || "") + '</div>' : '')
+      + (wide && !Past.year ? '' : yearHtml()) + (Past.year ? '' : '<button class="btn" data-t="back">' + icon("back") + esc(opts.backLabel || "戻る") + '</button>') + '</div>'
+      + (wide ? '' : sub)
       + '<div class="tbody">' + body + '</div></div>';
   }
   /* 「読み込み中」のまま失敗したら、わけと「もう一度読む」に替える */
@@ -82,11 +116,11 @@ var Teacher = (function(){
     if(!active) return;
     paneStale = false;   /* 全面描き直しで品目欄の陳腐化も解消される */
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
-    if(tab === "day"){ if(!D) return loadDay(date); frame(dayHtml()); return isoShow(); }
+    if(tab === "day"){ if(!D) return loadDay(date); frame(dayHtml(), dayBarHtml()); return isoShow(); }
     if(tab === "tidy") return showTerm("tidy");
     if(tab === "forms"){
       frame('<div id="fv"></div>');
-      return Forms.mount($("#fv", root), function(err){ toast(errText(err), true); });
+      return Forms.mount($("#fv", root), $(".tslot", root), function(err){ toast(errText(err), true); });
     }
     if(tab === "stats" && statsView !== "table") return showTerm(statsView);
     if(tab === "stats") return ST ? frame(statsHtml()) : loadStats();
@@ -150,7 +184,7 @@ var Teacher = (function(){
   function loadHome(raw){
     loading();
     return tcall("apiTeacherHome", false, !!raw).then(function(r){
-      H1 = r.h1; H2 = r.h2;
+      H1 = r.h1; H2 = r.h2; years = r.years || [];
       show();
       sendOpenLog();
     });
@@ -294,59 +328,66 @@ var Teacher = (function(){
   function dayHtml(){
     var onDay = {};
     D.items.forEach(function(it){ onDay[it.slot] = it.name; });
-    var minDate = Domain.yearStart(D.today);
-    var h = '<div class="sec"><div class="daynav">'
-      + '<button class="btn" data-t="prev"' + (D.date <= minDate ? " disabled" : "") + '>' + icon("left") + '前の日</button>'
-      + '<label class="d">' + esc(dateLabel(D.date, D.wd))
-      + '<input type="date" id="day-pick" aria-label="日付を選ぶ" value="' + esc(D.date) + '" min="' + esc(minDate) + '" max="' + esc(D.today) + '"></label>'
-      + '<button class="btn" data-t="next"' + (D.date >= D.today ? " disabled" : "") + '>次の日' + icon("right") + '</button>'
-      + (D.date !== D.today ? '<button class="btn" data-t="today">' + icon("calendar") + '今日</button>' : '')
-      + '</div></div>';
-
-    h += '<div class="sec"><h2>' + icon("paper") + 'この日の提出物</h2>'
-      + slotGrid(D.slots, onDay, false, "data-slot", "data-slotname")
-      + '<div class="line"><button class="btn primary" data-t="save-day">' + icon("save") + 'この日の提出物を決定</button></div></div>';
-
-    var abs = {}; D.absent.forEach(function(n){ abs[n] = true; });
-    h += '<div class="sec"><h2>' + icon("bed") + '欠席</h2>'
-      + '<p class="note">欠席にした児童は、係の画面ですべてのマスが「休」になります（提出として数えます）。</p>'
-      + (D.roster.length ? '<div class="chips">' + D.roster.map(function(r){
-          return '<button class="pick" data-abs="' + r.no + '" aria-pressed="' + !!abs[r.no] + '">'
-               + (abs[r.no] ? icon("bed") : '') + r.no + ' ' + esc(r.name) + '</button>';
-        }).join("") + '</div><div class="line"><button class="btn primary" data-t="save-abs">' + icon("save") + '欠席を保存</button></div>'
-        : '<div class="empty-msg">名簿がまだありません。「名簿と品目」で登録してください。</div>')
-      + '</div>';
-
-    h += '<div class="sec" id="daytbl"><h2>' + icon("check") + 'この日の表</h2>';
-    if(!D.items.length || !D.roster.length){
-      h += '<div class="empty-msg">この日は提出物がありません。</div></div>';
-      return h;
-    }
-    h += '<div class="line savebar"><span id="save-st" class="note">' + saveStText() + '</span>'
-      + '<button class="btn primary" data-t="save-marks"' + (tapPending.length ? '' : ' disabled') + '>' + icon("save") + '保存</button></div>'
-      + formPickHtml();
-    if(dayForm() !== "table") return h + '<div id="isowrap"></div></div>';
-    h += '<div class="isohead"><b id="iso-left" role="status"></b><span class="note">マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。押し終えて2秒たつか「保存」を押すと保存します。</span></div>'
-      + '<div data-settle' + (IsoLook.now.fade ? ' class="settle"' : '') + ' style="overflow-x:auto"><table class="tbl mat"><thead><tr><th class="num">番号</th><th>氏名</th>'
-      + D.items.map(function(it){ return '<th class="th-item' + tint(D.slots[it.slot - 1].color) + '"' + colAttr(it.slot) + '>' + icon(D.slots[it.slot - 1].icon) + ' ' + esc(it.name) + '</th>'; }).join("")
-      + '</tr></thead><tbody>' + D.roster.map(function(r){
-          return '<tr><td class="num">' + r.no + '</td><td>' + esc(r.name) + '</td>' + D.items.map(function(it){
-            var c = D.cells[r.no + ":" + it.slot] || {};
-            return '<td class="cellw"' + colAttr(it.slot) + '>' + matCell(r.no, it.slot, c) + '</td>';
+    var some = D.items.length && D.roster.length, h;
+    if(!D.roster.length) h = '<div class="empty-msg">名簿がまだありません。「名簿と品目」で登録してください。</div>';
+    else if(!D.items.length) h = '<div class="empty-msg">この日は提出物がありません。</div>';
+    else if(dayForm() !== "table") h = '<div id="isowrap"></div>';
+    else h = '<div data-settle class="matbox' + (IsoLook.now.fade ? ' settle' : '') + '">' + matParts().map(matHtml).join("") + '</div>';
+    var p = dayPanelNow();
+    return '<div class="dayv' + (p ? ' open' : '') + '"><div id="daytbl">' + h + '</div>' + (p ? '<div class="dayside">' + (p === "edit" ? dayEditHtml(onDay) : dayViewHtml(some)) + '</div>' : '') + '</div>';
+  }
+  /* 横に余りがあれば、名簿を2〜3つの表に割って並べる（全員が一度に見えるように） */
+  function matParts(){
+    var room = window.innerWidth - 16 - (dayPanelNow() && window.innerWidth > 900 ? 352 : 0), n = D.roster.length;
+    var k = Math.max(1, Math.min(3, Math.floor((room + 12) / (176 + D.items.length * 80 + 12)))), per = Math.ceil(n / k), out = [];
+    for(var i = 0; i < n; i += per) out.push(D.roster.slice(i, i + per));
+    return out;
+  }
+  function matHtml(part){
+    return '<table class="tbl mat" style="min-width:' + (176 + D.items.length * 80) + 'px"><thead><tr><th class="num">番</th><th class="mname">氏名</th>'
+      + D.items.map(function(it){ return '<th class="th-item' + tint(D.slots[it.slot - 1].color) + '"' + colAttr(it.slot) + '>' + esc(it.name) + '</th>'; }).join("")
+      + '</tr></thead><tbody>' + part.map(function(r){
+          return '<tr><td class="num">' + r.no + '</td><td class="mname">' + esc(r.name) + '</td>' + D.items.map(function(it){
+            return '<td class="cellw"' + colAttr(it.slot) + '>' + matCell(r.no, it.slot, D.cells[r.no + ":" + it.slot] || {}) + '</td>';
           }).join("") + '</tr>';
-        }).join("") + '</tbody></table></div></div>';
-    return h;
+        }).join("") + '</tbody></table>';
+  }
+  /* 右の欄：edit＝提出物と欠席、view＝表の形と見た目、""＝出さない。提出物が無い日は、決める欄を初めから出す */
+  var dayPanel = "";
+  function dayPanelNow(){ return dayPanel || (!Past.year && D.roster.length && !D.items.length ? "edit" : ""); }
+  function dayBarHtml(){
+    var minDate = Domain.yearStart(D.today), p = dayPanelNow();
+    return '<div class="tday"><button class="tbtn" data-t="prev" aria-label="前の日"' + (D.date <= minDate ? " disabled" : "") + '>' + icon("left") + '</button>'
+      + '<label class="tbtn tdate">' + Number(D.date.slice(5, 7)) + "/" + Number(D.date.slice(8)) + '（' + esc(D.wd || Domain.weekday(D.date)) + '）'
+      + '<input type="date" id="day-pick" aria-label="日付を選ぶ" value="' + esc(D.date) + '" min="' + esc(minDate) + '" max="' + esc(D.today) + '"></label>'
+      + '<button class="tbtn" data-t="next" aria-label="次の日"' + (D.date >= D.today ? " disabled" : "") + '>' + icon("right") + '</button>'
+      + (D.date !== D.today && !Past.year ? '<button class="tbtn" data-t="today">今日</button>' : '') + '</div>'
+      + (D.items.length && D.roster.length ? '<p class="tst"><b id="iso-left" role="status"></b><span id="save-st">' + (Past.year ? '' : saveStText()) + '</span></p>'
+        + (Past.year ? '' : '<button class="tbtn" data-t="save-marks"' + (tapPending.length ? '' : ' disabled') + '>保存</button>') : '')
+      + (Past.year ? [["view", "表示"]] : [["edit", "提出物・欠席"], ["view", "表示"]]).map(function(x){ return '<button class="tbtn" data-t="day-' + x[0] + '" aria-expanded="' + (p === x[0]) + '">' + x[1] + '</button>'; }).join("");
+  }
+  function dayEditHtml(onDay){
+    var abs = {}; D.absent.forEach(function(n){ abs[n] = true; });
+    return '<h2>この日の提出物</h2>' + slotGrid(D.slots, onDay, false, "data-slot", "data-slotname")
+      + '<button class="btn primary" data-t="save-day">' + icon("save") + 'この日の提出物を決定</button>'
+      + (D.roster.length ? '<h2>欠席</h2><p class="note">係の画面ですべてのマスが「休」になります（提出として数えます）。</p><div class="chips">' + D.roster.map(function(r){
+          return '<button class="pick" data-abs="' + r.no + '" aria-pressed="' + !!abs[r.no] + '">' + (abs[r.no] ? icon("bed") : '') + r.no + ' ' + esc(r.name) + '</button>';
+        }).join("") + '</div><button class="btn primary" data-t="save-abs">' + icon("save") + '欠席を保存</button>' : '')
+      + (D.items.length ? DAY_CLOSE : '');
+  }
+  var DAY_CLOSE = '<button class="btn" data-t="day-close">閉じる</button>';
+  function dayViewHtml(some){
+    var form = dayForm(), room = form === "room";
+    return '<div class="field" role="group" aria-label="表の形">表の形' + IsoLook.picks("form") + '</div>'
+      + (form === "table" ? '<div class="field" role="group" aria-label="済んだ所">済んだ所' + IsoLook.picks("fade") + '</div>' : IsoLook.html())
+      + (Past.year ? '' : '<p class="note">' + (form === "table" ? 'マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。' : '押すと○、もう一度で戻す。長く押すと △→忘→休。') + '押し終えて2秒たつと自動で保存します。</p>')
+      + (room && some && !Past.year && seats && seats.length ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '')
+      + DAY_CLOSE;
   }
   /* ────────── 表の形：表・立体の名簿・立体の座席 ──────────
      この端末だけの設定（hs-iso）。描くのは iso.js、並べ方は isoday.js */
   var isoView = null, seats = null, seatsBusy = false, seatErr = "";
   function dayForm(){ return IsoLook.now.form; }
-  function formPickHtml(){
-    var form = '<div class="isoform" role="group" aria-label="表の形">' + IsoLook.picks("form") + '</div>';
-    return dayForm() === "table" ? '<div class="isorow">' + form + fadePickHtml() + '</div>' : form + IsoLook.html();
-  }
-  /* ふつうの表：済んだ所を薄くするか（見た目は settle.css）。「一回切り」の表と共用 */
-  function fadePickHtml(){ return '<div class="isoform fadepick" role="group" aria-label="済んだ所"><span>済んだ所</span>' + IsoLook.picks("fade") + '</div>'; }
   /* 指した・選んだ児童の行だけ元の濃さに戻す。押してそろえた直後（just）は、行を離れるまで戻さない */
   var just = null;
   function hotRow(tr, tapped){
@@ -373,7 +414,7 @@ var Teacher = (function(){
     c = c || {};
     if(c.exempt) return {st:0, mark:"免", say:"免除", fixed:true};
     var s = c.state || "";
-    return {st:s === "" ? 1 : s === "on" || s === "rest" ? 0 : -1, mark:{on:"o", rest:"休", forgot:"忘", doing:"t"}[s] || "", say:MARK[s].label};
+    return {st:s === "" ? 1 : s === "on" || s === "rest" ? 0 : -1, mark:{on:"o", rest:"休", forgot:"忘", doing:"t"}[s] || "", say:MARK[s].label, fixed:!!Past.year};
   }
   function isoLeft(){
     var el = $("#iso-left", root); if(!el) return;
@@ -394,7 +435,7 @@ var Teacher = (function(){
     if(r && !r.seats.length) seatErr = "席を読み取れませんでした。「席」シート全体か、席の表を貼ってください。";
     if(seatErr){ toast(seatErr, true); return; }
     tcall("apiSaveSeats", r.seats).then(function(s){
-      seats = s.seats; isoShow();
+      seats = s.seats; if(dayPanelNow() === "view") show(); else isoShow();
       toast(r.seats.length + "人の席を決めました" + (r.unknown.length ? "。名簿に無いので入れなかったマス：" + r.unknown.slice(0, 5).join("・") : ""));
     });
   }
@@ -404,15 +445,12 @@ var Teacher = (function(){
     if(!w){ isoLeft(); return; }
     if(form === "room" && !seats){
       w.innerHTML = '<div class="empty-msg loading">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>';
-      if(!seatsBusy){ seatsBusy = true; tcall("apiSeats").then(function(r){ seatsBusy = false; seats = r.seats; if(tab === "day" && D) isoShow(); }, function(){ seatsBusy = false; }); }
+      if(!seatsBusy){ seatsBusy = true; tcall("apiSeats").then(function(r){ seatsBusy = false; seats = r.seats; if(tab === "day" && D){ if(dayPanelNow() === "view") show(); else isoShow(); } }, function(){ seatsBusy = false; }); }
       return;
     }
-    if(form === "room" && !D.roster.some(function(r){ return seats.some(function(s){ return s[0] === r.no; }); })){ w.innerHTML = seatPasteHtml(); return; }
+    if(form === "room" && !D.roster.some(function(r){ return seats.some(function(s){ return s[0] === r.no; }); })){ w.innerHTML = Past.year ? '<div class="empty-msg">この年度の席は残っていません。「表示」で、ほかの形を選んでください。</div>' : seatPasteHtml(); return; }
     var room = form === "room";
-    w.innerHTML = '<div class="isohead' + (room ? ' isobar' : '') + '"><b id="iso-left" role="status"></b>'
-      + (room ? '<div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div><span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span>' : '')
-      + '<span class="note">押すと○、もう一度で戻す。長く押すと △→忘→休</span></div><div id="iso"></div>'
-      + (room ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '');
+    w.innerHTML = (room ? '<div class="isobar"><div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div><span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span></div>' : '') + '<div id="iso"></div>';
     isoMount();
   }
   /* 立体だけを描く。見る向きの切り替えでは、上の帯と画面の位置を動かさないよう、ここだけを描き直す */
@@ -429,7 +467,7 @@ var Teacher = (function(){
     if(c.exempt) return '<div class="c ex">免除</div>';
     var s = c.state || "";
     var sub = c.via === "absent" ? "欠席" : c.via === "teacher" ? "先生" : c.at;
-    return '<button class="c s-' + (s || "none") + '" data-cell="' + no + ':' + slot + '" aria-label="' + no + '番 ' + MARK[s].label + '">'
+    return '<button class="c s-' + (s || "none") + '" data-cell="' + no + ':' + slot + '" aria-label="' + no + '番 ' + MARK[s].label + '"' + (Past.year ? ' disabled' : '') + '>'
          + '<span>' + markGlyph(s) + '</span>' + (s && sub ? '<small>' + esc(sub) + '</small>' : '') + '</button>';
   }
   function saveDay(){
@@ -458,7 +496,7 @@ var Teacher = (function(){
     if(tapFail && tapPending.length && !tapBusy)
       return "保存できていません " + tapPending.length + " マス（"
         + (tapFail <= RETRY_WAIT.length ? Math.round(RETRY_WAIT[tapFail - 1] / 1000) + "秒後にもう一度送ります" : "「保存」を押すと送ります") + "）";
-    return tapPending.length ? "未保存 " + tapPending.length + " マス（2秒後に保存）" : tapBusy ? "保存中<span class=\"ldots\" aria-hidden=\"true\"></span>" : "保存済み"; /* HTML を返す（保存中の点） */
+    return tapPending.length ? "未保存 " + tapPending.length + " マス" : tapBusy ? "保存中<span class=\"ldots\" aria-hidden=\"true\"></span>" : "保存済み"; /* HTML を返す（保存中の点） */
   }
   function saveStUpdate(){
     var el = $("#save-st", root), b = $('[data-t="save-marks"]', root);
@@ -818,9 +856,24 @@ var Teacher = (function(){
       + '<button class="btn primary" data-t="mv-add">' + icon("save") + '転入を登録</button></div>'
       + '<p class="note">「名簿」シートの最後に1行足します。この日より前は、出すべき数に入りません。転出した児童の番号は、記録が混ざるため今年度は使えません。</p></details>';
   }
+  /* 年度替わり。校務盤を使わずに、このアプリだけで行う時の欄。貼る → 内容を確かめる → 替える */
+  var ytOpen = false, YT = null;   /* YT = {text, grade, cls, say, stop, sig} */
+  function turnHtml(){
+    var y = YT || {}, near = !y.sig;
+    return '<details class="mvbox" id="ytbox"' + (ytOpen ? ' open' : '') + '><summary>新しい年度の名簿に替える</summary>'
+      + '<p class="note">前の年度の名簿・座席などの控えを作ってから、新しい学級の名簿に入れ替えます。前の年度は、上の年度の欄で見られます。校務盤で名簿を配る時は、校務盤が同じことをするので要りません。</p>'
+      + '<label class="field">自分の組の名簿（番号・氏名・アドレスの列を、表からコピーして貼る。アドレスは無くてもよい）<textarea id="yt-text" rows="6" autocomplete="off" spellcheck="false">' + esc(y.text || "") + '</textarea></label>'
+      + '<div class="line"><label class="field">学年<input type="number" id="yt-grade" min="1" max="6" value="' + esc(y.grade || "") + '" style="width:5em"></label>'
+      + '<label class="field">組<input type="number" id="yt-cls" min="1" max="20" value="' + esc(y.cls || "") + '" style="width:5em"></label>'
+      + '<button class="btn' + (near ? ' primary' : '') + '" data-t="yt-see">内容を確かめる</button></div>'
+      + '<div id="yt-out" role="status">' + (y.stop ? '<p class="note">' + icon("alert") + ' ' + esc(y.stop) + '</p>' : '')
+      + (y.sig ? '<h3>次のことをします</h3><ul>' + y.say.map(function(s){ return '<li>' + esc(s) + '</li>'; }).join("") + '</ul><div class="line"><button class="btn primary" data-t="yt-go">' + icon("save") + 'この内容で替える</button></div>' : '')
+      + '</div></details>';
+  }
+  function turnForm(){ return {text:$("#yt-text").value, grade:$("#yt-grade").value, cls:$("#yt-cls").value}; }
   function rosterHtml(){
     var list = SU.roster, now = list.filter(function(r){ return Domain.enrolled(r, SU.today); });
-    var h = '<div class="sec"><h2>' + icon("users") + '名簿（' + now.length + '人）</h2>' + moveHtml()
+    var h = '<div class="sec"><h2>' + icon("users") + '名簿（' + now.length + '人）</h2>' + moveHtml() + turnHtml()
       + '<p class="note">転入・転出のほかは、スプレッドシートの「名簿」シートを直接編集します。転出した児童の行は消さないでください（過去の記録から氏名が消えます）。'
       + '列の並びは「メールアドレス・学年・組・番号・氏名」（算数タイムアタックと同じ）です。'
       + (SU.sheetUrl ? '<a href="' + esc(SU.sheetUrl) + '" target="_blank" rel="noopener">スプレッドシートを開く</a>' : '') + '</p>'
@@ -935,7 +988,7 @@ var Teacher = (function(){
     if(tb){
       flushTaps(); Forms.flush();
       var gp = tb.getAttribute("data-group");
-      tab = gp ? lastTab[gp] || GROUPS.filter(function(x){ return x[0] === gp; })[0][3][0][0] : tb.getAttribute("data-tab");
+      tab = gp ? lastTab[gp] || groups().filter(function(x){ return x[0] === gp; })[0][3][0][0] : tb.getAttribute("data-tab");
       if(tb.hasAttribute("data-sview")) statsView = tb.getAttribute("data-sview");
       logs = null; show(); if(tab === "settings" && SU) netSeenRefresh();
       return;
@@ -1024,11 +1077,22 @@ var Teacher = (function(){
     }).catch(function(){});
   }
   function act(t, b){
+    if(t === "year-now") return setYear(0);
     if(t === "back"){ flushTaps(); Forms.flush(); return back(); }
     if(t === "save-marks") return flushTaps();
     if(t === "prev") return loadDay(Domain.addDays(D.date, -1));
     if(t === "next") return loadDay(Domain.addDays(D.date, 1));
     if(t === "today") return loadDay("");
+    if(/^day-/.test(t)){
+      var to = t.slice(4), box = $(".matbox", root), y = box ? box.scrollTop : 0;
+      dayPanel = to === "close" || dayPanelNow() === to ? "" : to;
+      show();
+      if((box = $(".matbox", root))) box.scrollTop = y;
+      var key = $('[data-t="' + t + '"]', root) || $('[data-t="day-view"]', root), side = $(".dayside", root);
+      if(key) key.focus({preventScroll:true});
+      if(side && dayPanel && window.innerWidth <= 900) side.scrollIntoView({block:"start"});
+      return;
+    }
     if(t === "save-day") return saveDay();
     if(t === "save-pane") return savePane(b.getAttribute("data-saveof"), b);
     if(t === "retry") return show();
@@ -1070,6 +1134,17 @@ var Teacher = (function(){
     }
     if(t === "mv-add") return saveMove("転入を登録しました", "apiAddStudent",
       {no:$("#mv-new").value, name:$("#mv-name").value, email:$("#mv-mail").value, date:$("#mv-in").value});
+    if(t === "yt-see"){
+      var f = turnForm();
+      return tcall("apiYearTurn", f).then(function(r){ YT = Object.assign(f, {say:r.say, stop:r.stop, sig:r.sig}); ytOpen = true; show(); }, function(){});
+    }
+    if(t === "yt-go"){
+      var ys = YT;
+      return tcall("apiYearTurn", {text:ys.text, grade:ys.grade, cls:ys.cls}, ys.sig).then(function(r){
+        SU = r; D = H1 = H2 = null; YT = null; ytOpen = false; dropStats(); show();
+        toast("新しい年度の名簿に替えました");
+      }, function(){});
+    }
     if(t === "mv-del"){
       var mk = b.getAttribute("data-k");
       return saveMove((mk === "in" ? "転入" : "転出") + "の日付を取り消しました", "apiSaveMove", Number(b.getAttribute("data-no")), mk, "");
@@ -1117,12 +1192,13 @@ var Teacher = (function(){
       var tb = $("#st-tbody", root);
       if(tb) tb.innerHTML = statsRowsHtml(); else show();
     }
+    if(e.target.id === "yr") return setYear(Number(e.target.value));
     if(e.target.id === "st-item") return loadStats($("#st-from").value, $("#st-to").value, e.target.value);
     if(e.target.id === "sd-no"){ sdNo = Number(e.target.value); updateStudentCard(); }
     if(e.target.id === "day-pick"){
       var v = e.target.value, lo = Domain.yearStart(D.today);
       if(v && v >= lo && v <= D.today) return loadDay(v);
-      e.target.value = D.date; toast("今年度（" + lo + "〜今日）の日を選んでください", true); return;
+      e.target.value = D.date; toast((Past.year ? Past.year + "年度（" + lo + "〜" + D.today : "今年度（" + lo + "〜今日") + "）の日を選んでください", true); return;
     }
     if(e.target.matches("[data-slot]") || e.target.matches("[data-pslot]"))
       e.target.closest(".slot").classList.toggle("on", e.target.checked);
@@ -1131,7 +1207,9 @@ var Teacher = (function(){
   document.addEventListener("change", onChange);
   document.addEventListener("pointerover", overRow);
   document.addEventListener("focusin", function(e){ if(e.target.matches && e.target.matches(":focus-visible")) overRow(e); });
-  document.addEventListener("toggle", function(e){ if(e.target.classList && e.target.classList.contains("mvbox")) mvOpen = e.target.open; }, true);
+  document.addEventListener("toggle", function(e){ if(e.target.classList && e.target.classList.contains("mvbox")){ if(e.target.id === "ytbox") ytOpen = e.target.open; else mvOpen = e.target.open; } }, true);
+  /* 貼り直したら、前に見せた内容では替えられないようにする */
+  document.addEventListener("input", function(e){ if(e.target.id && e.target.id.indexOf("yt-") === 0 && YT){ YT = null; $("#yt-out").innerHTML = ""; } });
   /* 画面が見えている間に戻ったら、ホームの未提出をすぐ取り直す */
   document.addEventListener("visibilitychange", function(){
     if(document.hidden){ flushTaps(); Forms.flush(); }
@@ -1152,7 +1230,8 @@ var Teacher = (function(){
     show();
     if(H1 && H2) homeTick();
   }
-  function unmount(){ flushTaps(); active = false; clearTimeout(homeT); }
+  function unmount(){ if(Past.year) goNow(); else flushTaps(); active = false; clearTimeout(homeT); }
+  function goNow(){ Past.year = 0; D = SU = H1 = H2 = null; seats = null; date = ""; dropStats(); Term.reset(); Forms.reset(); }
 
   return {mount:mount, unmount:unmount, back:back};
 })();

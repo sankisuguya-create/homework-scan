@@ -404,14 +404,63 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .mvbox h3{margin:16px 0 8px;font-size:20px}
 .mvbox .line{align-items:flex-end}
 .mvbox .note{margin-top:8px}
+.mvbox + .mvbox{margin-top:12px}
+.mvbox textarea{width:100%;box-sizing:border-box;font:inherit;font-size:18px;padding:8px 12px}
+.mvbox ul{margin:0 0 12px;padding-left:1.4em;line-height:1.7}
 .mv{display:inline-flex;align-items:center;gap:10px;margin-right:16px;white-space:nowrap}
 .mvbox .field :is(input,select){height:56px;box-sizing:border-box}
-/* この日の表の形（表・立体の名簿・立体の座席）。立体そのものの見た目は iso.css */
-.isoform{margin:8px 0}.isorow{display:flex;flex-wrap:wrap;gap:0 40px}.fadepick{display:flex;gap:12px;align-items:center;font-size:18px;font-weight:700}.isoform .pick{width:148px;justify-content:center}
-.isolook{margin:0 0 8px}.isoopts{display:flex;flex-wrap:wrap;gap:8px 32px}
-.isohead{display:flex;flex-wrap:wrap;gap:4px 24px;align-items:baseline;margin:8px 0;font-weight:700;font-size:18px}
-.isohead b{font-size:26px}
-/* 立体の座席の帯。教室が画面より縦に長いので、下へ送っても見る向きを切り替えられるよう、上の帯（.tbar）のすぐ下に残す */
-.isobar{align-items:center;margin:0 0 8px;padding:4px 0}.isobar .isoform{margin:0}.isobar .isoform .pick{width:124px}
-@media (min-width:1000px){.isobar{position:sticky;top:var(--isotop,73px);z-index:4;background:var(--isobar,#fff)}}
-#iso+.fold{margin-top:12px}
+/* 表の画面（今日の表・一回切り）。上は帯1段（48px の操作だけ）、残りは全部、表。
+   900px より広い画面ではページは動かず、表と右の欄がそれぞれの中で動く */
+.teacher.wide .tbar{padding:4px 8px;gap:4px 12px;flex-wrap:wrap;justify-content:flex-start}
+.wide .tgroups{flex:none;max-width:none;display:flex;gap:0}
+.wide .tgroups button{min-height:48px;font-size:16px;padding:0 10px}.wide .tgroups .ic{display:none}
+.teacher.wide .tabs{flex:none;padding:0;gap:0;background:none;border-left:1px solid rgba(22,33,61,.3);padding-left:8px}
+.teacher.wide .tab{width:92px;font-size:15px;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
+.teacher.wide .tab[aria-pressed="true"]{border:0;background:none;box-shadow:inset 0 -4px #16213D}
+.teacher.wide .tbar>.btn{margin-left:auto;min-height:48px;font-size:15px;padding:0 10px;gap:4px}.wide .tbar>.btn .ic{width:18px;height:18px}
+.tslot{flex:1 1 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 8px}
+.tslot .tv-seg{border:0;box-shadow:inset 0 0 0 2px rgba(22,33,61,.45)}.tslot .tv-seg button{min-height:48px;font-size:15px;padding:0 10px;white-space:nowrap}
+.tbtn{min-height:48px;min-width:48px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;border:2px solid rgba(22,33,61,.45);border-radius:12px;background:#fff;color:inherit;font-size:15px;font-weight:700;white-space:nowrap}
+.tbtn[aria-expanded="true"]{background:#16213D;border-color:#16213D;color:#fff}
+.tbtn.main{background:#1D4ED8;border-color:#1D4ED8;color:#fff}
+.tbtn:disabled{color:#767676;border-color:#bbb;background:#EDEDED}
+.tbtn:active:not(:disabled){transform:scale(.97)}
+:is(.tbtn,.tslot .tv-seg button):focus-visible,.tdate:focus-within{outline:4px solid var(--warn)}
+.tst{margin:0;display:grid;font-size:14px;line-height:1.35;flex:0 1 auto;min-width:104px;max-width:200px}.tday+.tst{flex:0 0 116px}
+.tday{display:flex;gap:4px}.tday .tbtn{padding:0;width:52px}
+.tday .tdate{position:relative;width:104px;font-size:17px}
+.tdate input{position:absolute;inset:0;width:100%;height:100%;opacity:0;cursor:pointer}
+.tdate input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.teacher.wide .tbody{max-width:none;padding:8px;gap:0}
+.dayv{display:grid;grid-template-columns:minmax(0,1fr);gap:8px 16px}.dayv.open{grid-template-columns:minmax(0,1fr) 336px}
+.dayside{display:flex;flex-direction:column;align-items:stretch;gap:12px;background:rgba(255,255,255,.92);border-radius:12px;padding:12px}
+.dayside>*{flex:none}.dayside h2{margin:0;font-size:20px}.dayside .note{margin:0;font-size:15px}
+.dayside .btn{font-size:18px;min-height:48px;padding:4px 12px;justify-content:center}
+.dayside .field{display:grid;gap:4px;font-size:15px}.dayside .chips{gap:8px}.dayside .chips:has([data-abs]){display:grid;grid-template-columns:1fr 1fr}.dayside .pick{white-space:nowrap;font-size:16px;min-height:48px;padding:0 10px}
+.dayside .slots{grid-template-columns:minmax(0,1fr)}.dayside .slotmore{min-height:48px}.dayside .slot{padding:4px 8px}.dayside .slot input[type=text]{min-width:0}
+.matbox{overflow:auto;border-radius:14px}
+.matbox{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(min-content,1fr);gap:12px;align-items:start}
+.teacher.wide .mat{table-layout:fixed;width:100%;font-size:16px;overflow:clip}
+.teacher.wide .mat thead th{position:sticky;top:0;z-index:2;padding:2px 4px;height:44px;font-size:14px;line-height:1.2;text-align:center;overflow-wrap:anywhere}
+.teacher.wide .mat tbody td{padding:0 4px;height:52px}
+.teacher.wide .mat tbody td.cellw{padding:2px}
+.teacher.wide .mat .num{width:36px;text-align:right}.teacher.wide .mat .mname{width:140px;text-align:left}
+.teacher.wide .mat .mname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.teacher.wide .mat .c{min-width:0;height:48px;gap:0;font-size:22px}.teacher.wide .mat .c small{font-size:12px}
+/* 年度を選ぶ欄と、過年度を見ている間の印（帯に色を付け、今年度の画面と取り違えないようにする） */
+.yr select{min-height:48px;border:2px solid rgba(22,33,61,.45);border-radius:12px;background:#fff;padding:0 8px;font-size:15px;font-weight:700}
+.teacher.past .tbar,.neu .teacher.past .tbar{background:#FFE9A8;border-bottom:4px dashed #16213D}
+.pastnote{font-size:16px;white-space:nowrap}.teacher.wide .pastnote{margin-left:auto}.teacher.wide .yr~.btn{margin-left:0}
+.past :is(.mat .c,.fv-c){cursor:default}
+/* 立体の座席の帯：見る向きと、キーの並び順 */
+.isobar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:0 0 4px;font-size:15px;font-weight:700}
+.isobar .isoform{display:flex;gap:8px}.isobar .pick{min-height:48px;width:104px;justify-content:center;font-size:16px;padding:0 8px}
+@media (min-width:901px){
+  .teacher.wide{height:100vh;height:100dvh;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .teacher.wide .tbar{flex:none}
+  .teacher.wide .tbody{flex:1;min-height:0;overflow:auto;display:grid;grid-template-rows:minmax(0,1fr)}
+  .wide .dayv{grid-template-rows:minmax(0,1fr);min-height:0}.wide .dayv>*{min-height:0;max-height:100%}
+  .wide #daytbl{display:flex;flex-direction:column}.wide .matbox{min-height:0}
+  .wide #isowrap{flex:1;min-height:0;display:flex;flex-direction:column}.wide #isowrap>.iso{min-height:0}.dayside{overflow-y:auto}
+}
+@media (max-width:900px){:is(.dayside,#fv-panel){scroll-margin-top:120px}.dayv.open{grid-template-columns:minmax(0,1fr)}.tslot{justify-content:flex-start}}

@@ -176,6 +176,67 @@ console.log("■ 係が名前をタップして休みを切り替える（apiMar
   ok("今日の欠席も残る", s.P.rows("欠席").some(x => x[0] === st.date && Number(x[1]) === 2), s.P.rows("欠席"));
 }
 
+console.log("■ 年度替わり：過年度は控えの名簿で、見るだけ");
+{
+  const s = load(); s.P._reset(); s.P._setNow(JST("2027-04-20", "08:30"));
+  s.P.replace("名簿", [["", 4, 2, 1, "新 一"], ["", 4, 2, 2, "新 二"]]);
+  s.P.replace("名簿_2026", [["", 3, 1, 1, "旧 一"], ["", 3, 1, 2, "旧 二"], ["", 3, 1, 3, "旧 三"]]);
+  s.P.replace("転入転出_2026", [["3", "", "2026-12-10"]]);
+  s.P.replace("品目_2026", [["1", "音読", "book", "○", "green"]]);
+  s.P.replace("日の品目", [["2026-05-11", 1, "音読"], ["2027-03-10", 1, "音読"], ["2027-04-12", 1, "漢字ドリル"]]);
+  s.P.replace("記録", [["2026-05-11", "1", "忘 8:10"], ["2026-05-11", "3", "○ 8:10"], ["2027-03-10", "1", "○ 8:11"], ["2027-04-12", "1", "○ 8:12"]]);
+  s.P.replace("一回の提出物", [["a", "旧の票", "", "", "2026-06-01", "", "", "1", ""], ["b", "新の票", "", "", "2027-04-10", "", "", "2", ""]]);
+  s.P.replace("座席", [["1", "10", "20"]]);
+  const sheets = JSON.stringify(s.P._db().tables), nm = r => r.map(x => x.name).join();
+  ok("控えのある年度を返す", s.apiTeacherHome().years.join() === "2026");
+  const d = s.apiPast(2026, "apiTeacherDay", [""]);
+  ok("日を選ぶ前は、その年度で最後に提出物があった日", d.date === "2027-03-10" && d.past === 2026, d.date);
+  ok("名前は、その年度の名簿（転出した日より後の児童は出ない）", nm(d.roster) === "旧 一,旧 二", d.roster);
+  ok("転出する前の日には出る", nm(s.apiPast(2026, "apiTeacherDay", ["2026-05-11"]).roster) === "旧 一,旧 二,旧 三");
+  ok("品目の色も、その年度のもの", d.items[0].color === "green", d.items);
+  ok("ほかの年度の日は断る", /2026年度の日/.test(throws(() => s.apiPast(2026, "apiTeacherDay", ["2027-04-12"]))));
+  const st = s.apiPast(2026, "apiStats", ["", "", "", true]);
+  ok("分析は、その年度の中だけを数える", st.from === "2026-04-01" && st.to === "2027-03-31" && st.availableItems.join() === "音読", st);
+  ok("一回の提出物も、その年度に作ったものだけ", s.apiPast(2026, "apiForms", []).list.map(f => f.id).join() === "a" && s.apiForms().list.map(f => f.id).join() === "b");
+  ok("学期の一覧は、その年度の最後の学期から", s.apiPast(2026, "apiTerm", ["", ""]).from === "2027-01-01");
+  ok("席の控えが無ければ、空（今年度の席を出さない）", s.apiPast(2026, "apiSeats", []).seats.length === 0);
+  ok("書く口・無い口は断る", ["apiSaveDay", "apiMark", "apiFormMark", "toString"].every(n => /見るだけ/.test(throws(() => s.apiPast(2026, n, [])) || "")));
+  ok("控えの無い年度は断る", /控えがありません/.test(throws(() => s.apiPast(2025, "apiForms", []))));
+  ok("過年度を見ても、どのシートも変わらない", JSON.stringify(s.P._db().tables) === sheets);
+  ok("見た後は今年度に戻る（断った時も）", s.today() === "2027-04-20" && nm(s.apiTeacherDay("").roster) === "新 一,新 二");
+  const now = s.apiStats("2026-04-01", "", "", true);
+  ok("今年度の分析に、前の年度の記録を混ぜない", now.from === "2027-04-01" && now.availableItems.join() === "漢字ドリル", now.from);
+}
+
+console.log("■ 年度替わり：このアプリだけで、控えを作って名簿を入れ替える");
+{
+  const old = () => { const s = load(); s.P._reset(); s.P._setNow(JST("2027-04-06", "08:30"));
+    s.P.replace("名簿", [["11111111@kyoiku.edu.nishi.or.jp", 3, 1, 1, "旧 一"], ["", 3, 1, 2, "旧 二"], ["", 3, 1, 3, "旧 三"]]);
+    s.P.replace("転入転出", [["3", "", "2026-12-10"]]); s.P.replace("免除", [["", "", "2", "1", ""]]); s.P.replace("座席", [["1", "10", "20"]]);
+    s.P.replace("記録", [["2027-03-10", "1", "○ 8:11"]]); return s; };
+  const T = s => JSON.stringify(s.P._db().tables), X = {text:"番号\t氏名\tメール\n1\t新　一\t22222222@kyoiku.edu.nishi.or.jp\n２\t新 二\t", grade:"4", cls:"2"};
+  const s = old(), was = {}; ["名簿", "転入転出", "免除", "座席", "品目"].forEach(n => { was[n] = JSON.stringify(s.P.rows(n)); });
+  s.P.rows("日の品目"); const t0 = T(s), see = s.apiYearTurn(X);
+  ok("見せるだけでは1件も書かない", T(s) === t0 && !see.stop && /2026年度の控えを作る/.test(see.say[0]) && /4年2組の2人/.test(see.say[1]), see);
+  const r = s.apiYearTurn(X, see.sig);
+  ok("控えは元と同じ中身", Object.keys(was).every(n => JSON.stringify(s.P.rows(n + "_2026")) === was[n]));
+  ok("新しい名簿に替わり、番号に付く物は空く。記録と品目は残る", r.roster.map(x => x.name).join() === "新 一,新 二" && ["転入転出", "免除", "座席"].every(n => !s.P.rows(n).length) && s.P.rows("記録").length === 1 && JSON.stringify(s.P.rows("品目")) === was["品目"], r.roster);
+  ok("前の年度を見られる", s.apiTeacherHome().years.join() === "2026" && s.apiPast(2026, "apiTeacherDay", [""]).roster[0].name === "旧 一");
+  ok("2回目は、前の年度の控えに触らない", (() => { const k = JSON.stringify(s.P.rows("名簿_2026")), a = s.apiYearTurn(X); s.apiYearTurn(X, a.sig); return JSON.stringify(s.P.rows("名簿_2026")) === k; })());
+  const h = old(); h.P.replace("名簿_2026", h.P.rows("名簿")); h.P.replace("転入転出_2026", h.P.rows("転入転出")); h.P.replace("転入転出", []);
+  h.apiYearTurn(X, h.apiYearTurn(X).sig);
+  ok("途中で止まっていても、続きから進む", JSON.stringify(h.P.rows("転入転出_2026")) === was["転入転出"] && JSON.stringify(h.P.rows("座席_2026")) === was["座席"] && h.P.rows("名簿").length === 2);
+  const u = old(); u.P.append("記録", [["2027-04-05", "1", "○ 8:11"]]);
+  ok("今年度の記録があれば、別の学級には替えない", /別の学級の名簿には替えられません/.test(u.apiYearTurn(X).stop) && !!throws(() => u.apiYearTurn(X, "x")) && !u.P.has("名簿_2026"));
+  const S = {text:"1 旧 一\n2 旧 二\n3 旧 三", grade:4, cls:1}; u.apiYearTurn(S, u.apiYearTurn(S).sig);
+  ok("持ち上がりなら控えだけを作り、免除と座席を残す", u.P.rows("名簿")[0].join() === "11111111@kyoiku.edu.nishi.or.jp,4,1,1,旧 一" && String(u.P.rows("名簿_2026")[0][1]) === "3" && u.P.rows("座席").length === 1 && u.P.rows("免除").length === 1);
+  const m = old(); m.apiYearTurn(S, m.apiYearTurn(S).sig);
+  ok("持ち上がりは、同じ児童のアドレスを引き継ぐ", m.P.rows("名簿")[0][0] === "11111111@kyoiku.edu.nishi.or.jp");
+  const c = old(), sig = c.apiYearTurn(X).sig; c.P.append("名簿", [["", 3, 1, 4, "旧 四"]]); c.P.append("記録", [["2027-04-05", "1", "○ 8:11"]]);
+  ok("見せた後に変わっていれば書かない", !!throws(() => c.apiYearTurn(X, sig)) && !c.P.has("名簿_2026"));
+  ok("読めない名簿は、わけを言う", /2回あります/.test(throws(() => c.apiYearTurn({text:"1 あ\n1 い", grade:1, cls:1}))) && /学年と組/.test(throws(() => c.apiYearTurn({text:"1 あ"}))) && /2つ以上の組/.test(throws(() => c.apiYearTurn({text:"4\t1\t1\tあ\n4\t2\t1\tい"}))) && /番号の読めない/.test(throws(() => c.apiYearTurn({text:"あ い", grade:1, cls:1}))));
+}
+
 console.log("■ 応答の版（API_VER）と棚卸し");
 {
   const s = fresh();

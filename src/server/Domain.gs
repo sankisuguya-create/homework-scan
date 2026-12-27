@@ -73,6 +73,12 @@ var Domain = (function(){
     "係":       ["メールアドレス", "いつまで", "メモ"],
     "一回の提出物": ["ID", "名前", "締切", "タグ", "作成日", "完了日", "通知の確認", "提出済みの番号", "対象外の番号"]
   };
+  /* 年度替わりの写し（名簿_2026 など）は、元の表と同じ列。写すのは年度で中身が入れ替わる表だけ */
+  var YEARLY = ["名簿", "転入転出", "免除", "座席", "品目"];
+  function schemaOf(name){
+    var m = /^(.+)_(\d{4})$/.exec(name);
+    return SCHEMA[name] || (m && YEARLY.indexOf(m[1]) >= 0 ? SCHEMA[m[1]] : null);
+  }
   var DEFAULT_ROWS = {
     "品目": [
       ["1", "漢字ドリル", "book",   "○", "red"],
@@ -598,6 +604,6 @@ var Domain = (function(){
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,
-    parseSeats:parseSeats, FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, DEFAULT_ROWS:DEFAULT_ROWS
+    parseSeats:parseSeats, FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, YEARLY:YEARLY, schemaOf:schemaOf, DEFAULT_ROWS:DEFAULT_ROWS
   };
 })();

@@ -25,9 +25,10 @@ var IsoLook = (function(){
     return '<div class="chips">' + LISTS[key][1].map(function(x){
       return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>';
   }
+  /* 立体の見た目を選ぶ欄。右の「表示」の中に置く。座席の見る向きは、座席の上の帯に置く */
   function html(){
-    return '<details class="fold isolook"><summary>' + icon("gear") + '見た目を変える</summary><div class="isoopts">' + ["look", "turn", "tilt", "still"].map(function(k){
-      return '<div class="field" role="group" aria-label="' + LISTS[k][0] + '">' + LISTS[k][0] + picks(k) + '</div>'; }).join("") + '</div></details>';
+    return ["look", "turn", "tilt", "still"].map(function(k){
+      return '<div class="field" role="group" aria-label="' + LISTS[k][0] + '">' + LISTS[k][0] + picks(k) + '</div>'; }).join("");
   }
   function opt(o){ ["look", "turn", "tilt"].forEach(function(k){ o[k] = now[k]; }); o.still = !!now.still; return o; }
   return {now:now, load:load, set:set, picks:picks, html:html, opt:opt};
@@ -51,6 +52,25 @@ var IsoDay = (function(){
     var cut = a.findIndex(function(c, i){ return i > 0 && /[\u4e00-\u9fff]/.test(a[i - 1]) && /[\u3040-\u30ff]/.test(c); });
     if(cut < 1 || cut > n - 2) cut = Math.ceil(n / 2);
     return [a.slice(0, cut).join(""), a.slice(cut).join("")].map(function(t, i){ return {x:x, y:21 + i * 17, z:fitSize(t, 51, 15), t:t}; });
+  }
+  /* 橋の上の題名。語の切れ目で3行までに分け、一番長い行が短くなる分け方を選ぶ（同じなら行の少ない方）。
+     3行に入らない長さは「…」で止める（全部の名は上の一覧に出ている） */
+  function width(s){ return Array.from(s).reduce(function(n, c){ return n + (/[\u0020-\u007e\uff61-\uff9f]/.test(c) ? .6 : 1); }, 0); }
+  function wrap(name, most){
+    var a = Array.from(String(name).trim()), out = null, top = 1e9;
+    if(width(a.join("")) > most * 3){ while(width(a.join("")) > most * 3 - 1) a.pop(); a.push("…"); }
+    var s = a.join(""), words = window.Intl && Intl.Segmenter ? Array.from(new Intl.Segmenter("ja", {granularity:"word"}).segment(s), function(x){ return x.segment; }) : a;
+    /* 1行に入らない語は字で切る。閉じかっこ・長音・助詞の「の」などは行の頭に置かない */
+    words = [].concat.apply([], words.map(function(w){ return width(w) > most ? Array.from(w) : [w]; })).reduce(function(o, w){
+      if(o.length && /^[)\]）」』】、。・ー…ぁぃぅぇぉっゃゅょァィゥェォッャュョのはがをにへとでも]$/.test(w) && width(o[o.length - 1] + w) <= most) o[o.length - 1] += w; else o.push(w);
+      return o;
+    }, []);
+    (function cut(i, lines){
+      if(i === words.length){ var z = Math.max.apply(0, lines.map(width)), v = Math.max(z, most - 1) + lines.length * 1.1 + z * .001 + (width(lines[lines.length - 1]) - width(lines[0])) * .0001; if(v < top){ top = v; out = lines; } return; }
+      if(lines.length === 3) return;
+      for(var j = i + 1; j <= words.length; j++) cut(j, lines.concat(words.slice(i, j).join("").trim()));
+    })(0, []);
+    return out || [s];
   }
   /* m＝{roster:[{no,name}], items:[{slot,name,color}], state(no, slot)} */
   /* cols を渡すと折る。段の間は ROW（前の段のキーの立ち上がりが、後ろのキーにかぶらない幅） */
@@ -88,12 +108,19 @@ var IsoDay = (function(){
       return {boards:best};
     };
   }
-  /* m＝{roster, items:[{id, name, color}], state(id, no)}。児童を分けずに台1枚。長いので iso.js の slide で縦に送る */
+  /* m＝{roster, items:[{id, name, color, note}], state(id, no)}。note＝橋の題名の下に出す残りの人数。児童を分けずに台1枚。長いので iso.js の slide で縦に送る */
   function once(m){
-    var names = shortNames(m.roster), CW = 58, RH = 54, X = 104, HEAD = 46, W = X + m.items.length * CW + 4, y0 = HEAD + 6, k0 = 18;
-    return function(){
-      return {head:{h:HEAD, texts:[].concat.apply([], m.items.map(function(it, i){
-          return headTexts(it.name, X + i * CW + (CW - 4) / 2).map(function(t){ t.y -= 3; t.group = it.id; return t; }); }))},
+    var names = shortNames(m.roster), RH = 54, X = 104, k0 = 18, LH = 18;
+    var CW0 = 58, CW1 = 76, heads = m.items.map(function(it){ return wrap(it.name, 5); });
+    /* 板の頭は橋の下に入れ、1人目のキーは橋のすぐ手前から始める */
+    var HEAD = Math.max.apply(0, heads.map(function(h){ return h.length; })) * LH + 28, y0 = HEAD - 10;
+    return function(size){
+      /* 横に余りがあれば列を広げ、題名の字を大きくする */
+      var CW = Math.max(CW0, Math.min(CW1, Math.floor((size.face - X - 4) / m.items.length))), W = X + m.items.length * CW + 4;
+      return {head:{h:HEAD, items:m.items.map(function(it, i){
+          var h = heads[i], z = Math.min(16, Math.floor((CW - 6) / Math.max.apply(0, h.map(width)) * 10) / 10), x = X + i * CW, c = x + (CW - 4) / 2, y = (HEAD - h.length * LH - 14) / 2;
+          return {group:it.id, x:x, w:CW - 4, label:it.name + " の中身を開く", note:{x:c, y:y + h.length * LH + 7, z:12.5, t:it.note},
+            texts:h.map(function(t, j){ return {x:c, y:y + (j + .5) * LH, z:z, t:t}; })}; })},
         boards:[{x:0, y:0, w:W, d:y0 + k0 + m.roster.length * RH + 10,
           texts:[].concat.apply([], m.roster.map(function(r, i){
             var y = y0 + k0 + i * RH + 24;
@@ -101,7 +128,7 @@ var IsoDay = (function(){
           })),
           strips:m.items.map(function(it, i){
             return {x:X + i * CW, y:y0, w:CW - 4, d:k0 + m.roster.length * RH, group:it.id,
-              keys:m.roster.map(function(r, j){ return {id:it.id + ":" + r.no, x:3.5, y:k0 + j * RH, c:it.color, label:r.no + "番 " + r.name + " " + it.name, state:m.state(it.id, r.no)}; })};
+              keys:m.roster.map(function(r, j){ return {id:it.id + ":" + r.no, x:(CW - 4 - Iso.KEY) / 2, y:k0 + j * RH, c:it.color, label:r.no + "番 " + r.name + " " + it.name, state:m.state(it.id, r.no)}; })};
           })}]};
     };
   }

@@ -8,19 +8,23 @@
          {x, y, w, d, texts:[…], keys:[{id, x, y, c, label, state}]}]}]}
        板に group を付けると、同じ group の板は、全部の中身がそろった時に一緒に沈む（1つの列を台ごとに分けて置く時）
        c＝色（red blue green yellow）。x y w d は面の上の長さで、キーは1辺 Iso.KEY。
-       head:{h, texts:[{x, y, z, t, group}]} を付けると、台1枚を縦に送る形になる。見出しは上に残り、
-       台は自分の列に沿って滑る（斜めでも、どの行も同じ場所に来る）。group の板が沈むと、その見出しも薄くなる
+       head:{h, items:[{group, x, w, label, texts:[{x, y, z, t}], note:{x, y, z, t}}]} を付けると、台1枚を縦に送る形になる。見出しは台をまたぐ橋の上に
+       載って動かず、台は橋の下の隙間を、自分の列に沿って滑る（斜めでも、どの行も同じ場所に来る）。
+       h＝橋の奥行き。note＝後から書き替えられる1行（残りの数など）。group の板が沈むと、その見出しも薄くなる。size.face は、横に送らずに収まる台の幅
      state … {st, mark, say, fixed}
        st    1＝まだ（浮く）／0＝済んだ（ぴったり）／-1＝やり直し（沈みすぎ）
        mark  "o"＝丸／"t"＝三角／それ以外の1字＝その字／""＝なし
        say   読み上げに足す状態の名。fixed＝押せない
      look  "clay"（素焼き）か "neon"。turn＝回す角度、tilt＝見下ろす角度、still＝動かさない
+     head(group) … 橋の上の見出しを押した（渡すと見出しがボタンになる）
      tap(id)・hold(id) … 押した・長く押した。state を返すと、そこへ動く
-   戻り値の set(id, state) で、外から1つだけ変えられる。 */
+   戻り値の set(id, state) で、外から1つだけ変えられる。head(group, 字) は見出しの note を書き替える。 */
 var Iso = (function(){
   var KEY = 47, Q = Math.PI / 180, HOLD = 450, DWELL = 110, uid = 0;
   /* ばね [強さ, 止める力]。いったん深く沈み、戻ってぴったり止まる（利用者が触って選んだ動き） */
   var DOWN = [620, 46], UP = [330, 23], DIP = -.62;
+  /* 橋。LOW＝下の面の高さ（浮いたキーの上の面は 40 なので、当たらずにくぐる）、TOP＝上の面、OUT＝台の外へ張り出す長さ、LEG＝脚の幅 */
+  var LOW = 58, TOP = 72, OUT = 30, LEG = 16;
   var live = new Set(), raf = 0, last = 0;
   function calm(){ return window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches; }
   function safe(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return "&#" + c.charCodeAt(0) + ";"; }); }
@@ -69,7 +73,9 @@ var Iso = (function(){
 
   function mount(box, plan, opt){
     var V = view(opt.turn, opt.tilt), pre = "iso" + (++uid) + "_", made = {}, defs = "";
-    var size = {w:box.clientWidth - 16, h:Math.max(420, window.innerHeight - 150)};
+    var size = {w:box.clientWidth - 16, h:roomH()};
+    var slope = Math.tan(V.turn * Q) / Math.sin(opt.tilt * Q), left0 = 0, rows = [];
+    size.face = (size.w - 30 - size.h * slope) / V.p(1, 0)[0] * V.side / 44 - OUT * 2;
     var P = plan(size, function(boards){ var b = bounds(V, boards); return Math.min(size.w / b.w, size.h / b.h) * V.side; }, V.turn);
 
     function pts(a){ return a.map(function(p){ return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L"); }
@@ -88,7 +94,7 @@ var Iso = (function(){
       defs += '<clipPath id="c' + id + '"><path d="M' + pts([[z[0] - .6, -300], [a[0] + .6, -300], a].concat(front, [[z[0] - .6, z[1]]])) + 'Z"/></clipPath>'
         + '<clipPath id="t' + id + '"><path d="M' + pts(all) + 'Z"/></clipPath>'
         + '<linearGradient id="g' + id + '"><stop offset="' + (mid - g) + '" stop-opacity="0"/><stop offset="' + (mid + g) + '" stop-opacity=".1"/></linearGradient>';
-      return made[id] = {id:id, top:"M" + pts(all) + "Z", base:"M" + pts(front),
+      return made[id] = {id:id, front:front, top:"M" + pts(all) + "Z", base:"M" + pts(front),
         side:"M" + pts([z, a]) + "L" + pts(front.map(function(p){ return [p[0], p[1] + 60]; })) + "Z"};
     }
     function at(o){ var p = V.p(o.x, o.y); return ' transform="translate(' + p[0].toFixed(1) + " " + p[1].toFixed(1) + ')"'; }
@@ -122,27 +128,42 @@ var Iso = (function(){
     }).join("");
 
     var B = bounds(V, P.boards);
+    if(P.head){ var over = B.y - (V.p(-OUT, 0)[1] - TOP * V.kh - 6); if(over > 0){ B.y -= over; B.h += over; } }
+    var bridge = P.head ? headHtml(P.head, P.boards[0].w) : "";
     box.className = "iso"; box.setAttribute("data-look", opt.look);
     html = '<svg class="iso-svg" style="--kh:' + V.kh + '" viewBox="' + [B.x, B.y, B.w, B.h].join(" ") + '"><defs>' + defs + '</defs>' + html + '</svg>';
-    box.innerHTML = P.head ? '<div class="iso-slide"><div class="iso-stick">' + headHtml(P.head, P.boards[0].w) + '</div>' + html + '</div>' : html;
+    box.innerHTML = P.head ? '<div class="iso-slide"><div class="iso-stick">' + bridge + '</div>' + html + '</div>' : html;
     var svg = box.querySelector(".iso-svg:not(.iso-top-svg)"), refO = {}, refD = {};
     /* 大きさ：入るだけ大きく。ただしキーが44pxより小さくなるなら、縮めずに横へ送る */
     function fit(){
       if(!box.isConnected){ window.removeEventListener("resize", fit); return; }
       if(P.head){ slideFit(); return; }
-      var k = Math.max(44 / V.side, Math.min((box.clientWidth - 16) / B.w, Math.max(420, window.innerHeight - 150) / B.h));
+      var k = Math.max(44 / V.side, Math.min((box.clientWidth - 16) / B.w, roomH() / B.h));
       svg.style.width = Math.floor(B.w * k) + "px"; svg.style.height = Math.floor(B.h * k) + "px";
     }
     /* 縦に送る形。1px 送るごとに横へ slope px ずらすと、台は自分の列に沿って滑る */
     function headHtml(h, w){
-      var lift = 20 * V.kh, far = 4000;
-      function up(p){ return [p[0], p[1] - lift]; }
-      var a = up(V.p(-far, h.h)), b = up(V.p(far, h.h));
-      return '<svg class="iso-svg iso-top-svg" aria-hidden="true"><path class="iso-cover" d="M' + pts([[a[0], Math.min(a[1], -far)], [b[0], -far], b, a]) + 'Z"/>'
-        + '<g transform="translate(0 ' + (-lift) + ')"><path class="iso-plate" d="M' + pts([V.p(0, 0), V.p(w, 0), V.p(w, h.h), V.p(0, h.h)]) + 'Z"/>'
-        + h.texts.map(function(t){ return '<text data-g="' + safe(t.group) + '" transform="' + V.m + '" x="' + t.x + '" y="' + t.y + '" font-size="' + t.z + '">' + safe(t.t) + '</text>'; }).join("") + '</g></svg>';
+      var far = 4000, a = V.p(-far, h.h / 2), b = V.p(far, h.h / 2), up = TOP * V.kh;
+      function lift(z){ return ' transform="translate(0 ' + (-z * V.kh).toFixed(1) + ')"'; }
+      /* 上の面から下へ厚み t の側面。角の丸みに沿う */
+      function block(s, t){
+        var d = "M" + pts(s.front.concat(s.front.slice().reverse().map(function(p){ return [p[0], p[1] + t]; }))) + "Z";
+        return '<path class="iso-wall" d="' + d + '"/><path d="' + d + '" fill="url(#g' + s.id + ')"/>';
+      }
+      function leg(x){
+        var s = shape(LEG, h.h - 8, 6), p = V.p(x, 4);
+        return '<g transform="translate(' + p[0].toFixed(1) + " " + (p[1] - LOW * V.kh).toFixed(1) + ')">' + block(s, LOW * V.kh) + '</g>';
+      }
+      /* 台に落ちる影。濃さの違う2枚を重ねて、端をやわらげる */
+      function shade(y){ return '<path class="iso-under" d="M' + pts([V.p(0, 0), V.p(w, 0), V.p(w, h.h + y), V.p(0, h.h + y)]) + 'Z"' + lift(20) + '/>'; }
+      var deck = shape(w + OUT * 2, h.h, 10), at0 = V.p(-OUT, 0);
+      return '<svg class="iso-svg iso-top-svg"><path class="iso-cover" d="M' + pts([[a[0], Math.min(a[1], -far) - up], [b[0], -far - up], [b[0], b[1] - up], [a[0], a[1] - up]]) + 'Z"/>'
+        + shade(8) + shade(15) + leg(-OUT + 2) + leg(w + OUT - LEG - 2)
+        + '<g transform="translate(' + at0[0].toFixed(1) + " " + (at0[1] - up).toFixed(1) + ')">' + block(deck, (TOP - LOW) * V.kh) + '<path class="iso-plate" d="' + deck.top + '"/></g><g' + lift(TOP) + '>'
+        + h.items.map(function(m){
+            return '<g class="iso-head" data-g="' + safe(m.group) + '" transform="' + V.m + '"' + (opt.head ? ' role="button" tabindex="0" aria-label="' + safe(m.label) + '"' : "") + '><rect x="' + m.x + '" y="2" width="' + m.w + '" height="' + (h.h - 4) + '" rx="8"/>'
+              + m.texts.concat(m.note || []).map(function(t){ return '<text' + (t === m.note ? ' class="iso-note"' : "") + ' x="' + t.x + '" y="' + t.y + '" font-size="' + t.z + '">' + safe(t.t) + '</text>'; }).join("") + '</g>'; }).join("") + '</g></svg>';
     }
-    var slope = Math.tan(V.turn * Q) / Math.sin(opt.tilt * Q), left0 = 0, rows = [];
     /* 見えていない段のキーは描かない（全部描くと、押した時の動きが重い）。押せる物としては残す */
     function cull(){
       var y = box.scrollTop - 160, z = box.scrollTop + box.clientHeight + 160;
@@ -155,12 +176,13 @@ var Iso = (function(){
       rows.forEach(function(r){ if(r.off && r.els[0] === v.target){ box.scrollTop = r.y + r.h / 2 - box.clientHeight / 2; slide(); } });
     }
     function slide(){ cull(); svg.style.transform = "translateX(" + (left0 + box.scrollTop * slope).toFixed(1) + "px)"; }
+    /* 置いた所から画面の下までの高さ */
+    function roomH(){ return Math.max(420, window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) - 16); }
     function slideFit(){
-      var cw = box.clientWidth - 16, b = P.boards[0], w1 = V.p(b.w, 0)[0], skew = -V.p(0, b.d)[0];
-      var H = Math.max(420, window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) - 16);
+      var cw = box.clientWidth - 16, b = P.boards[0], w1 = V.p(b.w + OUT * 2, 0)[0], skew = -V.p(0, b.d)[0], H = roomH();
       var k = Math.max(44, Math.min(46, (cw - 30 - H * slope) / w1 * V.side)) / V.side;
       var lean = Math.min(H * slope, skew * k), need = w1 * k + lean + 30, wide = Math.max(cw, need);
-      var x0 = (wide - need) / 2 + lean + 14, wrap = svg.parentNode, top = svg.previousElementSibling.firstChild, h = V.p(b.w, P.head.h)[1] * k + 8;
+      var x0 = (wide - need) / 2 + lean + 14 + V.p(OUT, 0)[0] * k, wrap = svg.parentNode, top = svg.previousElementSibling.firstChild, h = (V.p(b.w + OUT, P.head.h)[1] - B.y) * k + 8;
       box.style.height = H + "px"; box.style.scrollPaddingTop = Math.ceil(h) + "px";
       wrap.style.width = wide + "px"; wrap.style.height = Math.ceil(B.h * k) + "px";
       svg.style.width = Math.ceil(B.w * k) + "px"; svg.style.height = Math.ceil(B.h * k) + "px";
@@ -175,7 +197,8 @@ var Iso = (function(){
     function pair(ref){ return [refO[ref], refD[ref]]; }
     if(P.head) P.boards[0].strips.forEach(function(s, j){ s.keys.forEach(function(q, n){
       rows.push({els:pair("0_" + j + "_" + n), p:V.p(s.x + q.x, s.y + q.y)[1], off:false}); }); });
-    fit(); window.addEventListener("resize", fit);
+    fit(); if(P.head) box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;   /* 横に入りきらない角度では、まん中から見せる */
+    window.addEventListener("resize", fit);
     box.onscroll = P.head ? slide : null;
     if(P.head) svg.addEventListener("focusin", reveal); else box.style.height = "";
 
@@ -203,7 +226,7 @@ var Iso = (function(){
         else go(o, st, UP);
       }, st === 0 ? wait : 0);
     }
-    function heads(){ if(P.head) box.querySelector(".iso-stick").classList.toggle("iso-all", done(boards[0].kids) === 0); if(P.head) boards[0].kids.forEach(function(s){ Array.from(box.querySelectorAll(".iso-stick text")).forEach(function(t){
+    function heads(){ if(P.head) box.querySelector(".iso-stick").classList.toggle("iso-all", done(boards[0].kids) === 0); if(P.head) boards[0].kids.forEach(function(s){ Array.from(box.querySelectorAll(".iso-head")).forEach(function(t){
       if(t.getAttribute("data-g") === String(s.group)) t.classList.toggle("iso-done", s.st === 0); }); }); }
     function tidy(){ boards.forEach(function(b){ b.kids.forEach(function(s){ settle(s, 230, stripDone(s)); }); settle(b, 600, done(b.kids)); }); heads(); }
     boards.forEach(function(b){
@@ -248,7 +271,15 @@ var Iso = (function(){
       o.busy = function(){ return t0 > 0; };
       return o;
     }
+    if(P.head && opt.head) Array.from(box.querySelectorAll(".iso-head")).forEach(function(g){
+      function open(){ opt.head(g.getAttribute("data-g")); }
+      g.addEventListener("click", open);
+      g.addEventListener("keydown", function(v){ if(v.key === " " || v.key === "Enter"){ v.preventDefault(); open(); } });
+    });
     return {
+      head:function(group, text){
+        Array.from(box.querySelectorAll(".iso-head")).forEach(function(g){ var n = g.querySelector(".iso-note"); if(n && g.getAttribute("data-g") === String(group)) n.textContent = text; });
+      },
       set:function(id, s){
         var o = byId[id];
         if(!o) return false;

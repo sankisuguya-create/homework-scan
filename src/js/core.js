@@ -24,9 +24,18 @@ function troubleHtml(err, btn){
 }
 
 /* 本番は、読み込み係の hwCall に画面の版を付けて頼む。デモは版が無く、関数をそのまま呼ぶ */
+/* （デモ版ではサーバ側と同じ場所で動くので、Api.gs の PAST と名前を分ける）
+   過年度を見ている間は、読む口だけを、その年度の控えから読む（Api.gs の apiPast）。書く口は送らない。
+   年度を切り替えた後に、前の年度の返事が遅れて届いても、画面には出さない */
+var Past = {year:0, read:{apiTeacherDay:1, apiTerm:1, apiStats:1, apiForms:1, apiSeats:1}};
 function call(name){
-  var args = Array.prototype.slice.call(arguments, 1);
-  return new Promise(function(resolve, reject){
+  var args = Array.prototype.slice.call(arguments, 1), y = Past.year, reads = Past.read[name];
+  if(y){
+    if(!reads) return Promise.reject(new Error("過年度は見るだけです。直せません。"));
+    args = [y, name, args]; name = "apiPast";
+  }
+  return new Promise(function(done, reject){
+    function resolve(v){ if(!reads || y === Past.year) done(v); }
     var r = google.script.run.withSuccessHandler(resolve).withFailureHandler(function(err){ newCheck(err); reject(err); });
     if(BOOT.rel) r.hwCall(BOOT.rel, name, args); else r[name].apply(r, args);
   });
