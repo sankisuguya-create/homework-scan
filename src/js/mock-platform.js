@@ -1,7 +1,7 @@
 /* デモ版と手元の検査で使う P（Platform.gs の代わり）。
    表は配列のまま持ち、ブラウザでは localStorage に残す。 */
 var P = (function(){
-  var KEY = "homework-scan/demo-v6";
+  var KEY = "homework-scan/demo-v7";
   var hasLS = (function(){ try{ return typeof localStorage !== "undefined" && !!localStorage; }catch(e){ return false; } })();
   var db = load();
   var offset = 0;
@@ -21,14 +21,14 @@ var P = (function(){
   }
   function save(){ if(hasLS){ try{ localStorage.setItem(KEY, JSON.stringify(db)); }catch(e){} } }
   function table(n){
-    if(!Domain.SCHEMA[n]) throw new Error("知らない表: " + n);
+    if(!Domain.schemaOf(n)) throw new Error("知らない表: " + n);
     if(!db.tables[n]) db.tables[n] = [];
     return db.tables[n];
   }
   function copy(rows){ return rows.map(function(r){ return r.slice(); }); }
   function norm(n, row){
     var out = [];
-    for(var i = 0; i < Domain.SCHEMA[n].length; i++) out.push(row[i] == null ? "" : String(row[i]));
+    for(var i = 0; i < Domain.schemaOf(n).length; i++) out.push(row[i] == null ? "" : String(row[i]));
     return out;
   }
 
@@ -63,6 +63,8 @@ var P = (function(){
 
   var api = {
     preload: function(){},
+    has: function(n){ return !!db.tables[n]; },
+    years: function(){ return Object.keys(db.tables).map(function(n){ var m = /^名簿_(\d{4})$/.exec(n); return m ? Number(m[1]) : 0; }).filter(Boolean).sort(function(a, b){ return b - a; }); },
     cachedRows: function(n, reader, raw){
       if(raw || !cacheOn) return reader();
       var key = "t:" + n, hit = api.cacheGet(key);
@@ -71,10 +73,10 @@ var P = (function(){
       api.cachePut(key, JSON.stringify(r), 180);
       return r;
     },
-    rows: function(n){ return rmemo(n, Domain.SCHEMA[n].length); },
-    cols: function(n, w){ return rmemo(n, Math.min(w, Domain.SCHEMA[n].length)); },
+    rows: function(n){ return rmemo(n, Domain.schemaOf(n).length); },
+    cols: function(n, w){ return rmemo(n, Math.min(w, Domain.schemaOf(n).length)); },
     rowsAt: function(n, idx){
-      var t = rmemo(n, Domain.SCHEMA[n].length), out = {};
+      var t = rmemo(n, Domain.schemaOf(n).length), out = {};
       idx.forEach(function(i){ out[i] = t[i] ? t[i].slice() : null; });
       return out;
     },

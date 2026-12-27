@@ -444,6 +444,11 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher.wide .mat .num{width:36px;text-align:right}.teacher.wide .mat .mname{width:140px;text-align:left}
 .teacher.wide .mat .mname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .teacher.wide .mat .c{min-width:0;height:48px;gap:0;font-size:22px}.teacher.wide .mat .c small{font-size:12px}
+/* 年度を選ぶ欄と、過年度を見ている間の印（帯に色を付け、今年度の画面と取り違えないようにする） */
+.yr select{min-height:48px;border:2px solid rgba(22,33,61,.45);border-radius:12px;background:#fff;padding:0 8px;font-size:15px;font-weight:700}
+.teacher.past .tbar,.neu .teacher.past .tbar{background:#FFE9A8;border-bottom:4px dashed #16213D}
+.pastnote{font-size:16px;white-space:nowrap}.teacher.wide .pastnote{margin-left:auto}.teacher.wide .yr~.btn{margin-left:0}
+.past :is(.mat .c,.fv-c){cursor:default}
 /* 立体の座席の帯：見る向きと、キーの並び順 */
 .isobar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:0 0 4px;font-size:15px;font-weight:700}
 .isobar .isoform{display:flex;gap:8px}.isobar .pick{min-height:48px;width:104px;justify-content:center;font-size:16px;padding:0 8px}

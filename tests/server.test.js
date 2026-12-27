@@ -176,6 +176,38 @@ console.log("■ 係が名前をタップして休みを切り替える（apiMar
   ok("今日の欠席も残る", s.P.rows("欠席").some(x => x[0] === st.date && Number(x[1]) === 2), s.P.rows("欠席"));
 }
 
+console.log("■ 年度替わり：過年度は控えの名簿で、見るだけ");
+{
+  const s = load(); s.P._reset(); s.P._setNow(JST("2027-04-20", "08:30"));
+  s.P.replace("名簿", [["", 4, 2, 1, "新 一"], ["", 4, 2, 2, "新 二"]]);
+  s.P.replace("名簿_2026", [["", 3, 1, 1, "旧 一"], ["", 3, 1, 2, "旧 二"], ["", 3, 1, 3, "旧 三"]]);
+  s.P.replace("転入転出_2026", [["3", "", "2026-12-10"]]);
+  s.P.replace("品目_2026", [["1", "音読", "book", "○", "green"]]);
+  s.P.replace("日の品目", [["2026-05-11", 1, "音読"], ["2027-03-10", 1, "音読"], ["2027-04-12", 1, "漢字ドリル"]]);
+  s.P.replace("記録", [["2026-05-11", "1", "忘 8:10"], ["2026-05-11", "3", "○ 8:10"], ["2027-03-10", "1", "○ 8:11"], ["2027-04-12", "1", "○ 8:12"]]);
+  s.P.replace("一回の提出物", [["a", "旧の票", "", "", "2026-06-01", "", "", "1", ""], ["b", "新の票", "", "", "2027-04-10", "", "", "2", ""]]);
+  s.P.replace("座席", [["1", "10", "20"]]);
+  const sheets = JSON.stringify(s.P._db().tables), nm = r => r.map(x => x.name).join();
+  ok("控えのある年度を返す", s.apiTeacherHome().years.join() === "2026");
+  const d = s.apiPast(2026, "apiTeacherDay", [""]);
+  ok("日を選ぶ前は、その年度で最後に提出物があった日", d.date === "2027-03-10" && d.past === 2026, d.date);
+  ok("名前は、その年度の名簿（転出した日より後の児童は出ない）", nm(d.roster) === "旧 一,旧 二", d.roster);
+  ok("転出する前の日には出る", nm(s.apiPast(2026, "apiTeacherDay", ["2026-05-11"]).roster) === "旧 一,旧 二,旧 三");
+  ok("品目の色も、その年度のもの", d.items[0].color === "green", d.items);
+  ok("ほかの年度の日は断る", /2026年度の日/.test(throws(() => s.apiPast(2026, "apiTeacherDay", ["2027-04-12"]))));
+  const st = s.apiPast(2026, "apiStats", ["", "", "", true]);
+  ok("分析は、その年度の中だけを数える", st.from === "2026-04-01" && st.to === "2027-03-31" && st.availableItems.join() === "音読", st);
+  ok("一回の提出物も、その年度に作ったものだけ", s.apiPast(2026, "apiForms", []).list.map(f => f.id).join() === "a" && s.apiForms().list.map(f => f.id).join() === "b");
+  ok("学期の一覧は、その年度の最後の学期から", s.apiPast(2026, "apiTerm", ["", ""]).from === "2027-01-01");
+  ok("席の控えが無ければ、空（今年度の席を出さない）", s.apiPast(2026, "apiSeats", []).seats.length === 0);
+  ok("書く口・無い口は断る", ["apiSaveDay", "apiMark", "apiFormMark", "toString"].every(n => /見るだけ/.test(throws(() => s.apiPast(2026, n, [])) || "")));
+  ok("控えの無い年度は断る", /控えがありません/.test(throws(() => s.apiPast(2025, "apiForms", []))));
+  ok("過年度を見ても、どのシートも変わらない", JSON.stringify(s.P._db().tables) === sheets);
+  ok("見た後は今年度に戻る（断った時も）", s.today() === "2027-04-20" && nm(s.apiTeacherDay("").roster) === "新 一,新 二");
+  const now = s.apiStats("2026-04-01", "", "", true);
+  ok("今年度の分析に、前の年度の記録を混ぜない", now.from === "2027-04-01" && now.availableItems.join() === "漢字ドリル", now.from);
+}
+
 console.log("■ 応答の版（API_VER）と棚卸し");
 {
   const s = fresh();

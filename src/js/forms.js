@@ -49,7 +49,7 @@ var Forms = (function(){
   function cellHtml(f, r){
     var s = stateOf(f, r.no);
     return '<button class="fv-c ' + (s || (f.due && f.due < F.today && !f.done ? "over" : near(f) === "yellow" ? "soon" : "")) + '" data-fc="' + f.id + ':' + r.no + '" aria-label="' + r.no + '番 ' + esc(f.name) + ' ' + (s === "ok" ? "提出済み" : s === "na" ? "対象外" : "まだ") + '"'
-      + (where === "back" ? ' disabled' : '') + '>' + (s === "ok" ? "○" : s === "na" ? "対象外" : "") + '</button>';
+      + (where === "back" || Past.year ? ' disabled' : '') + '>' + (s === "ok" ? "○" : s === "na" ? "対象外" : "") + '</button>';
   }
   function headHtml(f){
     var n = left(f).length, late = !f.done && f.due && f.due < F.today;
@@ -88,7 +88,7 @@ var Forms = (function(){
   function near(f){ return !f.due ? "blue" : f.due < F.today ? "red" : f.due <= Domain.addDays(F.today, 3) ? "yellow" : "blue"; }
   function isoState(f, no){
     var s = stateOf(f, no);
-    return s ? {st:0, mark:s === "ok" ? "o" : "外", say:s === "ok" ? "提出済み" : "対象外"} : {st:1, mark:"", say:"まだ"};
+    return s ? {st:0, mark:s === "ok" ? "o" : "外", say:s === "ok" ? "提出済み" : "対象外", fixed:!!Past.year} : {st:1, mark:"", say:"まだ", fixed:!!Past.year};
   }
   function noteOf(f){ return "残" + left(f).length + "人"; }
   function isoHtml(){ return notesHtml() + '<div id="fv-iso"></div>'; }
@@ -144,6 +144,7 @@ var Forms = (function(){
   function panelHtml(nFront){
     var f = sel && byId(sel);
     if(view) return viewHtml(nFront);
+    if(Past.year) return f ? '<h3>' + esc(f.name) + '</h3><p class="tv-note">提出 ' + f.ok.length + '人・対象外 ' + f.na.length + '人' + (f.due ? '<br>締切 ' + md(f.due) : '') + (f.done ? '<br>' + md(f.done) + ' に全員分そろう' : '') + '</p><div id="fv-left">' + leftHtml(f) + '</div>' + CLOSE : '';
     if(!f) return where === "back" ? ''
       : adding || !nFront ? formHtml(null) + (nFront ? CLOSE : '') : '';
     var del = '<button class="tv-btn" data-fmove="delete">' + (armed ? 'もう一度押すと削除' : '削除') + '</button>', close = CLOSE;
@@ -153,6 +154,7 @@ var Forms = (function(){
   }
   function group(label, html){ return '<div class="fv-g"><span class="tv-note">' + label + '</span>' + html + '</div>'; }
   function notesHtml(){
+    if(Past.year) return "";
     return F.list.filter(function(f){ return f.done && !f.seen; }).map(function(f){
         return '<div class="fv-note" role="status"><span>「' + esc(f.name) + '」がそろい、裏方へ回しました</span><div class="tv-two"><button class="tv-btn" data-fmove="front" data-id="' + f.id + '">表に戻す</button><button class="tv-btn" data-fmove="seen" data-id="' + f.id + '">確認した</button></div></div>'; }).join("");
   }
@@ -160,6 +162,9 @@ var Forms = (function(){
      絞り込みや並べ方を変えている間は、「表示」の横にそれを出す（隠れた絞り込みで見落とさないため） */
   function barHtml(list, shown){
     var front = where === "front", now = [tag, front && sortBy === "left" ? "残りが多い順" : "", front && only ? "未提出のある児童" : ""].filter(Boolean);
+    if(Past.year) return '<p class="tst"><b>' + (front ? '残っていたもの ' : 'そろったもの ') + list.length + '件</b></p>'
+      + seg("where", [["front", "残り"], ["back", "裏方"]], where, "", "置き場")
+      + '<button class="tbtn" data-fview="1" data-fkey="view" aria-expanded="' + (shown && view) + '">表示' + (now.length ? '：' + now.join("・") : '') + '</button>';
     return '<p class="tst"><b>' + headNote(list) + '</b>' + (front ? '<span id="fv-st" aria-live="polite">' + stText() + '</span>' : '') + '</p>'
       + (front ? '<div class="tv-seg" role="group" aria-label="押したときに付ける印">' + [["ok", "○ 提出済み"], ["na", "対象外"]].map(function(x){
             return '<button data-fbrush="' + x[0] + '" data-fkey="' + x[0] + '" aria-pressed="' + (brush === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>' : '')
@@ -203,7 +208,7 @@ var Forms = (function(){
     bar.innerHTML = barHtml(list, !!shown);
     if(at && $('[data-fkey="' + at + '"]', bar)) $('[data-fkey="' + at + '"]', bar).focus({preventScroll:true});
     el.innerHTML = '<div class="tv fv' + (shown ? ' fv-open' : '') + '"><div class="fv-main">' + (!F.roster.length ? '<p>名簿がまだありません。「設定」の「名簿と品目」で登録してください。</p>' : list.length ? solid() ? isoHtml(list) : tableHtml(list)
-        : '<p class="tv-note">' + (tag ? 'このタグの提出物はありません。' : where === "front" ? '名前を入れて「表に足す」を押すと、ここに列ができます。' : '全員分そろった提出物が、自動でここに入ります。') + '</p>') + '</div>'
+        : '<p class="tv-note">' + (tag ? 'このタグの提出物はありません。' : Past.year ? 'この年度の提出物はありません。' : where === "front" ? '名前を入れて「表に足す」を押すと、ここに列ができます。' : '全員分そろった提出物が、自動でここに入ります。') + '</p>') + '</div>'
       + (shown ? '<div class="tv-side" id="fv-panel">' + shown + '</div>' : '') + '</div>';
     if(shown) $(".tv-side", el).scrollTop = sy;
     if(solid() && list.length){ isoMount(list); ib = $("#fv-iso", el); if(ib){ ib.scrollTop = iy; if(ib.clientWidth === iw) ib.scrollLeft = ix; } }else isoView = null;
@@ -260,7 +265,7 @@ var Forms = (function(){
   }
   function tap(key){
     var p = key.split(":"), f = byId(p[0]), no = Number(p[1]);
-    if(!f || f.done) return;
+    if(!f || f.done || Past.year) return;
     mark(key, brush);
     var r = F.roster.filter(function(x){ return x.no === no; })[0], b = $('[data-fc="' + key + '"]', el);
     b.outerHTML = cellHtml(f, r);
@@ -363,6 +368,9 @@ var Forms = (function(){
       load();   /* もう1台で付けた印も出るよう、開くたびに読む（控えがあれば先に描く） */
     },
     flush:flush,
+    unsaved:function(){ return nPend() > 0 || sending || busy; },
+    /* 年度を切り替えた時：前の年度の表を残さない */
+    reset:function(){ F = null; ++req; order = []; sel = ""; adding = false; view = false; tag = ""; only = false; where = "front"; pin = ""; pinAt = 0; bad = false; },
     redraw:draw,
     relook:function(){ if(solid() && F){ var ib = $("#fv-iso", el), y = ib ? ib.scrollTop : 0; isoMount(cols()); if(ib) ib.scrollTop = y; } }
   };

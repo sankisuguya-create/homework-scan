@@ -43,7 +43,7 @@ var P = (function(){
   /* シートが無ければ見出し付きで作る。列は文字として持つ（日付の自動変換を止める）。
      確認済みの環境では毎回の見出し読み込み RPC を省く */
   function sheet(name){
-    var head = Domain.SCHEMA[name];   /* 表の定義は Domain が正本 */
+    var head = Domain.schemaOf(name);   /* 表の定義は Domain が正本 */
     if(!head) throw new Error("知らない表: " + name);
     if(memo.sheet[name]) return memo.sheet[name];
     var ss = book(), sh = ss.getSheetByName(name);
@@ -54,7 +54,7 @@ var P = (function(){
       sh.setFrozenRows(1);
       var defs = Domain.DEFAULT_ROWS[name];
       if(defs) sh.getRange(2, 1, defs.length, head.length).setValues(defs);
-    }else if(!isSchemaVerified()){
+    }else if(Domain.SCHEMA[name] && !isSchemaVerified()){   /* 前の年度の写しには触らない */
       var hasHead = sh.getRange(1, 1, 1, head.length).getValues()[0];
       if(String(hasHead[head.length - 1]) === ""){
         if(sh.getMaxColumns() < head.length) sh.insertColumnsAfter(sh.getMaxColumns(), head.length - sh.getMaxColumns());
@@ -65,7 +65,19 @@ var P = (function(){
     return sh;
   }
 
-  function width(name){ return Domain.SCHEMA[name].length; }
+  function width(name){ return Domain.schemaOf(name).length; }
+
+  /* 前の年度の写しがある年度（新しい順）。シートの一覧を読むのは少し遅いので10分覚える */
+  function has(name){ return !!book().getSheetByName(name); }
+  function years(raw){
+    var hit = null;
+    try{ hit = raw ? null : cacheGet("years"); }catch(err){}
+    if(hit != null) return hit ? hit.split(",").map(Number) : [];
+    var out = book().getSheets().map(function(s){ var m = /^名簿_(\d{4})$/.exec(s.getName()); return m ? Number(m[1]) : 0; })
+      .filter(Boolean).sort(function(a, b){ return b - a; });
+    try{ cachePut("years", out.join(","), 600); }catch(err){}
+    return out;
+  }
 
   function rows(name){
     var k = mkey(name, width(name));
@@ -225,7 +237,7 @@ var P = (function(){
   return {rows:rows, tail:tail, cols:cols, rowsAt:rowsAt,
           append:append, replace:replace, putRows:putRows, cachedRows:cachedRows, preload:preload,
           cacheGet:cacheGet, cachePut:cachePut, cacheDel:cacheDel,
-          markSchemaVerified:markSchemaVerified,
+          markSchemaVerified:markSchemaVerified, has:has, years:years,
           lock:lock, now:now, sheetUrl:sheetUrl,
           who:function(){ return Gate.checkAny(); }};
 })();

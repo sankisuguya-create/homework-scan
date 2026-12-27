@@ -35,12 +35,49 @@ function teacher(){
   return who;
 }
 
+/* ── 過年度（見るだけ） ─────────────────────────
+   年度替わりに、校務盤が 名簿・転入転出・免除・座席・品目 を「名簿_2026」のように写してから、今年度の分に入れ替える。
+   記録・日の品目・欠席・一回の提出物は日付を持つので、年度をまたいで同じ表にたまる。
+   PAST に年度を入れている間は、名簿などを写しから読み、「きょう」をその年度の終わり（3/31）として数える。
+   入れるのは apiPast だけで、読む口しか動かさないので、過年度のシートには書かない */
+var PAST = 0;
+function pastRead(){ return {apiTeacherDay:apiTeacherDay, apiTerm:apiTerm, apiStats:apiStats, apiForms:apiForms, apiSeats:apiSeats}; }
+function apiPast(year, name, args){
+  teacher();
+  var y = Domain.toInt(year), fn = pastRead()[String(name)], r;
+  if(!fn || !pastRead().hasOwnProperty(name)) throw new Error("過年度は見るだけです。直せません。");
+  if(P.years(1).indexOf(y) < 0) throw new Error(y + "年度の名簿の控えがありません。");
+  args = Array.isArray(args) ? args.slice() : [];
+  PAST = y;
+  try{
+    if(name === "apiTeacherDay"){
+      var lo = y + "-04-01", d = Domain.asDate(args[0]);
+      if(d && (d < lo || d > today())) throw new Error(y + "年度の日を選んでください。");
+      /* 日を選ぶ前は、その年度で最後に提出物があった日 */
+      var ds = d ? null : readDays();
+      args = [d || Object.keys(ds).filter(function(x){ return x >= lo && x <= today() && ds[x].length; }).sort().pop() || today()];
+    }
+    r = fn.apply(null, args);
+  }finally{ PAST = 0; }
+  r.past = y;
+  return r;
+}
+/* 年度ごとに写しを持つ表。写しに無い表は、空（品目だけは、いまの枠の色を使う） */
+function yearRows(name){
+  if(!PAST) return P.rows(name);
+  var n = name + "_" + PAST;
+  return P.has(n) ? P.rows(n) : name === "品目" ? P.rows(name) : [];
+}
+/* 期間を、その年度の中に収める。番号は年度で別の子になるので、前の年度の記録を今年度の児童に数えない */
+function sinceYear(d){ var lo = Domain.yearStart(today()); return d && d > lo ? d : lo; }
+function untilYear(d){ return PAST && d > today() ? today() : d; }
+
 /* ── 表を読む ─────────────────────────────── */
 /* 「名簿」シートが正本。並びは メアド,学年,組,番号,氏名（算数TAと同じ）。
    以前の 番号,氏名（＋任意でメアド）の行も読めるように両方を受ける。 */
 function readRoster(raw){
   var mv = readMoves(raw);
-  return P.cachedRows("名簿", readRosterRows, raw).map(function(s){
+  return P.cachedRows("名簿", readRosterRows, raw || PAST).map(function(s){
     var m = mv[s.no];
     if(m && m.in) s.in = m.in;
     if(m && m.out) s.out = m.out;
@@ -52,10 +89,10 @@ function readRoster(raw){
 function readMoves(raw){
   var lo = Domain.yearStart(today()), by = {};
   P.cachedRows("転入転出", function(){
-    return P.rows("転入転出").map(function(r){
+    return yearRows("転入転出").map(function(r){
       return {no:Domain.toInt(r[0]), in:Domain.asDate(r[1]), out:Domain.asDate(r[2])};
     }).filter(function(m){ return m.no; });
-  }, raw).forEach(function(m){
+  }, raw || PAST).forEach(function(m){
     by[m.no] = {in: m.in >= lo ? m.in : "", out: m.out >= lo ? m.out : ""};
   });
   return by;
@@ -66,7 +103,7 @@ function rosterOn(roster, date){
 }
 function readRosterRows(){
   var out = [], seen = {};
-  P.rows("名簿").forEach(function(r){
+  yearRows("名簿").forEach(function(r){
     var no, name, email = "";
     if(String(r[0] || "").indexOf("@") >= 0){
       email = Gate.norm(r[0]); no = Domain.toInt(r[3]); name = String(r[4] || "").trim();
@@ -82,11 +119,11 @@ function readRosterRows(){
   return out.sort(function(a, b){ return a.no - b.no; });
 }
 function readSlots(raw){
-  return P.cachedRows("品目", readSlotsRows, raw);
+  return P.cachedRows("品目", readSlotsRows, raw || PAST);
 }
 function readSlotsRows(){
   var bySlot = {};
-  P.rows("品目").forEach(function(r){
+  yearRows("品目").forEach(function(r){
     var s = Domain.toInt(r[0]);
     if(s == null || s < 1 || s > Domain.SLOTS) return;
     bySlot[s] = {slot:s, name:String(r[1] || "").trim(),
@@ -177,10 +214,10 @@ function readAbsenceRows(){
     .filter(function(a){ return a.date && a.no; });
 }
 function readExemptions(raw){
-  return P.cachedRows("免除", readExemptionRows, raw);
+  return P.cachedRows("免除", readExemptionRows, raw || PAST);
 }
 function readExemptionRows(){
-  return P.rows("免除").map(function(r){
+  return yearRows("免除").map(function(r){
     return {from:Domain.asDate(r[0]), to:Domain.asDate(r[1]), no:Domain.toInt(r[2]),
             slot:Domain.toInt(r[3]) || 0, memo:String(r[4] || "")};
   }).filter(function(x){ return x.no; });
@@ -229,7 +266,7 @@ function helperShut(who, graceMin, absences){
   return why ? {closed:true, v:API_VER, why:why, open:rule} : null;
 }
 
-function today(){ return Domain.jstDate(P.now()); }
+function today(){ return PAST ? (PAST + 1) + "-03-31" : Domain.jstDate(P.now()); }
 
 /* その日の品目。
    「日の品目」に行がある日だけが数える日。行は、その日に初めて印が付いたとき
@@ -572,7 +609,7 @@ function apiTeacherDay(date, raw, lastRev){
    持つのは番号と机の位置だけ */
 function apiSeats(){
   teacher();
-  return {v:API_VER, seats:P.rows("座席").map(function(r){ return [Domain.toInt(r[0]), Number(r[1]), Number(r[2])]; })
+  return {v:API_VER, seats:yearRows("座席").map(function(r){ return [Domain.toInt(r[0]), Number(r[1]), Number(r[2])]; })
     .filter(function(s){ return s[0] && isFinite(s[1]) && isFinite(s[2]); })};
 }
 function apiSaveSeats(seats){
@@ -603,7 +640,7 @@ function apiTeacherHome(opened, raw){
     c.events = evs.filter(function(e){ return e.date === d; });
     return teacherDay(d, c, raw);
   }
-  return {v:API_VER, h1:on(d1), h2:on(d2)};
+  return {v:API_VER, h1:on(d1), h2:on(d2), years:P.years(raw)};
 }
 /* 1日分の品目を「日の品目」の行にする。空なら「提出物なし」の行 */
 function dayRows(date, items){
@@ -633,7 +670,7 @@ function apiTerm(from, to){
   teacher();
   preloadAll();
   var st = readSettings(), d0 = today(), last = Domain.addDays(d0, -1), ts = Domain.termStart(d0);
-  from = Domain.asDate(from) || (st.from > ts ? st.from : ts);
+  from = sinceYear(Domain.asDate(from) || (st.from > ts && !PAST ? st.from : ts));
   to = Domain.asDate(to) || last;
   if(to > last) to = last;
   var roster = readRoster().filter(function(s){ return !(s.out && s.out < d0); });   /* 図は、いまの学級の児童だけ */
@@ -877,8 +914,8 @@ function apiStats(from, to, item, bundle){
   teacher();
   preloadAll();
   var st = readSettings(), d0 = today();
-  from = Domain.asDate(from) || st.from || "";
-  to = Domain.asDate(to) || Domain.addDays(d0, -1);
+  from = sinceYear(Domain.asDate(from) || (PAST ? "" : st.from));
+  to = untilYear(Domain.asDate(to) || (PAST ? d0 : Domain.addDays(d0, -1)));
   var days = readDays(), availableItems = [], colors = {}, slots = readSlots();   /* colors は 品目名→列の色 */
   Object.keys(days).sort().forEach(function(d){
     if(d < from || d > to) return;
@@ -959,7 +996,7 @@ function apiForms(){
   teacher();
   var d0 = today(), lo = Domain.yearStart(d0);
   return {v:API_VER, today:d0, roster:rosterOn(readRoster(), d0).map(function(r){ return {no:r.no, name:r.name}; }),
-          list:P.rows("一回の提出物").filter(function(r){ return r[0]; }).map(formOf).filter(function(f){ return f.made >= lo; })};
+          list:P.rows("一回の提出物").filter(function(r){ return r[0]; }).map(formOf).filter(function(f){ return f.made >= lo && f.made <= d0; })};
 }
 /* id が空なら新しく作る */
 function apiFormSave(x){
