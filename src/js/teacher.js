@@ -32,7 +32,7 @@ var Teacher = (function(){
   var PAST_GROUPS = [["daily", "calendar", "毎日", [["day", "日ごとの表"]]], GROUPS[1], GROUPS[2]];
   function groups(){ return Past.year ? PAST_GROUPS : GROUPS; }
   var lastTab = {}, years = [];   /* years＝前の年度の名簿の控えがある年度（新しい順） */
-  /* 年度を選ぶ欄。控えが1つも無いうちは出さない。今年度の表の画面では、表を広く取るために出さない（ほかの画面で替える） */
+  /* 年度を選ぶ欄。控えが1つも無いうちは出さない。今年度の「一回切り」では、帯に入りきらないので出さない（ほかの画面で替える） */
   function yearHtml(){
     if(!years.length) return "";
     var now = Number(Domain.yearStart(Domain.jstDate(Date.now())).slice(0, 4));
@@ -41,10 +41,11 @@ var Teacher = (function(){
       + (Past.year ? '<button class="btn" data-t="year-now">今年度に戻る</button>' : '');
   }
   function goYear(y){
-    Past.year = y; D = H1 = H2 = SU = null; seats = null; seatsBusy = false; date = ""; sdNo = null; dayPanel = "";
+    Past.year = y; D = H1 = H2 = SU = null; Seats.reset(); date = ""; sdNo = null; dayPanel = "";
     dropStats(); Term.reset(); Forms.reset(); isoView = null;
     if(!groups().some(function(g){ return g[3].some(function(x){ return x[0] === tab; }); })){ tab = "stats"; statsView = "table"; }
-    lastTab = {}; show(); $("#yr", root).focus({preventScroll:true});
+    lastTab = {}; show();
+    var yr = $("#yr", root); if(yr) yr.focus({preventScroll:true});   /* 今年度の「一回切り」には年度の欄が無い */
   }
   /* 送っていない印・保存していない直しを残したまま、年度を替えない */
   function setYear(y){
@@ -87,10 +88,12 @@ var Teacher = (function(){
        デモ版の #selfcheck が src/js/selfcheck.js で機械計測する。
        表が長いタブは sticky の操作バー越しにスクロールする設計）
      ・児童の詳細カードは印刷が常用（1人/全員分。帯と表は app.css の print 用） */
-  /* 表の画面（今日の表・一回切り）は .wide：上は帯1段だけにし、残りを全部、表に使う。
-     bar＝その帯に入れる、画面ごとの操作。ほかの設定・編集は、押した時だけ右の欄に出す */
+  /* 最上部の帯は、どの画面も同じ：系統・中の画面・年度・係の画面へ の1段。中の画面は、系統の右の空きに入れる。
+     表の画面（今日の表・一回切り）は .wide：残りを全部、表に使う。bar＝帯に入れる、その画面だけの操作。
+     中の画面が無い系統（一回切り）では1段目の空きに、ある系統では2段目（.low）に置き、上の並びを動かさない。
+     ほかの設定・編集は、押した時だけ右の欄に出す */
   function frame(body, bar){
-    var g = groupOf(tab), wide = tab === "day" || tab === "forms";
+    var g = groupOf(tab), wide = tab === "day" || tab === "forms", slot = wide ? '<div class="tslot' + (g[3].length > 1 ? ' low' : '') + '">' + (bar || "") + '</div>' : '';
     lastTab[g[0]] = tab;
     var sub = g[3].length < 2 ? "" : '<div class="tabs" role="group" aria-label="' + g[2] + 'の画面">' + g[3].map(function(x){
       return '<button class="tab" data-tab="' + x[0] + '"' + (x[2] ? ' data-sview="' + x[2] + '"' : '') + ' aria-pressed="' + (tab === x[0] && (!x[2] || x[2] === statsView)) + '">' + x[1] + '</button>';
@@ -98,9 +101,7 @@ var Teacher = (function(){
     root.innerHTML = '<div class="teacher' + (wide ? ' wide' : '') + (Past.year ? ' past' : '') + '" data-bg="' + esc(bgTheme) + '">'
       + '<div class="tbar"><h1 class="sr">先生の画面</h1><nav class="tgroups" aria-label="系統">' + groups().map(function(x){
           return '<button data-group="' + x[0] + '"' + (x === g ? ' aria-current="page"' : '') + '>' + icon(x[1]) + x[2] + '</button>'; }).join("") + '</nav>'
-      + (wide ? sub + '<div class="tslot">' + (bar || "") + '</div>' : '')
-      + (wide && !Past.year ? '' : yearHtml()) + (Past.year ? '' : '<button class="btn" data-t="back">' + icon("back") + esc(opts.backLabel || "戻る") + '</button>') + '</div>'
-      + (wide ? '' : sub)
+      + sub + (tab === "forms" ? slot : '') + (tab === "forms" && !Past.year ? '' : yearHtml()) + (Past.year ? '' : '<button class="btn" data-t="back">' + icon("back") + esc(opts.backLabel || "戻る") + '</button>') + (tab === "forms" ? '' : slot) + '</div>'
       + '<div class="tbody">' + body + '</div></div>';
   }
   /* 「読み込み中」のまま失敗したら、わけと「もう一度読む」に替える */
@@ -408,6 +409,7 @@ var Teacher = (function(){
       + (D.date !== D.today && !Past.year ? '<button class="tbtn" data-t="today">今日</button>' : '') + '</div>'
       + (D.items.length && D.roster.length ? '<p class="tst"><b id="iso-left" role="status"></b><span id="save-st">' + (Past.year ? '' : saveStText()) + '</span></p>'
         + (Past.year ? '' : '<button class="tbtn" data-t="save-marks"' + (tapPending.length ? '' : ' disabled') + '>保存</button>') : '')
+      + (D.items.length && D.roster.length ? IsoLook.seatBtn("form") : '')
       + (Past.year ? [["view", "表示"]] : [["edit", "提出物・欠席"], ["view", "表示"]]).map(function(x){ return '<button class="tbtn" data-t="day-' + x[0] + '" aria-expanded="' + (p === x[0]) + '">' + x[1] + '</button>'; }).join("");
   }
   function dayEditHtml(onDay){
@@ -425,12 +427,12 @@ var Teacher = (function(){
     return '<div class="field" role="group" aria-label="表の形">表の形' + IsoLook.picks("form") + '</div>'
       + (form === "table" ? '<div class="field" role="group" aria-label="済んだ所">済んだ所' + IsoLook.picks("fade") + '</div>' : IsoLook.html())
       + (Past.year ? '' : '<p class="note">' + (form === "table" ? 'マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。' : '押すと○、もう一度で戻す。長く押すと △→忘→休。') + '押し終えて2秒たつと自動で保存します。</p>')
-      + (room && some && !Past.year && seats && seats.length ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '')
+      + (room && some && !Past.year && Seats.list && Seats.list.length ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '')
       + DAY_CLOSE;
   }
   /* ────────── 表の形：表・立体の名簿・立体の座席 ──────────
      この端末だけの設定（hs-iso）。描くのは iso.js、並べ方は isoday.js */
-  var isoView = null, seats = null, seatsBusy = false, seatErr = "";
+  var isoView = null, seatErr = "";
   function dayForm(){ return IsoLook.now.form; }
   /* 指した・選んだ児童の行だけ元の濃さに戻す。押してそろえた直後（just）は、行を離れるまで戻さない */
   var just = null;
@@ -479,7 +481,7 @@ var Teacher = (function(){
     if(r && !r.seats.length) seatErr = "席を読み取れませんでした。「席」シート全体か、席の表を貼ってください。";
     if(seatErr){ toast(seatErr, true); return; }
     tcall("apiSaveSeats", r.seats).then(function(s){
-      seats = s.seats; if(dayPanelNow() === "view") show(); else isoShow();
+      Seats.list = s.seats; if(dayPanelNow() === "view") show(); else isoShow();
       toast(r.seats.length + "人の席を決めました" + (r.unknown.length ? "。名簿に無いので入れなかったマス：" + r.unknown.slice(0, 5).join("・") : ""));
     });
   }
@@ -487,12 +489,12 @@ var Teacher = (function(){
     var w = $("#isowrap", root), form = dayForm();
     isoView = null;
     if(!w){ isoLeft(); return; }
-    if(form === "room" && !seats){
+    if(form === "room" && !Seats.list){
       w.innerHTML = '<div class="empty-msg loading">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>';
-      if(!seatsBusy){ seatsBusy = true; tcall("apiSeats").then(function(r){ seatsBusy = false; seats = r.seats; if(tab === "day" && D){ if(dayPanelNow() === "view") show(); else isoShow(); } }, function(){ seatsBusy = false; }); }
+      Seats.load().then(function(){ if(tab === "day" && D){ if(dayPanelNow() === "view") show(); else isoShow(); } }, function(err){ if(!trouble(err)) toast(errText(err), true); });
       return;
     }
-    if(form === "room" && !D.roster.some(function(r){ return seats.some(function(s){ return s[0] === r.no; }); })){ w.innerHTML = Past.year ? '<div class="empty-msg">この年度の席は残っていません。「表示」で、ほかの形を選んでください。</div>' : seatPasteHtml(); return; }
+    if(form === "room" && !Seats.any(D.roster)){ w.innerHTML = Past.year ? '<div class="empty-msg">この年度の席は残っていません。「表示」で、ほかの形を選んでください。</div>' : seatPasteHtml(); return; }
     var room = form === "room";
     w.innerHTML = (room ? '<div class="isobar"><div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div><span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span></div>' : '') + '<div id="iso"></div>';
     isoMount();
@@ -501,7 +503,7 @@ var Teacher = (function(){
   function isoMount(){
     var model = {roster:D.roster, items:D.items.map(function(it){ return {slot:it.slot, name:it.name, color:D.slots[it.slot - 1].color}; }),
       state:function(no, slot){ return isoState(D.cells[no + ":" + slot]); }};
-    isoView = Iso.mount($("#iso", root), dayForm() === "room" ? IsoDay.room(model, seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
+    isoView = Iso.mount($("#iso", root), dayForm() === "room" ? IsoDay.room(model, Seats.list, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
       tap:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, s === "on" || s === "rest" ? "" : "on"); return isoState(D.cells[id]); },
       hold:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, {doing:"forgot", forgot:"rest"}[s] || "doing"); return isoState(D.cells[id]); }
     }));
@@ -1120,6 +1122,12 @@ var Teacher = (function(){
     if(t === "year-now") return setYear(0);
     if(t === "back"){ flushTaps(); Forms.flush(); return back(); }
     if(t === "save-marks") return flushTaps();
+    if(t === "seat"){
+      IsoLook.seat(tab === "forms" ? "once" : "form");
+      if(tab === "forms") Forms.redraw(); else show();
+      var sb = $('[data-t="seat"]', root); if(sb) sb.focus({preventScroll:true});
+      return;
+    }
     if(t === "prev") return loadDay(Domain.addDays(D.date, -1));
     if(t === "next") return loadDay(Domain.addDays(D.date, 1));
     if(t === "today") return loadDay("");
@@ -1267,7 +1275,7 @@ var Teacher = (function(){
     if(H1 && H2) homeTick();
   }
   function unmount(){ if(Past.year) goNow(); else flushTaps(); active = false; clearTimeout(homeT); }
-  function goNow(){ Past.year = 0; D = SU = H1 = H2 = null; seats = null; date = ""; dropStats(); Term.reset(); Forms.reset(); }
+  function goNow(){ Past.year = 0; D = SU = H1 = H2 = null; Seats.reset(); date = ""; dropStats(); Term.reset(); Forms.reset(); }
 
   return {mount:mount, unmount:unmount, back:back};
 })();

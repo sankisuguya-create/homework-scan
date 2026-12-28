@@ -2,7 +2,7 @@
 var IsoLook = (function(){
   var LISTS = {
     form:["表の形", [["table", "表"], ["list", "立体の名簿"], ["room", "立体の座席"]]],
-    once:["表の形", [["table", "表"], ["iso", "立体"]]],
+    once:["表の形", [["table", "表"], ["iso", "立体"], ["room", "立体の座席"]]],
     look:["色", [["clay", "素焼き"], ["neon", "ネオン"]]],
     turn:["回す角度", [[0, "0度"], [15, "15度"], [30, "30度"], [45, "45度"]]],
     tilt:["見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
@@ -21,9 +21,21 @@ var IsoLook = (function(){
     now[key] = LISTS[key][1].filter(function(x){ return String(x[0]) === v; })[0][0];
     try{ localStorage.setItem("hs-iso", JSON.stringify(now)); }catch(ignored){}
   }
-  function picks(key){
-    return '<div class="chips">' + LISTS[key][1].map(function(x){
-      return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>';
+  /* 表と座席を1回で切り替える。座席から戻る時は、その前に見ていた形へ */
+  var from = {};
+  function seat(key){
+    if(now[key] === "room") set(key, from[key] || "table");
+    else{ from[key] = now[key]; set(key, "room"); }
+  }
+  /* 切り替えのボタン。絵と字は、いま出している形 */
+  function seatBtn(key){
+    var on = now[key] === "room";
+    return '<button class="tbtn seatbtn" data-t="seat" data-fkey="seat" aria-label="表の形：' + (on ? "座席" : "表") + '。押すと' + (on ? "表" : "座席") + 'に替わる">' + icon(on ? "seats" : "check") + (on ? "座席" : "表") + '</button>';
+  }
+  /* names＝選ぶ物の名を替える時（係の画面） */
+  function picks(key, names){
+    return '<div class="chips">' + LISTS[key][1].map(function(x, i){
+      return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + (names ? names[i] : x[1]) + '</button>'; }).join("") + '</div>';
   }
   /* 立体の見た目を選ぶ欄。右の「表示」の中に置く。座席の見る向きは、座席の上の帯に置く */
   function html(){
@@ -31,8 +43,19 @@ var IsoLook = (function(){
       return '<div class="field" role="group" aria-label="' + LISTS[k][0] + '">' + LISTS[k][0] + picks(k) + '</div>'; }).join("");
   }
   function opt(o){ ["look", "turn", "tilt"].forEach(function(k){ o[k] = now[k]; }); o.still = !!now.still; return o; }
-  return {now:now, load:load, set:set, picks:picks, html:html, opt:opt};
+  return {now:now, load:load, set:set, picks:picks, seat:seat, seatBtn:seatBtn, html:html, opt:opt};
 })();
+
+/* 席の並び（先生の画面）。「今日の表」と「一回切り」で共用し、座席の形を選んだ時に1回だけ読む。年度を替えたら捨てる */
+var Seats = {
+  list:null, busy:null,
+  load:function(){
+    if(!Seats.busy) var p = Seats.busy = call("apiSeats").then(function(r){ if(Seats.busy === p){ Seats.busy = null; Seats.list = r.seats; } }, function(err){ if(Seats.busy === p) Seats.busy = null; throw err; });
+    return Seats.busy;
+  },
+  any:function(roster){ return roster.some(function(r){ return Seats.list.some(function(s){ return s[0] === r.no; }); }); },
+  reset:function(){ Seats.list = Seats.busy = null; }
+};
 
 /* 「この日の表」を立体で並べる置き方。描くのは iso.js、どの印にするかは teacher.js。
    list＝番号順に台を1〜4枚／room＝教室の席の形に1枚。
@@ -164,7 +187,7 @@ var IsoDay = (function(){
         strips:put.map(function(p){
           var x = p.x - x0 + 10, y = p.y - y0 + HEAD, nm = names[m.roster.indexOf(p.r)];
           if(flip){ x = w - x - W; y = h - y - D; }
-          return {x:x, y:y, w:W, d:D, texts:[{x:16, y:14, z:13, t:p.r.no}, {x:W / 2 + 8, y:14, z:fitSize(nm, W - 40, 19), t:nm}],
+          return {x:x, y:y, w:W, d:D, texts:nm ? [{x:16, y:14, z:13, t:p.r.no}, {x:W / 2 + 8, y:14, z:fitSize(nm, W - 40, 19), t:nm}] : [{x:W / 2, y:17, z:22, t:p.r.no}],   /* 係の画面で氏名を出せない時は、番号だけを大きく */
             keys:keys(m, p.r, (W - best.c * R + R - Iso.KEY) / 2, 38, R, best.c)};
         }).sort(function(a, b){ return a.y - b.y || a.x - b.x; })}]};
     };

@@ -9,7 +9,7 @@ var google = {script: {run: (function(){
     };
     ["apiToday", "apiPast", "apiLogOpen", "apiNetSeen", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
      "apiSaveDay", "apiSaveDays", "apiRanges", "apiRangeSave", "apiRangeShift", "apiRangeStretch", "apiRangePage", "apiCal", "apiCalSave", "apiSkipDay", "apiTerm", "apiForms", "apiFormSave", "apiFormMark", "apiFormMove", "apiSetAbsent", "apiSetup", "apiSaveSlots",
-     "apiSaveExemptions", "apiSaveSettings", "apiSaveHelperLook", "apiStats", "apiLogs", "apiSaveHelpers", "apiSaveMove", "apiAddStudent", "apiYearTurn", "apiSeats", "apiSaveSeats"].forEach(function(name){
+     "apiSaveExemptions", "apiSaveSettings", "apiSaveHelperLook", "apiStats", "apiLogs", "apiSaveHelpers", "apiSaveMove", "apiAddStudent", "apiYearTurn", "apiSeats", "apiSeatsHelper", "apiSaveSeats"].forEach(function(name){
       r[name] = function(){
         var args = JSON.parse(JSON.stringify(Array.prototype.slice.call(arguments)));
         setTimeout(function(){

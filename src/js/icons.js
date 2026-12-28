@@ -6,6 +6,7 @@ var ICON_PATHS = {
   note:   '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12 8h4M12 12h4"/>',
   pencil: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
   paper:  '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  seats:  '<path d="M4 4h16"/><rect x="4" y="8.5" width="6" height="4.5" rx="1"/><rect x="14" y="8.5" width="6" height="4.5" rx="1"/><rect x="4" y="16.5" width="6" height="4.5" rx="1"/><rect x="14" y="16.5" width="6" height="4.5" rx="1"/>',
   star:   '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
   music:  '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   bag:    '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',

@@ -665,10 +665,12 @@ function apiTeacherDay(date, raw, lastRev){
 }
 /* 立体の座席の並び。座席の形を選んだ時だけ読む（ほかの画面の読み込みを重くしない）。
    持つのは番号と机の位置だけ */
-function apiSeats(){
-  teacher();
-  return {v:API_VER, seats:yearRows("座席").map(function(r){ return [Domain.toInt(r[0]), Number(r[1]), Number(r[2])]; })
-    .filter(function(s){ return s[0] && isFinite(s[1]) && isFinite(s[2]); })};
+function apiSeats(){ teacher(); return {v:API_VER, seats:readSeats()}; }
+/* 係の画面で座席表を出した時だけ読む。閉室中は返さない（apiToday と同じ関門）。返すのは番号と机の位置だけで、氏名は apiToday の決まりに従う */
+function apiSeatsHelper(){ return helperShut(guard()) || {v:API_VER, seats:readSeats()}; }
+function readSeats(){
+  return yearRows("座席").map(function(r){ return [Domain.toInt(r[0]), Number(r[1]), Number(r[2])]; })
+    .filter(function(s){ return s[0] && isFinite(s[1]) && isFinite(s[2]); });
 }
 function apiSaveSeats(seats){
   teacher();

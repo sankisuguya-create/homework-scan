@@ -14,7 +14,9 @@ var Forms = (function(){
   var WAIT = 1500, RETRY = 6000;
 
   var isoView = null, isoSig = "";
-  function solid(){ return where === "front" && IsoLook.now.once === "iso"; }
+  function solid(){ return where === "front" && IsoLook.now.once !== "table"; }
+  function room(){ return solid() && IsoLook.now.once === "room"; }
+  var only1 = null;   /* 座席で見る提出物。"" なら出ている物を全部、null なら📍の物（無ければ先頭）。全部だとキーがどの提出物か読みにくいので、1つから始める */
   function md(d){ return d ? Number(d.slice(5, 7)) + "/" + Number(d.slice(8)) : ""; }
   function nPend(){ return Object.keys(pend).length; }
   function byId(id){ return F.list.filter(function(f){ return f.id === id; })[0]; }
@@ -91,13 +93,35 @@ var Forms = (function(){
     return s ? {st:0, mark:s === "ok" ? "o" : "外", say:s === "ok" ? "提出済み" : "対象外", fixed:!!Past.year} : {st:1, mark:"", say:"まだ", fixed:!!Past.year};
   }
   function noteOf(f){ return "残" + left(f).length + "人"; }
-  function isoHtml(){ return notesHtml() + '<div id="fv-iso"></div>'; }
+  function isoHtml(list){ return notesHtml() + (room() ? '<div class="isobar"><div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div><div class="fv-which" role="group" aria-label="座席で見る提出物">' + whichHtml(list) + '</div></div>' : '') + '<div id="fv-iso"></div>'; }
+  /* 座席の上の、見る提出物を選ぶ並び。残りの人数も出す */
+  function whichHtml(list){
+    return [["", "すべて", ""]].concat(list.map(function(f){ return [f.id, f.name, "残" + left(f).length]; })).map(function(x){
+      return '<button class="fv-w" data-froom="' + x[0] + '" aria-pressed="' + (x[0] === only1) + '"><b>' + esc(x[1]) + '</b>' + (x[2] ? '<span>' + x[2] + '</span>' : '') + '</button>'; }).join("");
+  }
+  function whichPaint(){ var w = $(".fv-which", el); if(w){ var x = w.scrollLeft; w.innerHTML = whichHtml(cols()); w.scrollLeft = x; } }
+  /* 座席の形。席の並びは番号と机の位置だけなので、氏名は名簿から付ける */
+  function roomMount(box, list, rs){
+    if(!Seats.list){
+      box.innerHTML = '<div class="empty-msg">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>';
+      Seats.load().then(function(){ if(el && el.isConnected && F && room()) draw(); }, function(err){ fail(err); if(box.isConnected) box.innerHTML = troubleHtml(err, '<button class="btn" data-freload="1">もう一度読む</button>'); });
+      return;
+    }
+    if(!Seats.any(F.roster)){ box.innerHTML = '<div class="empty-msg">' + (Past.year ? 'この年度の席は残っていません。' : '席がまだ入っていません。「毎日」→「今日の表」で座席を出すと、席を入れられます。') + '</div>'; return; }
+    var show = list.filter(function(f){ return !only1 || f.id === only1; });
+    isoSig = sigOf(list);
+    function flip(key){ var p = key.split(":"); return p[1] + ":" + p[0]; }
+    isoView = Iso.mount(box, IsoDay.room({roster:rs, items:show.map(function(f){ return {slot:f.id, name:f.name, color:near(f)}; }),
+      state:function(no, id){ return isoState(byId(id), no); }}, Seats.list, !!IsoLook.now.flip), IsoLook.opt({
+        tap:function(k){ return isoPress(flip(k), brush); }, hold:function(k){ return isoPress(flip(k), "na"); }}));
+  }
   function sigOf(list){ return list.map(function(f){ return f.id + f.name + near(f); }).join("|") + "/" + rowsOf(list).map(function(r){ return r.no; }).join() + "/" + list.length; }
   function isoMount(list){
     isoView = null; isoSig = "";
     var box = $("#fv-iso", el), rs = rowsOf(list);
     if(!box) return;
     if(!rs.length){ box.innerHTML = '<div class="empty-msg">未提出の児童はいません。</div>'; return; }
+    if(room()) return roomMount(box, list, rs);
     isoSig = sigOf(list);
     isoView = Iso.mount(box, IsoDay.once({roster:rs, items:list.map(function(f){ return {id:f.id, name:f.name, color:near(f), note:noteOf(f)}; }),
       state:function(id, no){ return isoState(byId(id), no); }}), IsoLook.opt({
@@ -108,8 +132,8 @@ var Forms = (function(){
   function isoSync(){
     var list = cols();
     if(!isoView || !$("#fv-iso", el) || sigOf(list) !== isoSig) return false;
-    list.forEach(function(f){ rowsOf(list).forEach(function(r){ isoView.set(f.id + ":" + r.no, isoState(f, r.no)); }); });
-    list.forEach(function(f){ isoView.head(f.id, noteOf(f)); });
+    list.forEach(function(f){ rowsOf(list).forEach(function(r){ isoView.set(room() ? r.no + ":" + f.id : f.id + ":" + r.no, isoState(f, r.no)); }); });
+    if(room()) whichPaint(); else list.forEach(function(f){ isoView.head(f.id, noteOf(f)); });
     var s = sel && byId(sel); if(s && $("#fv-left", el)) $("#fv-left", el).innerHTML = leftHtml(s);
     stUpdate();
     return true;
@@ -164,10 +188,12 @@ var Forms = (function(){
     var front = where === "front", now = [tag, front && sortBy === "left" ? "残りが多い順" : "", front && only ? "未提出のある児童" : ""].filter(Boolean);
     if(Past.year) return '<p class="tst"><b>' + (front ? '残っていたもの ' : 'そろったもの ') + list.length + '件</b></p>'
       + seg("where", [["front", "残り"], ["back", "裏方"]], where, "", "置き場")
+      + (front && list.length ? IsoLook.seatBtn("once") : '')
       + '<button class="tbtn" data-fview="1" data-fkey="view" aria-expanded="' + (shown && view) + '">表示' + (now.length ? '：' + now.join("・") : '') + '</button>';
     return '<p class="tst"><b>' + headNote(list) + '</b>' + (front ? '<span id="fv-st" aria-live="polite">' + stText() + '</span>' : '') + '</p>'
       + (front ? '<div class="tv-seg" role="group" aria-label="押したときに付ける印">' + [["ok", "○ 提出済み"], ["na", "対象外"]].map(function(x){
             return '<button data-fbrush="' + x[0] + '" data-fkey="' + x[0] + '" aria-pressed="' + (brush === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>' : '')
+      + (front && list.length ? IsoLook.seatBtn("once") : '')
       + '<button class="tbtn" data-fview="1" data-fkey="view" aria-expanded="' + (shown && view) + '">表示' + (now.length ? '：' + now.join("・") : '') + '</button>'
       + (front ? '<button class="tbtn main" data-fadd="1" data-fkey="add" aria-expanded="' + (shown && adding) + '">提出物を足す</button>'
                : '<button class="tbtn main" data-fwhere="front" data-fkey="add">集めている表へ</button>');
@@ -179,7 +205,7 @@ var Forms = (function(){
       + (front ? group("提出物の並べ方", seg("sort", [["due", "締切が近い順"], ["left", "残りが多い順"]], sortBy, "", "提出物の並べ方")) : '')
       + group("タグで絞る", seg("tag", [["", "すべて"]].concat(Domain.FORM_TAGS.map(function(t){ return [t, t]; })), tag, "", "タグで絞る"))
       + (front ? '<button class="fv-tag" data-fonly="1" aria-pressed="' + only + '">未提出のある児童だけ</button>' : '')
-      + (solid() ? '<p class="tv-note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先<br>マスを長く押すと「対象外」。橋の題名を押すと中身を開く</p>' + IsoLook.html(false) : '<p class="tv-note">題名を押すと、その提出物の中身を開きます。</p>')
+      + (solid() ? '<p class="tv-note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先<br>マスを長く押すと「対象外」。' + (room() ? '' : '橋の題名を押すと中身を開く') + '</p>' + IsoLook.html(false) : '<p class="tv-note">題名を押すと、その提出物の中身を開きます。</p>')
       + CLOSE;
   }
   function stText(){
@@ -198,6 +224,7 @@ var Forms = (function(){
     if(sel && (!byId(sel) || !inPlace(byId(sel)))) sel = "";
     var list = cols(), old = $(".fv-box", el), x = old ? old.scrollLeft : 0, y = old ? old.scrollTop : 0;
     if(sel && list.indexOf(byId(sel)) < 0) sel = "";
+    if(only1 !== "" && list.indexOf(byId(only1)) < 0) only1 = pinIndex(list) >= 0 ? pin : list.length ? list[0].id : null;
     var a = document.activeElement, typing = a && a.id && /^fv-/.test(a.id) && el.contains(a) ? a.id : "";
     /* 書きかけの入力は、裏で届いた描き直しで消さない */
     var form = $("[data-fform]", el), draft = form ? {id:form.getAttribute("data-fform"), v:["fv-name", "fv-due", "fv-tags"].map(function(i){ return $("#" + i, el).value; }), dirty:form.dirty} : null;
@@ -279,7 +306,7 @@ var Forms = (function(){
     var st = stateOf(f, no) === want || want === "ok" && stateOf(f, no) === "na" && solid() ? "" : want;
     put(f, no, st);
     pend[key] = {id:f.id, no:no, state:st};
-    if(solid()){ if(isoView) isoView.head(f.id, noteOf(f)); }else $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f);
+    if(room()) whichPaint(); else if(solid()){ if(isoView) isoView.head(f.id, noteOf(f)); }else $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f);
     var sunk = !left(f).length;
     $$('[data-col="' + f.id + '"]', el).forEach(function(x){ x.classList.toggle("sunk", sunk); });
     if(sel === f.id && $("#fv-left", el)) $("#fv-left", el).innerHTML = leftHtml(f);
@@ -335,6 +362,7 @@ var Forms = (function(){
     else if((v = g("sel")) != null){ pick(v); return; }
     else if(g("add")){ adding = !adding; sel = ""; view = false; }
     else if(g("view")){ view = !view; sel = ""; adding = false; }
+    else if((v = g("room")) != null) only1 = v;
     else if(g("only")) only = !only;
     else if(g("close")){ sel = ""; adding = false; view = false; }
     else return;
@@ -370,7 +398,7 @@ var Forms = (function(){
     flush:flush,
     unsaved:function(){ return nPend() > 0 || sending || busy; },
     /* 年度を切り替えた時：前の年度の表を残さない */
-    reset:function(){ F = null; ++req; order = []; sel = ""; adding = false; view = false; tag = ""; only = false; where = "front"; pin = ""; pinAt = 0; bad = false; },
+    reset:function(){ F = null; ++req; order = []; sel = ""; adding = false; view = false; tag = ""; only = false; only1 = null; where = "front"; pin = ""; pinAt = 0; bad = false; },
     redraw:draw,
     relook:function(){ if(solid() && F){ var ib = $("#fv-iso", el), y = ib ? ib.scrollTop : 0; isoMount(cols()); if(ib) ib.scrollTop = y; } }
   };

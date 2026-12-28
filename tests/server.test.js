@@ -918,7 +918,13 @@ console.log("■ 立体の座席（番号と机の位置）");
   ok("壊れた席・重なる席・空は断り、前の席を残す", [[[1, "x", 0]], [[0, 1, 1]], [[1, 0, 0], [1, 9, 9]], [[1, 0, 0], [2, 0, 0]], [], null].every(x => throws(() => s.apiSaveSeats(x)) !== null) && s.apiSeats().seats.length === 2);
   s.P.replace("係", [["90000001@kyoiku.edu.nishi.or.jp", "2026-12-31", ""]]);
   s.EMAIL = "90000001@kyoiku.edu.nishi.or.jp";
-  ok("係の児童は座席を読めない・変えられない", [() => s.apiSeats(), () => s.apiSaveSeats([[1, 0, 0]])].every(f => /先生/.test(throws(f) || "")));
+  ok("係の児童は、先生用の口では座席を読めない・変えられない", [() => s.apiSeats(), () => s.apiSaveSeats([[1, 0, 0]])].every(f => /先生/.test(throws(f) || "")));
+  ok("係の児童に渡る座席は、番号と机の位置だけ", JSON.stringify(s.apiSeatsHelper()) === JSON.stringify({v:s.API_VER, seats:[[2, -40, 0], [1, 40, 100]]}), s.apiSeatsHelper());
+  s.P._setNow(JST("2026-09-25", "15:00"));
+  ok("閉室中は、係に座席を渡さない", s.apiSeatsHelper().closed === true && !s.apiSeatsHelper().seats);
+  s.P._setNow(JST("2026-09-25", "08:30"));
+  s.EMAIL = "90000099@kyoiku.edu.nishi.or.jp";
+  ok("係でない児童には、座席を渡さない", throws(() => s.apiSeatsHelper()) !== null);
 }
 
 console.log("■ 立体の座席の置き方（席替えの間隔のまま）");

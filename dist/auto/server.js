@@ -1464,10 +1464,11 @@ function apiTeacherDay(date, raw, lastRev){
   if(lastRev && d.rev === lastRev) return {v:API_VER, unchanged:true, rev:d.rev};
   return d;
 }
-function apiSeats(){
-  teacher();
-  return {v:API_VER, seats:yearRows("座席").map(function(r){ return [Domain.toInt(r[0]), Number(r[1]), Number(r[2])]; })
-    .filter(function(s){ return s[0] && isFinite(s[1]) && isFinite(s[2]); })};
+function apiSeats(){ teacher(); return {v:API_VER, seats:readSeats()}; }
+function apiSeatsHelper(){ return helperShut(guard()) || {v:API_VER, seats:readSeats()}; }
+function readSeats(){
+  return yearRows("座席").map(function(r){ return [Domain.toInt(r[0]), Number(r[1]), Number(r[2])]; })
+    .filter(function(s){ return s[0] && isFinite(s[1]) && isFinite(s[2]); });
 }
 function apiSaveSeats(seats){
   teacher();

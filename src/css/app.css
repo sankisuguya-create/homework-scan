@@ -134,6 +134,13 @@ button{cursor:pointer;touch-action:manipulation}
 .helper .hbar{min-height:36px;gap:8px;padding:4px 8px;flex-shrink:0}
 .helper .hbar .date{font-size:17px}
 .helper .hbar .title{font-size:11px;gap:4px}
+/* 題の場所にある、チェックの表と座席表の切り替え。幅は決まっていて、字が替わっても隣は動かない。帯は低いので、押せる範囲を上下に広げる */
+.helper .hbar .seatbtn{position:relative;width:112px;min-height:32px;padding:0 6px;justify-content:center;border:2px solid var(--ink);border-radius:8px;background:var(--paper);color:var(--ink);font-weight:700;line-height:1.15;cursor:pointer;white-space:nowrap}
+.helper .hbar .seatbtn::after{content:"";position:absolute;inset:-6px -4px}
+.helper .hbar .seatbtn:active{background:var(--ink);color:var(--paper)}
+.helper .hbar .seatbtn .ic{width:20px;height:20px;margin:0}
+.hroom{flex:1;min-height:0;padding:4px 12px;overflow:auto}
+.hflip{margin-left:auto}.hflip .chips{gap:8px;flex-wrap:nowrap}.helper .hflip .pick{min-height:36px;font-size:13px;padding:0 10px;white-space:nowrap}
 .helper .net.numonly{background:var(--soft);font-size:13px}
 .helper .net{font-size:12px;gap:3px;padding:3px 6px}
 .helper .net .ic{width:16px;height:16px}
@@ -242,10 +249,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
   background-size:90px 156px;background-position:0 0,0 0,45px 78px,45px 78px}
 .teacher[data-bg="white"]{background:#F1F3F8}
 .teacher .tbar{background:rgba(255,255,255,.82);border-bottom:1px solid rgba(255,255,255,.7);padding-left:16px}
-.teacher .tabs{gap:10px;padding:8px 12px;border-bottom:0;background:rgba(255,255,255,.25)}
-.teacher .tab{border-radius:999px;border:1px solid rgba(22,33,61,.28);background:rgba(255,255,255,.55);border-bottom:1px solid rgba(22,33,61,.28);padding:9px 18px;min-height:50px}
-.teacher .tab[aria-selected="true"]{background:#16213D;color:#fff;border-color:#16213D}
-.teacher .tab[aria-selected="true"] .ic{color:#fff}
 .teacher .tbody{gap:12px;padding:12px 14px}
 .teacher .sec{background:rgba(255,255,255,.82);border:1px solid rgba(255,255,255,.7);border-radius:24px;padding:14px 16px;gap:10px;box-shadow:0 10px 30px rgba(22,33,61,.10)}
 /* 「今日と明日」の2欄を横並びにしてスクロールなしで総覧できるようにする（狭い画面では縦積み）
@@ -376,19 +379,20 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .bar[class*=" t-"] i{background:var(--ic)}
 @media print{.itag{border-left:0;background:none!important;padding:0}}
 
-/* 最上部：1段目は4系統（スクロールしても残る）、2段目は系統の中の画面 */
-.tgroups{flex:1 1 320px;max-width:640px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.tgroups button{min-height:56px;border:0;border-radius:12px;background:none;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 4px;white-space:nowrap}
-.tgroups .ic{width:24px;height:24px}
+/* 最上部の帯。どの画面も同じ：4系統（紺）→ その中の画面（薄い紺）→ 年度・係の画面へ。1段に収め、スクロールしても残る */
+.teacher .tbar{padding:4px 8px;gap:4px 12px;flex-wrap:wrap;justify-content:flex-start}
+.tgroups{flex:none;display:flex;gap:0}
+.tgroups button{min-height:48px;border:0;border-radius:12px;background:none;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 10px;white-space:nowrap}
+.tgroups .ic{width:20px;height:20px}
 .tgroups [aria-current]{background:#16213D;color:#fff}
-.tgroups button:focus-visible{outline:4px solid var(--warn)}
-.teacher .tbar{padding:8px 16px;justify-content:space-between}
-.teacher .tbar .btn{font-size:18px;padding:8px 16px;gap:8px}
-.teacher .tabs{gap:8px;padding:8px 16px}
-.teacher .tab{font-size:18px;padding:0 8px;min-height:48px;white-space:nowrap;flex:none;width:136px;justify-content:center}
-.teacher .tab[aria-pressed="true"]{background:#fff;border:3px solid #16213D}
-@media (max-width:600px){.tgroups{flex-basis:100%}.tgroups button{font-size:15px;gap:4px;min-height:48px}.tgroups .ic{width:18px;height:18px}
-  .teacher .tbar .btn{min-height:48px;font-size:16px;margin-left:auto}.teacher .tab{width:112px;font-size:15px}}
+:is(.tgroups button,.teacher .tab):focus-visible{outline:4px solid var(--warn);outline-offset:-2px}
+.teacher .tabs{flex:none;gap:0;padding:0 0 0 8px;border:0;border-left:1px solid rgba(22,33,61,.3);background:none;overflow:visible}
+.teacher .tab{width:92px;min-height:48px;font-size:15px;padding:0;border:0;border-radius:12px;background:none;justify-content:center;white-space:nowrap;flex:none}
+.teacher .tab[aria-pressed="true"]{background:#C9D5EE;color:#16213D}
+.teacher .tbar>.btn{margin-left:auto;min-height:48px;font-size:15px;padding:0 10px;gap:4px}.teacher .tbar>.btn .ic{width:18px;height:18px}
+.teacher .yr{margin-left:auto}.teacher .yr~.btn{margin-left:0}
+@media (max-width:600px){.tgroups{flex:1 0 100%}.tgroups button{flex:1;font-size:15px;padding:0 4px}.tgroups .ic{width:18px;height:18px}
+  .teacher .tabs{border-left:0;padding-left:0;flex-wrap:wrap}}
 
 /* 係の画面が開く日と時刻（設定） */
 /* 名簿：転入・転出 */
@@ -407,14 +411,9 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .mvbox .field :is(input,select){height:56px;box-sizing:border-box}
 /* 表の画面（今日の表・一回切り）。上は帯1段（48px の操作だけ）、残りは全部、表。
    900px より広い画面ではページは動かず、表と右の欄がそれぞれの中で動く */
-.teacher.wide .tbar{padding:4px 8px;gap:4px 12px;flex-wrap:wrap;justify-content:flex-start}
-.wide .tgroups{flex:none;max-width:none;display:flex;gap:0}
-.wide .tgroups button{min-height:48px;font-size:16px;padding:0 10px}.wide .tgroups .ic{display:none}
-.teacher.wide .tabs{flex:none;padding:0;gap:0;background:none;border-left:1px solid rgba(22,33,61,.3);padding-left:8px}
-.teacher.wide .tab{width:92px;font-size:15px;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
-.teacher.wide .tab[aria-pressed="true"]{border:0;background:none;box-shadow:inset 0 -4px #16213D}
-.teacher.wide .tbar>.btn{margin-left:auto;min-height:48px;font-size:15px;padding:0 10px;gap:4px}.wide .tbar>.btn .ic{width:18px;height:18px}
 .tslot{flex:1 1 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 8px}
+.tslot.low{flex:1 0 100%;justify-content:flex-start}.tslot.low .tst{margin-right:auto}   /* 中の画面がある系統では、その画面の操作は2段目 */
+.seatbtn .ic{width:20px;height:20px;margin-right:4px}.tslot .seatbtn{width:88px;padding:0}
 .tslot .tv-seg{border:0;box-shadow:inset 0 0 0 2px rgba(22,33,61,.45)}.tslot .tv-seg button{min-height:48px;font-size:15px;padding:0 10px;white-space:nowrap}
 .tbtn{min-height:48px;min-width:48px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;border:2px solid rgba(22,33,61,.45);border-radius:12px;background:#fff;color:inherit;font-size:15px;font-weight:700;white-space:nowrap}
 .tbtn[aria-expanded="true"]{background:#16213D;border-color:#16213D;color:#fff}
@@ -446,7 +445,7 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 /* 年度を選ぶ欄と、過年度を見ている間の印（帯に色を付け、今年度の画面と取り違えないようにする） */
 .yr select{min-height:48px;border:2px solid rgba(22,33,61,.45);border-radius:12px;background:#fff;padding:0 8px;font-size:15px;font-weight:700}
 .teacher.past .tbar,.neu .teacher.past .tbar{background:#FFE9A8;border-bottom:4px dashed #16213D}
-.pastnote{font-size:16px;white-space:nowrap}.teacher.wide .pastnote{margin-left:auto}.teacher.wide .yr~.btn{margin-left:0}
+.pastnote{font-size:16px;white-space:nowrap}.teacher .pastnote{margin-left:auto}
 .past :is(.mat .c,.fv-c){cursor:default}
 /* 立体の座席の帯：見る向きと、キーの並び順 */
 .isobar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:0 0 4px;font-size:15px;font-weight:700}

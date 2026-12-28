@@ -39,6 +39,8 @@ var Helper = (function(){
   var gateT = null, closedServer = false;
   var netT = null;
   var cellEls = {}, whoEls = {};
+  /* 座席表。seat＝いま座席表を出しているか（開いた時は、いつもチェックの表から始める）。seatList＝席の並び（番号と机の位置だけ） */
+  var seat = false, seatList = null, seatErr = false, seatReq = 0, roomView = null;
   /* 外向きの IP を調べる窓口。どちらも IPv4 だけを返す
      （icanhazip.com は IPv6 を返すことがあり、IPv4 の許可リストと合わずに閉じていた） */
   var NET_PROBE = ["https://api.ipify.org?format=json", "https://ipv4.icanhazip.com/"];
@@ -276,6 +278,52 @@ var Helper = (function(){
     mark(Number(p[0]), Number(p[1]), next);
   }
 
+  /* ── 座席表 ── 押し方と印の決まりは表と同じ。休みの切り替えだけは、番号のある表でする */
+  function seatToggle(){
+    seat = !seat; seatErr = false;
+    Sound.tick();
+    if(seat) seatLoad();
+    render();
+    var b = root.querySelector("[data-act=seat]"); if(b) b.focus({preventScroll:true});
+    Look.say(seat ? "ざせきひょうに かえました" : "だした マスを おしてください");
+  }
+  /* 席替えに追いつくよう、座席表を出すたびに読む。前に読んだ物があれば先に出す */
+  function seatLoad(){
+    var my = ++seatReq;
+    call("apiSeatsHelper").then(function(r){
+      if(my !== seatReq || !active) return;
+      if(r.closed){ kick(); return; }
+      seatErr = false; seatList = r.seats; render();
+    }, function(){ if(my === seatReq && active && !seatList){ seatErr = true; render(); } });
+  }
+  function seated(){ return !!seatList && S.roster.some(function(r){ return seatList.some(function(s){ return s[0] === r.no; }); }); }
+  function roomState(no, slot, s, ab){
+    var k = no + ":" + slot;
+    if(ab) return {st:0, mark:"休", say:"休み", fixed:true};
+    if(S.excused[k]) s = "on";
+    return {st:!s ? 1 : s === "on" || s === "rest" ? 0 : -1, mark:{on:"o", rest:"休", forgot:"忘", doing:"t"}[s] || "", say:MARK[s || ""].label, fixed:!!S.excused[k]};
+  }
+  function roomHtml(){
+    return seated() ? '<div class="hroom"></div>'
+      : '<div class="none">' + (seatErr ? icon("alert") + 'ざせきひょうを よみこめませんでした<button class="btn" data-act="seat-re">もういちど よむ</button>'
+        : seatList ? icon("seats") + 'せきが まだ きまっていません<p>先生に つたえてください</p>'
+        : icon("sync") + 'よみこみ中<span class="ldots" aria-hidden="true"></span>') + '</div>';
+  }
+  function roomMount(){
+    var box = root.querySelector(".hroom"), disp = dispMap(), cells = view(), abs = absView();
+    roomView = null;
+    if(!box) return;
+    function press(k){
+      var p = k.split(":"), no = Number(p[0]), slot = Number(p[1]), next = Domain.nextState(view()[k] || "");
+      if(next === "on") Sound.ok(); else if(next === "") Sound.undo(); else Sound.tick();
+      mark(no, slot, next);
+      return roomState(no, slot, next, false);
+    }
+    box.innerHTML = '<div></div>';
+    roomView = Iso.mount(box.firstChild, IsoDay.room({roster:S.roster.map(function(r){ return {no:r.no, name:disp[r.no] || ""}; }), items:S.items,
+      state:function(no, slot){ return roomState(no, slot, cells[no + ":" + slot] || "", !!abs[no]); }}, seatList, !!IsoLook.now.flip), IsoLook.opt({tap:press, hold:press}));
+  }
+
   function cellInner(state){
     return '<span class="g" aria-hidden="true">' + markGlyph(state) + '</span>';
   }
@@ -289,6 +337,7 @@ var Helper = (function(){
          + 'aria-label="' + no + 'ばん ' + esc(it.name) + ' ' + MARK[s].label + '">' + cellInner(s) + '</button>';
   }
   function paintCell(k, state){
+    if(seat){ if(last) last.cells[k] = state || ""; return; }   /* 座席表のキーは、押した所が自分で変わる（iso.js） */
     var c = cellEls[k] || (root && root.querySelector('.cell[data-k="' + k + '"]'));
     if(!c) return render();
     var p = k.split(":"), it = itemOf(Number(p[1]));
@@ -393,6 +442,11 @@ var Helper = (function(){
     return h + '</div>';
   }
 
+  /* 題の場所が、そのまま切り替えのボタン。絵と字は、いま出している形 */
+  function seatBtn(){
+    return '<button class="title seatbtn" data-act="seat" aria-label="' + (seat ? 'ざせきひょう。おすと しゅくだいチェックに かわる' : 'しゅくだいチェック。おすと ざせきひょうに かわる') + '">'
+      + icon(seat ? "seats" : "check") + '<span>' + (seat ? 'ざせきひょう' : 'しゅくだい<br>チェック') + '</span></button>';
+  }
   function legend(){
     return '<div class="legend" aria-hidden="true">タップで かわる：'
       + ["", "on", "rest", "forgot", "doing", ""].map(function(s){
@@ -419,7 +473,7 @@ var Helper = (function(){
      集計・接続表示だけを書き直す（字の大きさの自動調整 fitWho も走らせない）。 */
   var last = null;   /* {fp, cells, abs, sum, net}：いま画面に出ている状態 */
   function fingerprint(){
-    return (Look.on() ? "n|" : "") + S.date + "|" + (opts.staff ? "t" : "h") + (S.names || "")
+    return (Look.on() ? "n|" : "") + (seat ? "s" + seatErr + IsoLook.now.flip + JSON.stringify(seatList) : "") + S.date + "|" + (opts.staff ? "t" : "h") + (S.names || "")
       + "|" + S.items.map(function(i){ return i.slot + "," + i.name + "," + i.icon + "," + (i.color || ""); }).join(";")
       + "|" + S.roster.map(function(r){ return r.no + "," + (r.name || ""); }).join(";")
       + "|" + Object.keys(S.excused || {}).sort().join(";");
@@ -454,6 +508,7 @@ var Helper = (function(){
       if(last.abs[no] !== ab){
         if(!disp) disp = dispMap();
         last.abs[no] = ab;
+        if(roomView) S.items.forEach(function(it){ roomView.set(no + ":" + it.slot, roomState(no, it.slot, cells[no + ":" + it.slot] || "", ab)); });
         var we = whoEls[no];
         if(we && we.wno && we.wnm){
           we.row.classList.toggle("abs", ab);
@@ -473,6 +528,7 @@ var Helper = (function(){
         var want = ab ? "rest" : (S.excused[k] ? "on" : (cells[k] || ""));
         if(last.cells[k] !== want){
           last.cells[k] = want;
+          if(roomView) roomView.set(k, roomState(no, it.slot, cells[k] || "", ab));
           var c = cellEls[k];
           if(c){
             c.className = "cell s-" + (want || "none") + tintCls(it, want);
@@ -504,7 +560,7 @@ var Helper = (function(){
 
   function render(){
     if(!root || !active) return;
-    if(closedNow()){ S = null; root.innerHTML = closedHtml(); last = null; return; }   /* 閉じたら名簿を手放す */
+    if(closedNow()){ S = null; seat = false; seatList = roomView = null; root.innerHTML = closedHtml(); last = null; return; }   /* 閉じたら名簿を手放す */
     if(!S && failed){ root.innerHTML = failedHtml(); last = null; return; }
     if(!S){ root.innerHTML = '<div class="helper"><div class="none">' + icon("sync") + 'よみこみ中<span class="ldots" aria-hidden="true"></span></div></div>'; last = null; return; }
     var cells = view(), abs = absView();
@@ -512,7 +568,7 @@ var Helper = (function(){
     if(last && last.fp === fp){ diffApply(cells, abs); return; }
 
     var head = '<div class="hbar"><div class="date">' + esc(dateLabel(S.date, S.wd)) + '</div>' + (S.roster.length && S.items.length ? Look.windowHtml() : "")
-      + '<div class="title">' + icon("check") + 'しゅくだい チェック</div><div class="grow"></div>'
+      + (S.roster.length && S.items.length ? seatBtn() : '<div class="title">' + icon("check") + 'しゅくだい チェック</div>') + '<div class="grow"></div>'
       + (S.roster.length && S.items.length ? legend() : '') + numOnlyHtml() + netHtml()
       + (opts.staff ? '<button class="btn tbtn" data-act="teacher">' + icon("gear") + '先生の画面</button>' : '') + '</div>';
 
@@ -540,12 +596,13 @@ var Helper = (function(){
       for(var i = 0; i < 3; i++){
         panes.push(paneHtml(roster.slice(i * rows, (i + 1) * rows), rows, cols, cells, named, abs, disp));
       }
-      body = '<div class="sumbar"><div class="sum">' + summaryHtml() + '</div></div>'
-           + '<div class="panes">' + panes.join("") + '</div>';
+      body = '<div class="sumbar"><div class="sum">' + summaryHtml() + '</div>' + (seat && seated() ? '<div class="hflip" role="group" aria-label="みる むき">' + IsoLook.picks("flip", ["こくばんが うえ", "こくばんが した"]) + '</div>' : '') + '</div>'
+           + (seat ? roomHtml() : '<div class="panes">' + panes.join("") + '</div>');
     }
     root.innerHTML = '<div class="helper">' + head + body + '</div>';
     indexDom();
-    fitWho();
+    roomView = null;
+    if(seat && S.roster.length && S.items.length) roomMount(); else fitWho();
     rememberLast(fp, cells, abs);
   }
 
@@ -586,6 +643,7 @@ var Helper = (function(){
   function mount(el, o){
     root = el; opts = o || {}; active = true; closedServer = false; last = null; failed = null;
     Look.set(Look.remembered());
+    IsoLook.load(); seat = false; seatList = roomView = null;
     Look.say("だした マスを おしてください");
     render();
     sendOpenLog();
@@ -602,6 +660,10 @@ var Helper = (function(){
   document.addEventListener("click", function(e){
     if(!active || !root || !root.contains(e.target)) return;
     if(e.target.closest("[data-act=teacher]")){ if(opts.openTeacher) opts.openTeacher(); return; }
+    if(e.target.closest("[data-act=seat]")){ if(S) seatToggle(); return; }
+    if(e.target.closest("[data-act=seat-re]")){ seatErr = false; seatLoad(); render(); return; }
+    var fb = e.target.closest("[data-iso=flip]");
+    if(fb){ IsoLook.set("flip", fb.getAttribute("data-v")); render(); return; }
     tapWho(e);
     onTap(e);
   });

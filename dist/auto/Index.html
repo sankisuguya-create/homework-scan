@@ -122,6 +122,12 @@ button{cursor:pointer;touch-action:manipulation}
 .helper .hbar{min-height:36px;gap:8px;padding:4px 8px;flex-shrink:0}
 .helper .hbar .date{font-size:17px}
 .helper .hbar .title{font-size:11px;gap:4px}
+.helper .hbar .seatbtn{position:relative;width:112px;min-height:32px;padding:0 6px;justify-content:center;border:2px solid var(--ink);border-radius:8px;background:var(--paper);color:var(--ink);font-weight:700;line-height:1.15;cursor:pointer;white-space:nowrap}
+.helper .hbar .seatbtn::after{content:"";position:absolute;inset:-6px -4px}
+.helper .hbar .seatbtn:active{background:var(--ink);color:var(--paper)}
+.helper .hbar .seatbtn .ic{width:20px;height:20px;margin:0}
+.hroom{flex:1;min-height:0;padding:4px 12px;overflow:auto}
+.hflip{margin-left:auto}.hflip .chips{gap:8px;flex-wrap:nowrap}.helper .hflip .pick{min-height:36px;font-size:13px;padding:0 10px;white-space:nowrap}
 .helper .net.numonly{background:var(--soft);font-size:13px}
 .helper .net{font-size:12px;gap:3px;padding:3px 6px}
 .helper .net .ic{width:16px;height:16px}
@@ -220,10 +226,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
   background-size:90px 156px;background-position:0 0,0 0,45px 78px,45px 78px}
 .teacher[data-bg="white"]{background:#F1F3F8}
 .teacher .tbar{background:rgba(255,255,255,.82);border-bottom:1px solid rgba(255,255,255,.7);padding-left:16px}
-.teacher .tabs{gap:10px;padding:8px 12px;border-bottom:0;background:rgba(255,255,255,.25)}
-.teacher .tab{border-radius:999px;border:1px solid rgba(22,33,61,.28);background:rgba(255,255,255,.55);border-bottom:1px solid rgba(22,33,61,.28);padding:9px 18px;min-height:50px}
-.teacher .tab[aria-selected="true"]{background:#16213D;color:#fff;border-color:#16213D}
-.teacher .tab[aria-selected="true"] .ic{color:#fff}
 .teacher .tbody{gap:12px;padding:12px 14px}
 .teacher .sec{background:rgba(255,255,255,.82);border:1px solid rgba(255,255,255,.7);border-radius:24px;padding:14px 16px;gap:10px;box-shadow:0 10px 30px rgba(22,33,61,.10)}
 .teacher .twins{display:grid;grid-template-columns:1fr 1fr;gap:12px}
@@ -336,18 +338,19 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .bar[class*=" t-"] i{background:var(--ic)}
 @media print{.itag{border-left:0;background:none!important;padding:0}}
 
-.tgroups{flex:1 1 320px;max-width:640px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
-.tgroups button{min-height:56px;border:0;border-radius:12px;background:none;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 4px;white-space:nowrap}
-.tgroups .ic{width:24px;height:24px}
+.teacher .tbar{padding:4px 8px;gap:4px 12px;flex-wrap:wrap;justify-content:flex-start}
+.tgroups{flex:none;display:flex;gap:0}
+.tgroups button{min-height:48px;border:0;border-radius:12px;background:none;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:4px;padding:0 10px;white-space:nowrap}
+.tgroups .ic{width:20px;height:20px}
 .tgroups [aria-current]{background:#16213D;color:#fff}
-.tgroups button:focus-visible{outline:4px solid var(--warn)}
-.teacher .tbar{padding:8px 16px;justify-content:space-between}
-.teacher .tbar .btn{font-size:18px;padding:8px 16px;gap:8px}
-.teacher .tabs{gap:8px;padding:8px 16px}
-.teacher .tab{font-size:18px;padding:0 8px;min-height:48px;white-space:nowrap;flex:none;width:136px;justify-content:center}
-.teacher .tab[aria-pressed="true"]{background:#fff;border:3px solid #16213D}
-@media (max-width:600px){.tgroups{flex-basis:100%}.tgroups button{font-size:15px;gap:4px;min-height:48px}.tgroups .ic{width:18px;height:18px}
-  .teacher .tbar .btn{min-height:48px;font-size:16px;margin-left:auto}.teacher .tab{width:112px;font-size:15px}}
+:is(.tgroups button,.teacher .tab):focus-visible{outline:4px solid var(--warn);outline-offset:-2px}
+.teacher .tabs{flex:none;gap:0;padding:0 0 0 8px;border:0;border-left:1px solid rgba(22,33,61,.3);background:none;overflow:visible}
+.teacher .tab{width:92px;min-height:48px;font-size:15px;padding:0;border:0;border-radius:12px;background:none;justify-content:center;white-space:nowrap;flex:none}
+.teacher .tab[aria-pressed="true"]{background:#C9D5EE;color:#16213D}
+.teacher .tbar>.btn{margin-left:auto;min-height:48px;font-size:15px;padding:0 10px;gap:4px}.teacher .tbar>.btn .ic{width:18px;height:18px}
+.teacher .yr{margin-left:auto}.teacher .yr~.btn{margin-left:0}
+@media (max-width:600px){.tgroups{flex:1 0 100%}.tgroups button{flex:1;font-size:15px;padding:0 4px}.tgroups .ic{width:18px;height:18px}
+  .teacher .tabs{border-left:0;padding-left:0;flex-wrap:wrap}}
 
 .mvbox{border:1.5px solid rgba(22,33,61,.3);border-radius:12px;padding:0 16px}
 .mvbox[open]{padding-bottom:16px}
@@ -362,14 +365,9 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .mvbox ul{margin:0 0 12px;padding-left:1.4em;line-height:1.7}
 .mv{display:inline-flex;align-items:center;gap:10px;margin-right:16px;white-space:nowrap}
 .mvbox .field :is(input,select){height:56px;box-sizing:border-box}
-.teacher.wide .tbar{padding:4px 8px;gap:4px 12px;flex-wrap:wrap;justify-content:flex-start}
-.wide .tgroups{flex:none;max-width:none;display:flex;gap:0}
-.wide .tgroups button{min-height:48px;font-size:16px;padding:0 10px}.wide .tgroups .ic{display:none}
-.teacher.wide .tabs{flex:none;padding:0;gap:0;background:none;border-left:1px solid rgba(22,33,61,.3);padding-left:8px}
-.teacher.wide .tab{width:92px;font-size:15px;padding:0;border:0;border-radius:0;background:none;box-shadow:none}
-.teacher.wide .tab[aria-pressed="true"]{border:0;background:none;box-shadow:inset 0 -4px #16213D}
-.teacher.wide .tbar>.btn{margin-left:auto;min-height:48px;font-size:15px;padding:0 10px;gap:4px}.wide .tbar>.btn .ic{width:18px;height:18px}
 .tslot{flex:1 1 auto;display:flex;flex-wrap:wrap;justify-content:flex-end;align-items:center;gap:4px 8px}
+.tslot.low{flex:1 0 100%;justify-content:flex-start}.tslot.low .tst{margin-right:auto}
+.seatbtn .ic{width:20px;height:20px;margin-right:4px}.tslot .seatbtn{width:88px;padding:0}
 .tslot .tv-seg{border:0;box-shadow:inset 0 0 0 2px rgba(22,33,61,.45)}.tslot .tv-seg button{min-height:48px;font-size:15px;padding:0 10px;white-space:nowrap}
 .tbtn{min-height:48px;min-width:48px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;border:2px solid rgba(22,33,61,.45);border-radius:12px;background:#fff;color:inherit;font-size:15px;font-weight:700;white-space:nowrap}
 .tbtn[aria-expanded="true"]{background:#16213D;border-color:#16213D;color:#fff}
@@ -400,7 +398,7 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher.wide .mat .c{min-width:0;height:48px;gap:0;font-size:22px}.teacher.wide .mat .c small{font-size:12px}
 .yr select{min-height:48px;border:2px solid rgba(22,33,61,.45);border-radius:12px;background:#fff;padding:0 8px;font-size:15px;font-weight:700}
 .teacher.past .tbar,.neu .teacher.past .tbar{background:#FFE9A8;border-bottom:4px dashed #16213D}
-.pastnote{font-size:16px;white-space:nowrap}.teacher.wide .pastnote{margin-left:auto}.teacher.wide .yr~.btn{margin-left:0}
+.pastnote{font-size:16px;white-space:nowrap}.teacher .pastnote{margin-left:auto}
 .past :is(.mat .c,.fv-c){cursor:default}
 .isobar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:0 0 4px;font-size:15px;font-weight:700}
 .isobar .isoform{display:flex;gap:8px}.isobar .pick{min-height:48px;width:104px;justify-content:center;font-size:16px;padding:0 8px}
@@ -518,6 +516,14 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 @media (max-width:900px){.tv.fv.fv-open{grid-template-columns:minmax(0,1fr)}.fv-tbl .nm{width:144px;font-size:14px;text-overflow:ellipsis}.fv-box{max-height:max(400px,calc(100vh - 128px))}.fv .tv-side{max-height:none;overflow:visible}}
 .fv-shape .pick,.fv .tv-side .pick{min-width:0;flex:1 1 40%;justify-content:center;white-space:nowrap}
 .fv .field{display:grid;gap:4px;font-size:14px}.fv .chips{gap:8px}
+.fv-which{flex:1;min-width:0;display:flex;gap:4px;overflow-x:auto}
+.fv-w{flex:none;min-height:48px;max-width:136px;padding:2px 10px;border:2px solid rgba(22,33,61,.3);border-radius:12px;background:#fff;font-size:13px;line-height:1.25;display:grid;align-content:center;text-align:left}
+.fv-w b{font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.fv-w[aria-pressed="true"]{background:#C9D5EE;border-color:#16213D}
+.fv-w:focus-visible{outline:4px solid var(--warn);outline-offset:-4px}
+.neu .teacher .fv-w{border:0;background:var(--g);box-shadow:inset 0 0 0 1px #827c70}.neu .teacher .fv-w[aria-pressed="true"]{background:#c5d2e8}
+.fv .isobar{flex-wrap:nowrap}
+@media (max-width:900px){.fv .isobar{flex-wrap:wrap}.fv-which{flex-basis:100%}}
 :root{--g:#e6e3dc;--hi:#fff;--lo:#b9b3a6;--b:#0033a0;--lo2:#3c321e59;--hi2:#ffffffd9}
 [data-tc=red]{--c1:#f5d8d4;--c2:#dfbfbb}[data-tc=blue]{--c1:#d3e3f4;--c2:#b8cbe0}[data-tc=green]{--c1:#dcebd2;--c2:#c2d3b7}
 .saywin{display:none}
@@ -530,7 +536,11 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .neu .saywin i{width:3px;height:24px;background:var(--b);margin-left:3px;flex:none}
 .neu .helper .hbar{border:0;min-height:64px;padding:8px 16px 0;gap:12px}
 .neu .helper .hbar .date{font-size:20px;white-space:nowrap}
-.neu .helper .hbar .title,.neu .helper .hbar .grow{display:none}
+.neu .helper .hbar div.title,.neu .helper .hbar .grow{display:none}
+.neu .helper .hbar .seatbtn{width:128px;min-height:48px;font-size:13px;border:0;border-radius:12px;background:var(--g);box-shadow:4px 4px 8px var(--lo),-4px -4px 8px var(--hi)}
+.neu .helper .hbar .seatbtn:active{color:var(--ink);background:var(--g);box-shadow:inset 3px 3px 6px var(--lo),inset -3px -3px 6px var(--hi)}
+.neu .helper .hflip .pick{border:0;border-radius:12px;background:var(--g);color:var(--ink);box-shadow:3px 3px 6px var(--lo),-3px -3px 6px var(--hi)}
+.neu .helper .hflip .pick[aria-pressed=true]{color:var(--b);box-shadow:inset 3px 3px 6px var(--lo),inset -3px -3px 6px var(--hi)}
 .neu .helper .net{font-size:14px;line-height:1.3;max-width:340px}
 .neu .helper .tbtn{min-height:48px;font-size:15px;padding:0 14px;border:0;border-radius:12px;background:var(--g);box-shadow:4px 4px 8px var(--lo),-4px -4px 8px var(--hi)}
 .neu .helper .tbtn:active{transform:none;box-shadow:inset 3px 3px 6px var(--lo),inset -3px -3px 6px var(--hi)}
@@ -589,13 +599,12 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .neu .teacher{--ink:#1f2328;--sub:#3f444b;--done:#0033a0;--warn:#ffc20e;--soft:var(--g);--paper:var(--g);
 --up:3px 3px 6px var(--lo2),-3px -3px 6px var(--hi2);--dn:inset 3px 3px 6px var(--lo2),inset -3px -3px 6px var(--hi2);--edge:1px solid #827c70;--row2:#d0cec9;--tb:#d3e3f4;--tr:#f5d8d4;--tg:#dcebd2;color:var(--ink)}
 .neu .teacher[data-bg]{background:var(--g)}.neu .teacher[data-bg]::before{display:none}
-.neu .teacher .tbar{background:var(--g);border:0;box-shadow:0 4px 8px #3c321e2b;gap:16px}
-.neu .teacher .tabs{background:none;padding:12px 16px 4px;gap:12px;overflow:visible;flex-wrap:wrap}
+.neu .teacher .tbar{background:var(--g);border:0;box-shadow:0 4px 8px #3c321e2b}
 .neu .teacher .tbody{padding:12px 16px 32px;gap:20px}
-.neu .teacher :is(.tgroups button,.tab,.btn,.pick,.fold>summary,.slotmore,.tv-btn,.fv-tag){border:0;border-radius:12px;background:var(--g);color:var(--ink);box-shadow:var(--up)}
-.neu .teacher .tgroups{gap:12px}.neu .teacher .tgroups button{min-height:48px}
-.neu .teacher :is(.tgroups button,.tab,.btn,.pick,.fold>summary,.slotmore,.tv-btn,.fv-tag):active:not(:disabled){transform:none;box-shadow:var(--dn)}
-.neu .teacher :is(.tgroups [aria-current],.tab[aria-pressed=true],.pick[aria-pressed=true],.fv-tag[aria-pressed=true]){background:#dbd8d0;color:var(--b);box-shadow:var(--dn)}
+.neu .teacher :is(.tgroups button,.btn,.pick,.fold>summary,.slotmore,.tv-btn,.fv-tag){border:0;border-radius:12px;background:var(--g);color:var(--ink);box-shadow:var(--up)}
+.neu .teacher .tgroups{gap:4px}
+.neu .teacher :is(.tgroups button,.btn,.pick,.fold>summary,.slotmore,.tv-btn,.fv-tag):active:not(:disabled){transform:none;box-shadow:var(--dn)}
+.neu .teacher :is(.tgroups [aria-current],.pick[aria-pressed=true],.fv-tag[aria-pressed=true]){background:#dbd8d0;color:var(--b);box-shadow:var(--dn)}
 .neu .teacher :is(.tgroups [aria-current],.pick[aria-pressed=true]) .ic{color:var(--b)}
 .neu .teacher :is(.btn.primary,.tv-btn.main){background:var(--b);color:#fff}
 .neu .teacher :is(.btn.primary,.tv-btn.main):active:not(:disabled){box-shadow:inset 3px 3px 7px #000a}
@@ -659,23 +668,19 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .neu .teacher .tv svg:not(.iso-svg){background:#f4f2ed;border-radius:8px;box-shadow:0 0 0 6px #f4f2ed,2px 2px 6px 6px var(--lo2)}
 .neu .teacher .tv :is(button,.tv-facts) svg,.neu .teacher .tv svg.ic{background:none;box-shadow:none}
 .neu .teacher .tv-heat .c{border-radius:10px;box-shadow:2px 2px 4px var(--lo2)}
+.neu .teacher .tab{box-shadow:none;background:none}.neu .teacher .tab[aria-pressed=true]{box-shadow:none;background:#c5d2e8;color:var(--ink)}
 .neu .teacher .itag{border-radius:6px}
 .neu body>.toast{background:var(--g);color:var(--b);border-radius:14px;box-shadow:0 0 0 1px #827c70,6px 6px 16px #3c321e80}
 .neu body>.toast.ng{background:var(--warn);color:#1f2328}
-@media(max-width:900px){.neu .teacher .tgroups{gap:8px}.neu .teacher .tbar{gap:8px}}
 .neu .teacher .tv-wk svg{box-shadow:none;border-radius:0;background:none}
 .neu .teacher.wide .tbody{padding:8px;gap:0}
 .neu .teacher.wide .tv.fv{padding:0;background:none;box-shadow:none;border-radius:0}
-.neu .teacher.wide .tbar{padding:4px 8px;gap:4px 12px}.neu .teacher.wide .tgroups{gap:4px}
-.neu .teacher.wide .tabs{padding:0 0 0 8px;gap:0;flex-wrap:nowrap}
-.neu .teacher.wide .tab{box-shadow:none;background:none}.neu .teacher.wide .tab[aria-pressed=true]{box-shadow:inset 0 -4px var(--b);border-radius:0}
 .neu .teacher.wide .tslot .tbtn{border:0;background:var(--g);box-shadow:var(--up)}
 .neu .teacher.wide .tslot .tbtn.main{background:var(--b);color:#fff}
 .neu .teacher.wide .tslot .tbtn:not(.main):is([aria-expanded=true],:active:not(:disabled)){background:#dbd8d0;color:var(--b);box-shadow:var(--dn)}
 .neu .teacher.wide .tslot .tbtn:disabled{background:none;box-shadow:none;border:1px dashed #827c70;color:#55514a}
 .neu .teacher.wide :is(.dayside,.fv .tv-side){background:var(--g);box-shadow:var(--up)}
 .neu .teacher td:has(>.bar){white-space:nowrap}
-.neu .teacher .tbar .btn{width:168px;min-height:48px;height:48px;padding:0 8px}.neu .teacher.wide .tbar .btn{width:auto}
 .neu .teacher .tbl.mat thead th.th-item[data-tc]{background:var(--c2);box-shadow:none}
 .neu .teacher .tbl.mat tbody td[data-tc]{background-color:var(--c1)}
 .neu .teacher .tbl.mat tbody tr:nth-child(even) td[data-tc]{background-color:var(--c2)}
@@ -1467,6 +1472,7 @@ var ICON_PATHS = {
   note:   '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v18M12 8h4M12 12h4"/>',
   pencil: '<path d="M4 20l1-4L16 5l3 3L8 19z"/><path d="M14 7l3 3"/>',
   paper:  '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4M9 12h6M9 16h6"/>',
+  seats:  '<path d="M4 4h16"/><rect x="4" y="8.5" width="6" height="4.5" rx="1"/><rect x="14" y="8.5" width="6" height="4.5" rx="1"/><rect x="4" y="16.5" width="6" height="4.5" rx="1"/><rect x="14" y="16.5" width="6" height="4.5" rx="1"/>',
   star:   '<path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/>',
   music:  '<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>',
   bag:    '<rect x="4" y="8" width="16" height="12" rx="2"/><path d="M9 8V6a3 3 0 0 1 6 0v2"/>',
@@ -1684,6 +1690,7 @@ var Helper = (function(){
   var gateT = null, closedServer = false;
   var netT = null;
   var cellEls = {}, whoEls = {};
+  var seat = false, seatList = null, seatErr = false, seatReq = 0, roomView = null;
   var NET_PROBE = ["https://api.ipify.org?format=json", "https://ipv4.icanhazip.com/"];
   var netIp = null, sentIp = "", netSent = {}, netAt = 0, netMiss = 0;
   var TAP_DEBOUNCE = 450;
@@ -1898,6 +1905,50 @@ var Helper = (function(){
     mark(Number(p[0]), Number(p[1]), next);
   }
 
+  function seatToggle(){
+    seat = !seat; seatErr = false;
+    Sound.tick();
+    if(seat) seatLoad();
+    render();
+    var b = root.querySelector("[data-act=seat]"); if(b) b.focus({preventScroll:true});
+    Look.say(seat ? "ざせきひょうに かえました" : "だした マスを おしてください");
+  }
+  function seatLoad(){
+    var my = ++seatReq;
+    call("apiSeatsHelper").then(function(r){
+      if(my !== seatReq || !active) return;
+      if(r.closed){ kick(); return; }
+      seatErr = false; seatList = r.seats; render();
+    }, function(){ if(my === seatReq && active && !seatList){ seatErr = true; render(); } });
+  }
+  function seated(){ return !!seatList && S.roster.some(function(r){ return seatList.some(function(s){ return s[0] === r.no; }); }); }
+  function roomState(no, slot, s, ab){
+    var k = no + ":" + slot;
+    if(ab) return {st:0, mark:"休", say:"休み", fixed:true};
+    if(S.excused[k]) s = "on";
+    return {st:!s ? 1 : s === "on" || s === "rest" ? 0 : -1, mark:{on:"o", rest:"休", forgot:"忘", doing:"t"}[s] || "", say:MARK[s || ""].label, fixed:!!S.excused[k]};
+  }
+  function roomHtml(){
+    return seated() ? '<div class="hroom"></div>'
+      : '<div class="none">' + (seatErr ? icon("alert") + 'ざせきひょうを よみこめませんでした<button class="btn" data-act="seat-re">もういちど よむ</button>'
+        : seatList ? icon("seats") + 'せきが まだ きまっていません<p>先生に つたえてください</p>'
+        : icon("sync") + 'よみこみ中<span class="ldots" aria-hidden="true"></span>') + '</div>';
+  }
+  function roomMount(){
+    var box = root.querySelector(".hroom"), disp = dispMap(), cells = view(), abs = absView();
+    roomView = null;
+    if(!box) return;
+    function press(k){
+      var p = k.split(":"), no = Number(p[0]), slot = Number(p[1]), next = Domain.nextState(view()[k] || "");
+      if(next === "on") Sound.ok(); else if(next === "") Sound.undo(); else Sound.tick();
+      mark(no, slot, next);
+      return roomState(no, slot, next, false);
+    }
+    box.innerHTML = '<div></div>';
+    roomView = Iso.mount(box.firstChild, IsoDay.room({roster:S.roster.map(function(r){ return {no:r.no, name:disp[r.no] || ""}; }), items:S.items,
+      state:function(no, slot){ return roomState(no, slot, cells[no + ":" + slot] || "", !!abs[no]); }}, seatList, !!IsoLook.now.flip), IsoLook.opt({tap:press, hold:press}));
+  }
+
   function cellInner(state){
     return '<span class="g" aria-hidden="true">' + markGlyph(state) + '</span>';
   }
@@ -1909,6 +1960,7 @@ var Helper = (function(){
          + 'aria-label="' + no + 'ばん ' + esc(it.name) + ' ' + MARK[s].label + '">' + cellInner(s) + '</button>';
   }
   function paintCell(k, state){
+    if(seat){ if(last) last.cells[k] = state || ""; return; }
     var c = cellEls[k] || (root && root.querySelector('.cell[data-k="' + k + '"]'));
     if(!c) return render();
     var p = k.split(":"), it = itemOf(Number(p[1]));
@@ -2010,6 +2062,10 @@ var Helper = (function(){
     return h + '</div>';
   }
 
+  function seatBtn(){
+    return '<button class="title seatbtn" data-act="seat" aria-label="' + (seat ? 'ざせきひょう。おすと しゅくだいチェックに かわる' : 'しゅくだいチェック。おすと ざせきひょうに かわる') + '">'
+      + icon(seat ? "seats" : "check") + '<span>' + (seat ? 'ざせきひょう' : 'しゅくだい<br>チェック') + '</span></button>';
+  }
   function legend(){
     return '<div class="legend" aria-hidden="true">タップで かわる：'
       + ["", "on", "rest", "forgot", "doing", ""].map(function(s){
@@ -2032,7 +2088,7 @@ var Helper = (function(){
   }
   var last = null;
   function fingerprint(){
-    return (Look.on() ? "n|" : "") + S.date + "|" + (opts.staff ? "t" : "h") + (S.names || "")
+    return (Look.on() ? "n|" : "") + (seat ? "s" + seatErr + IsoLook.now.flip + JSON.stringify(seatList) : "") + S.date + "|" + (opts.staff ? "t" : "h") + (S.names || "")
       + "|" + S.items.map(function(i){ return i.slot + "," + i.name + "," + i.icon + "," + (i.color || ""); }).join(";")
       + "|" + S.roster.map(function(r){ return r.no + "," + (r.name || ""); }).join(";")
       + "|" + Object.keys(S.excused || {}).sort().join(";");
@@ -2066,6 +2122,7 @@ var Helper = (function(){
       if(last.abs[no] !== ab){
         if(!disp) disp = dispMap();
         last.abs[no] = ab;
+        if(roomView) S.items.forEach(function(it){ roomView.set(no + ":" + it.slot, roomState(no, it.slot, cells[no + ":" + it.slot] || "", ab)); });
         var we = whoEls[no];
         if(we && we.wno && we.wnm){
           we.row.classList.toggle("abs", ab);
@@ -2085,6 +2142,7 @@ var Helper = (function(){
         var want = ab ? "rest" : (S.excused[k] ? "on" : (cells[k] || ""));
         if(last.cells[k] !== want){
           last.cells[k] = want;
+          if(roomView) roomView.set(k, roomState(no, it.slot, cells[k] || "", ab));
           var c = cellEls[k];
           if(c){
             c.className = "cell s-" + (want || "none") + tintCls(it, want);
@@ -2115,7 +2173,7 @@ var Helper = (function(){
 
   function render(){
     if(!root || !active) return;
-    if(closedNow()){ S = null; root.innerHTML = closedHtml(); last = null; return; }
+    if(closedNow()){ S = null; seat = false; seatList = roomView = null; root.innerHTML = closedHtml(); last = null; return; }
     if(!S && failed){ root.innerHTML = failedHtml(); last = null; return; }
     if(!S){ root.innerHTML = '<div class="helper"><div class="none">' + icon("sync") + 'よみこみ中<span class="ldots" aria-hidden="true"></span></div></div>'; last = null; return; }
     var cells = view(), abs = absView();
@@ -2123,7 +2181,7 @@ var Helper = (function(){
     if(last && last.fp === fp){ diffApply(cells, abs); return; }
 
     var head = '<div class="hbar"><div class="date">' + esc(dateLabel(S.date, S.wd)) + '</div>' + (S.roster.length && S.items.length ? Look.windowHtml() : "")
-      + '<div class="title">' + icon("check") + 'しゅくだい チェック</div><div class="grow"></div>'
+      + (S.roster.length && S.items.length ? seatBtn() : '<div class="title">' + icon("check") + 'しゅくだい チェック</div>') + '<div class="grow"></div>'
       + (S.roster.length && S.items.length ? legend() : '') + numOnlyHtml() + netHtml()
       + (opts.staff ? '<button class="btn tbtn" data-act="teacher">' + icon("gear") + '先生の画面</button>' : '') + '</div>';
 
@@ -2145,12 +2203,13 @@ var Helper = (function(){
       for(var i = 0; i < 3; i++){
         panes.push(paneHtml(roster.slice(i * rows, (i + 1) * rows), rows, cols, cells, named, abs, disp));
       }
-      body = '<div class="sumbar"><div class="sum">' + summaryHtml() + '</div></div>'
-           + '<div class="panes">' + panes.join("") + '</div>';
+      body = '<div class="sumbar"><div class="sum">' + summaryHtml() + '</div>' + (seat && seated() ? '<div class="hflip" role="group" aria-label="みる むき">' + IsoLook.picks("flip", ["こくばんが うえ", "こくばんが した"]) + '</div>' : '') + '</div>'
+           + (seat ? roomHtml() : '<div class="panes">' + panes.join("") + '</div>');
     }
     root.innerHTML = '<div class="helper">' + head + body + '</div>';
     indexDom();
-    fitWho();
+    roomView = null;
+    if(seat && S.roster.length && S.items.length) roomMount(); else fitWho();
     rememberLast(fp, cells, abs);
   }
 
@@ -2188,6 +2247,7 @@ var Helper = (function(){
   function mount(el, o){
     root = el; opts = o || {}; active = true; closedServer = false; last = null; failed = null;
     Look.set(Look.remembered());
+    IsoLook.load(); seat = false; seatList = roomView = null;
     Look.say("だした マスを おしてください");
     render();
     sendOpenLog();
@@ -2203,6 +2263,10 @@ var Helper = (function(){
   document.addEventListener("click", function(e){
     if(!active || !root || !root.contains(e.target)) return;
     if(e.target.closest("[data-act=teacher]")){ if(opts.openTeacher) opts.openTeacher(); return; }
+    if(e.target.closest("[data-act=seat]")){ if(S) seatToggle(); return; }
+    if(e.target.closest("[data-act=seat-re]")){ seatErr = false; seatLoad(); render(); return; }
+    var fb = e.target.closest("[data-iso=flip]");
+    if(fb){ IsoLook.set("flip", fb.getAttribute("data-v")); render(); return; }
     tapWho(e);
     onTap(e);
   });
@@ -2659,7 +2723,9 @@ var Forms = (function(){
   var WAIT = 1500, RETRY = 6000;
 
   var isoView = null, isoSig = "";
-  function solid(){ return where === "front" && IsoLook.now.once === "iso"; }
+  function solid(){ return where === "front" && IsoLook.now.once !== "table"; }
+  function room(){ return solid() && IsoLook.now.once === "room"; }
+  var only1 = null;
   function md(d){ return d ? Number(d.slice(5, 7)) + "/" + Number(d.slice(8)) : ""; }
   function nPend(){ return Object.keys(pend).length; }
   function byId(id){ return F.list.filter(function(f){ return f.id === id; })[0]; }
@@ -2730,13 +2796,33 @@ var Forms = (function(){
     return s ? {st:0, mark:s === "ok" ? "o" : "外", say:s === "ok" ? "提出済み" : "対象外", fixed:!!Past.year} : {st:1, mark:"", say:"まだ", fixed:!!Past.year};
   }
   function noteOf(f){ return "残" + left(f).length + "人"; }
-  function isoHtml(){ return notesHtml() + '<div id="fv-iso"></div>'; }
+  function isoHtml(list){ return notesHtml() + (room() ? '<div class="isobar"><div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div><div class="fv-which" role="group" aria-label="座席で見る提出物">' + whichHtml(list) + '</div></div>' : '') + '<div id="fv-iso"></div>'; }
+  function whichHtml(list){
+    return [["", "すべて", ""]].concat(list.map(function(f){ return [f.id, f.name, "残" + left(f).length]; })).map(function(x){
+      return '<button class="fv-w" data-froom="' + x[0] + '" aria-pressed="' + (x[0] === only1) + '"><b>' + esc(x[1]) + '</b>' + (x[2] ? '<span>' + x[2] + '</span>' : '') + '</button>'; }).join("");
+  }
+  function whichPaint(){ var w = $(".fv-which", el); if(w){ var x = w.scrollLeft; w.innerHTML = whichHtml(cols()); w.scrollLeft = x; } }
+  function roomMount(box, list, rs){
+    if(!Seats.list){
+      box.innerHTML = '<div class="empty-msg">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>';
+      Seats.load().then(function(){ if(el && el.isConnected && F && room()) draw(); }, function(err){ fail(err); if(box.isConnected) box.innerHTML = troubleHtml(err, '<button class="btn" data-freload="1">もう一度読む</button>'); });
+      return;
+    }
+    if(!Seats.any(F.roster)){ box.innerHTML = '<div class="empty-msg">' + (Past.year ? 'この年度の席は残っていません。' : '席がまだ入っていません。「毎日」→「今日の表」で座席を出すと、席を入れられます。') + '</div>'; return; }
+    var show = list.filter(function(f){ return !only1 || f.id === only1; });
+    isoSig = sigOf(list);
+    function flip(key){ var p = key.split(":"); return p[1] + ":" + p[0]; }
+    isoView = Iso.mount(box, IsoDay.room({roster:rs, items:show.map(function(f){ return {slot:f.id, name:f.name, color:near(f)}; }),
+      state:function(no, id){ return isoState(byId(id), no); }}, Seats.list, !!IsoLook.now.flip), IsoLook.opt({
+        tap:function(k){ return isoPress(flip(k), brush); }, hold:function(k){ return isoPress(flip(k), "na"); }}));
+  }
   function sigOf(list){ return list.map(function(f){ return f.id + f.name + near(f); }).join("|") + "/" + rowsOf(list).map(function(r){ return r.no; }).join() + "/" + list.length; }
   function isoMount(list){
     isoView = null; isoSig = "";
     var box = $("#fv-iso", el), rs = rowsOf(list);
     if(!box) return;
     if(!rs.length){ box.innerHTML = '<div class="empty-msg">未提出の児童はいません。</div>'; return; }
+    if(room()) return roomMount(box, list, rs);
     isoSig = sigOf(list);
     isoView = Iso.mount(box, IsoDay.once({roster:rs, items:list.map(function(f){ return {id:f.id, name:f.name, color:near(f), note:noteOf(f)}; }),
       state:function(id, no){ return isoState(byId(id), no); }}), IsoLook.opt({
@@ -2746,8 +2832,8 @@ var Forms = (function(){
   function isoSync(){
     var list = cols();
     if(!isoView || !$("#fv-iso", el) || sigOf(list) !== isoSig) return false;
-    list.forEach(function(f){ rowsOf(list).forEach(function(r){ isoView.set(f.id + ":" + r.no, isoState(f, r.no)); }); });
-    list.forEach(function(f){ isoView.head(f.id, noteOf(f)); });
+    list.forEach(function(f){ rowsOf(list).forEach(function(r){ isoView.set(room() ? r.no + ":" + f.id : f.id + ":" + r.no, isoState(f, r.no)); }); });
+    if(room()) whichPaint(); else list.forEach(function(f){ isoView.head(f.id, noteOf(f)); });
     var s = sel && byId(sel); if(s && $("#fv-left", el)) $("#fv-left", el).innerHTML = leftHtml(s);
     stUpdate();
     return true;
@@ -2799,10 +2885,12 @@ var Forms = (function(){
     var front = where === "front", now = [tag, front && sortBy === "left" ? "残りが多い順" : "", front && only ? "未提出のある児童" : ""].filter(Boolean);
     if(Past.year) return '<p class="tst"><b>' + (front ? '残っていたもの ' : 'そろったもの ') + list.length + '件</b></p>'
       + seg("where", [["front", "残り"], ["back", "裏方"]], where, "", "置き場")
+      + (front && list.length ? IsoLook.seatBtn("once") : '')
       + '<button class="tbtn" data-fview="1" data-fkey="view" aria-expanded="' + (shown && view) + '">表示' + (now.length ? '：' + now.join("・") : '') + '</button>';
     return '<p class="tst"><b>' + headNote(list) + '</b>' + (front ? '<span id="fv-st" aria-live="polite">' + stText() + '</span>' : '') + '</p>'
       + (front ? '<div class="tv-seg" role="group" aria-label="押したときに付ける印">' + [["ok", "○ 提出済み"], ["na", "対象外"]].map(function(x){
             return '<button data-fbrush="' + x[0] + '" data-fkey="' + x[0] + '" aria-pressed="' + (brush === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>' : '')
+      + (front && list.length ? IsoLook.seatBtn("once") : '')
       + '<button class="tbtn" data-fview="1" data-fkey="view" aria-expanded="' + (shown && view) + '">表示' + (now.length ? '：' + now.join("・") : '') + '</button>'
       + (front ? '<button class="tbtn main" data-fadd="1" data-fkey="add" aria-expanded="' + (shown && adding) + '">提出物を足す</button>'
                : '<button class="tbtn main" data-fwhere="front" data-fkey="add">集めている表へ</button>');
@@ -2814,7 +2902,7 @@ var Forms = (function(){
       + (front ? group("提出物の並べ方", seg("sort", [["due", "締切が近い順"], ["left", "残りが多い順"]], sortBy, "", "提出物の並べ方")) : '')
       + group("タグで絞る", seg("tag", [["", "すべて"]].concat(Domain.FORM_TAGS.map(function(t){ return [t, t]; })), tag, "", "タグで絞る"))
       + (front ? '<button class="fv-tag" data-fonly="1" aria-pressed="' + only + '">未提出のある児童だけ</button>' : '')
-      + (solid() ? '<p class="tv-note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先<br>マスを長く押すと「対象外」。橋の題名を押すと中身を開く</p>' + IsoLook.html(false) : '<p class="tv-note">題名を押すと、その提出物の中身を開きます。</p>')
+      + (solid() ? '<p class="tv-note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先<br>マスを長く押すと「対象外」。' + (room() ? '' : '橋の題名を押すと中身を開く') + '</p>' + IsoLook.html(false) : '<p class="tv-note">題名を押すと、その提出物の中身を開きます。</p>')
       + CLOSE;
   }
   function stText(){
@@ -2833,6 +2921,7 @@ var Forms = (function(){
     if(sel && (!byId(sel) || !inPlace(byId(sel)))) sel = "";
     var list = cols(), old = $(".fv-box", el), x = old ? old.scrollLeft : 0, y = old ? old.scrollTop : 0;
     if(sel && list.indexOf(byId(sel)) < 0) sel = "";
+    if(only1 !== "" && list.indexOf(byId(only1)) < 0) only1 = pinIndex(list) >= 0 ? pin : list.length ? list[0].id : null;
     var a = document.activeElement, typing = a && a.id && /^fv-/.test(a.id) && el.contains(a) ? a.id : "";
     var form = $("[data-fform]", el), draft = form ? {id:form.getAttribute("data-fform"), v:["fv-name", "fv-due", "fv-tags"].map(function(i){ return $("#" + i, el).value; }), dirty:form.dirty} : null;
     var ib = $("#fv-iso", el), iy = ib ? ib.scrollTop : 0, ix = ib ? ib.scrollLeft : 0, iw = ib ? ib.clientWidth : 0;
@@ -2911,7 +3000,7 @@ var Forms = (function(){
     var st = stateOf(f, no) === want || want === "ok" && stateOf(f, no) === "na" && solid() ? "" : want;
     put(f, no, st);
     pend[key] = {id:f.id, no:no, state:st};
-    if(solid()){ if(isoView) isoView.head(f.id, noteOf(f)); }else $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f);
+    if(room()) whichPaint(); else if(solid()){ if(isoView) isoView.head(f.id, noteOf(f)); }else $('[data-fh="' + f.id + '"]', el).innerHTML = headHtml(f);
     var sunk = !left(f).length;
     $$('[data-col="' + f.id + '"]', el).forEach(function(x){ x.classList.toggle("sunk", sunk); });
     if(sel === f.id && $("#fv-left", el)) $("#fv-left", el).innerHTML = leftHtml(f);
@@ -2966,6 +3055,7 @@ var Forms = (function(){
     else if((v = g("sel")) != null){ pick(v); return; }
     else if(g("add")){ adding = !adding; sel = ""; view = false; }
     else if(g("view")){ view = !view; sel = ""; adding = false; }
+    else if((v = g("room")) != null) only1 = v;
     else if(g("only")) only = !only;
     else if(g("close")){ sel = ""; adding = false; view = false; }
     else return;
@@ -2998,7 +3088,7 @@ var Forms = (function(){
     },
     flush:flush,
     unsaved:function(){ return nPend() > 0 || sending || busy; },
-    reset:function(){ F = null; ++req; order = []; sel = ""; adding = false; view = false; tag = ""; only = false; where = "front"; pin = ""; pinAt = 0; bad = false; },
+    reset:function(){ F = null; ++req; order = []; sel = ""; adding = false; view = false; tag = ""; only = false; only1 = null; where = "front"; pin = ""; pinAt = 0; bad = false; },
     redraw:draw,
     relook:function(){ if(solid() && F){ var ib = $("#fv-iso", el), y = ib ? ib.scrollTop : 0; isoMount(cols()); if(ib) ib.scrollTop = y; } }
   };
@@ -3281,7 +3371,7 @@ var Iso = (function(){
 var IsoLook = (function(){
   var LISTS = {
     form:["表の形", [["table", "表"], ["list", "立体の名簿"], ["room", "立体の座席"]]],
-    once:["表の形", [["table", "表"], ["iso", "立体"]]],
+    once:["表の形", [["table", "表"], ["iso", "立体"], ["room", "立体の座席"]]],
     look:["色", [["clay", "素焼き"], ["neon", "ネオン"]]],
     turn:["回す角度", [[0, "0度"], [15, "15度"], [30, "30度"], [45, "45度"]]],
     tilt:["見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
@@ -3300,17 +3390,36 @@ var IsoLook = (function(){
     now[key] = LISTS[key][1].filter(function(x){ return String(x[0]) === v; })[0][0];
     try{ localStorage.setItem("hs-iso", JSON.stringify(now)); }catch(ignored){}
   }
-  function picks(key){
-    return '<div class="chips">' + LISTS[key][1].map(function(x){
-      return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>';
+  var from = {};
+  function seat(key){
+    if(now[key] === "room") set(key, from[key] || "table");
+    else{ from[key] = now[key]; set(key, "room"); }
+  }
+  function seatBtn(key){
+    var on = now[key] === "room";
+    return '<button class="tbtn seatbtn" data-t="seat" data-fkey="seat" aria-label="表の形：' + (on ? "座席" : "表") + '。押すと' + (on ? "表" : "座席") + 'に替わる">' + icon(on ? "seats" : "check") + (on ? "座席" : "表") + '</button>';
+  }
+  function picks(key, names){
+    return '<div class="chips">' + LISTS[key][1].map(function(x, i){
+      return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + (names ? names[i] : x[1]) + '</button>'; }).join("") + '</div>';
   }
   function html(){
     return ["look", "turn", "tilt", "still"].map(function(k){
       return '<div class="field" role="group" aria-label="' + LISTS[k][0] + '">' + LISTS[k][0] + picks(k) + '</div>'; }).join("");
   }
   function opt(o){ ["look", "turn", "tilt"].forEach(function(k){ o[k] = now[k]; }); o.still = !!now.still; return o; }
-  return {now:now, load:load, set:set, picks:picks, html:html, opt:opt};
+  return {now:now, load:load, set:set, picks:picks, seat:seat, seatBtn:seatBtn, html:html, opt:opt};
 })();
+
+var Seats = {
+  list:null, busy:null,
+  load:function(){
+    if(!Seats.busy) var p = Seats.busy = call("apiSeats").then(function(r){ if(Seats.busy === p){ Seats.busy = null; Seats.list = r.seats; } }, function(err){ if(Seats.busy === p) Seats.busy = null; throw err; });
+    return Seats.busy;
+  },
+  any:function(roster){ return roster.some(function(r){ return Seats.list.some(function(s){ return s[0] === r.no; }); }); },
+  reset:function(){ Seats.list = Seats.busy = null; }
+};
 
 var IsoDay = (function(){
   var GAP = 54, HEAD = 56, ROW = 62;
@@ -3422,7 +3531,7 @@ var IsoDay = (function(){
         strips:put.map(function(p){
           var x = p.x - x0 + 10, y = p.y - y0 + HEAD, nm = names[m.roster.indexOf(p.r)];
           if(flip){ x = w - x - W; y = h - y - D; }
-          return {x:x, y:y, w:W, d:D, texts:[{x:16, y:14, z:13, t:p.r.no}, {x:W / 2 + 8, y:14, z:fitSize(nm, W - 40, 19), t:nm}],
+          return {x:x, y:y, w:W, d:D, texts:nm ? [{x:16, y:14, z:13, t:p.r.no}, {x:W / 2 + 8, y:14, z:fitSize(nm, W - 40, 19), t:nm}] : [{x:W / 2, y:17, z:22, t:p.r.no}],
             keys:keys(m, p.r, (W - best.c * R + R - Iso.KEY) / 2, 38, R, best.c)};
         }).sort(function(a, b){ return a.y - b.y || a.x - b.x; })}]};
     };
@@ -3666,10 +3775,11 @@ var Teacher = (function(){
       + (Past.year ? '<button class="btn" data-t="year-now">今年度に戻る</button>' : '');
   }
   function goYear(y){
-    Past.year = y; D = H1 = H2 = SU = null; seats = null; seatsBusy = false; date = ""; sdNo = null; dayPanel = "";
+    Past.year = y; D = H1 = H2 = SU = null; Seats.reset(); date = ""; sdNo = null; dayPanel = "";
     dropStats(); Term.reset(); Forms.reset(); isoView = null;
     if(!groups().some(function(g){ return g[3].some(function(x){ return x[0] === tab; }); })){ tab = "stats"; statsView = "table"; }
-    lastTab = {}; show(); $("#yr", root).focus({preventScroll:true});
+    lastTab = {}; show();
+    var yr = $("#yr", root); if(yr) yr.focus({preventScroll:true});
   }
   function setYear(y){
     if(y === Past.year) return;
@@ -3704,7 +3814,7 @@ var Teacher = (function(){
   function back(){ if(opts.back) opts.back(); }
 
   function frame(body, bar){
-    var g = groupOf(tab), wide = tab === "day" || tab === "forms";
+    var g = groupOf(tab), wide = tab === "day" || tab === "forms", slot = wide ? '<div class="tslot' + (g[3].length > 1 ? ' low' : '') + '">' + (bar || "") + '</div>' : '';
     lastTab[g[0]] = tab;
     var sub = g[3].length < 2 ? "" : '<div class="tabs" role="group" aria-label="' + g[2] + 'の画面">' + g[3].map(function(x){
       return '<button class="tab" data-tab="' + x[0] + '"' + (x[2] ? ' data-sview="' + x[2] + '"' : '') + ' aria-pressed="' + (tab === x[0] && (!x[2] || x[2] === statsView)) + '">' + x[1] + '</button>';
@@ -3712,9 +3822,7 @@ var Teacher = (function(){
     root.innerHTML = '<div class="teacher' + (wide ? ' wide' : '') + (Past.year ? ' past' : '') + '" data-bg="' + esc(bgTheme) + '">'
       + '<div class="tbar"><h1 class="sr">先生の画面</h1><nav class="tgroups" aria-label="系統">' + groups().map(function(x){
           return '<button data-group="' + x[0] + '"' + (x === g ? ' aria-current="page"' : '') + '>' + icon(x[1]) + x[2] + '</button>'; }).join("") + '</nav>'
-      + (wide ? sub + '<div class="tslot">' + (bar || "") + '</div>' : '')
-      + (wide && !Past.year ? '' : yearHtml()) + (Past.year ? '' : '<button class="btn" data-t="back">' + icon("back") + esc(opts.backLabel || "戻る") + '</button>') + '</div>'
-      + (wide ? '' : sub)
+      + sub + (tab === "forms" ? slot : '') + (tab === "forms" && !Past.year ? '' : yearHtml()) + (Past.year ? '' : '<button class="btn" data-t="back">' + icon("back") + esc(opts.backLabel || "戻る") + '</button>') + (tab === "forms" ? '' : slot) + '</div>'
       + '<div class="tbody">' + body + '</div></div>';
   }
   function trouble(err){
@@ -3993,6 +4101,7 @@ var Teacher = (function(){
       + (D.date !== D.today && !Past.year ? '<button class="tbtn" data-t="today">今日</button>' : '') + '</div>'
       + (D.items.length && D.roster.length ? '<p class="tst"><b id="iso-left" role="status"></b><span id="save-st">' + (Past.year ? '' : saveStText()) + '</span></p>'
         + (Past.year ? '' : '<button class="tbtn" data-t="save-marks"' + (tapPending.length ? '' : ' disabled') + '>保存</button>') : '')
+      + (D.items.length && D.roster.length ? IsoLook.seatBtn("form") : '')
       + (Past.year ? [["view", "表示"]] : [["edit", "提出物・欠席"], ["view", "表示"]]).map(function(x){ return '<button class="tbtn" data-t="day-' + x[0] + '" aria-expanded="' + (p === x[0]) + '">' + x[1] + '</button>'; }).join("");
   }
   function dayEditHtml(onDay){
@@ -4010,10 +4119,10 @@ var Teacher = (function(){
     return '<div class="field" role="group" aria-label="表の形">表の形' + IsoLook.picks("form") + '</div>'
       + (form === "table" ? '<div class="field" role="group" aria-label="済んだ所">済んだ所' + IsoLook.picks("fade") + '</div>' : IsoLook.html())
       + (Past.year ? '' : '<p class="note">' + (form === "table" ? 'マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。' : '押すと○、もう一度で戻す。長く押すと △→忘→休。') + '押し終えて2秒たつと自動で保存します。</p>')
-      + (room && some && !Past.year && seats && seats.length ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '')
+      + (room && some && !Past.year && Seats.list && Seats.list.length ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '')
       + DAY_CLOSE;
   }
-  var isoView = null, seats = null, seatsBusy = false, seatErr = "";
+  var isoView = null, seatErr = "";
   function dayForm(){ return IsoLook.now.form; }
   var just = null;
   function hotRow(tr, tapped){
@@ -4060,7 +4169,7 @@ var Teacher = (function(){
     if(r && !r.seats.length) seatErr = "席を読み取れませんでした。「席」シート全体か、席の表を貼ってください。";
     if(seatErr){ toast(seatErr, true); return; }
     tcall("apiSaveSeats", r.seats).then(function(s){
-      seats = s.seats; if(dayPanelNow() === "view") show(); else isoShow();
+      Seats.list = s.seats; if(dayPanelNow() === "view") show(); else isoShow();
       toast(r.seats.length + "人の席を決めました" + (r.unknown.length ? "。名簿に無いので入れなかったマス：" + r.unknown.slice(0, 5).join("・") : ""));
     });
   }
@@ -4068,12 +4177,12 @@ var Teacher = (function(){
     var w = $("#isowrap", root), form = dayForm();
     isoView = null;
     if(!w){ isoLeft(); return; }
-    if(form === "room" && !seats){
+    if(form === "room" && !Seats.list){
       w.innerHTML = '<div class="empty-msg loading">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>';
-      if(!seatsBusy){ seatsBusy = true; tcall("apiSeats").then(function(r){ seatsBusy = false; seats = r.seats; if(tab === "day" && D){ if(dayPanelNow() === "view") show(); else isoShow(); } }, function(){ seatsBusy = false; }); }
+      Seats.load().then(function(){ if(tab === "day" && D){ if(dayPanelNow() === "view") show(); else isoShow(); } }, function(err){ if(!trouble(err)) toast(errText(err), true); });
       return;
     }
-    if(form === "room" && !D.roster.some(function(r){ return seats.some(function(s){ return s[0] === r.no; }); })){ w.innerHTML = Past.year ? '<div class="empty-msg">この年度の席は残っていません。「表示」で、ほかの形を選んでください。</div>' : seatPasteHtml(); return; }
+    if(form === "room" && !Seats.any(D.roster)){ w.innerHTML = Past.year ? '<div class="empty-msg">この年度の席は残っていません。「表示」で、ほかの形を選んでください。</div>' : seatPasteHtml(); return; }
     var room = form === "room";
     w.innerHTML = (room ? '<div class="isobar"><div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div><span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span></div>' : '') + '<div id="iso"></div>';
     isoMount();
@@ -4081,7 +4190,7 @@ var Teacher = (function(){
   function isoMount(){
     var model = {roster:D.roster, items:D.items.map(function(it){ return {slot:it.slot, name:it.name, color:D.slots[it.slot - 1].color}; }),
       state:function(no, slot){ return isoState(D.cells[no + ":" + slot]); }};
-    isoView = Iso.mount($("#iso", root), dayForm() === "room" ? IsoDay.room(model, seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
+    isoView = Iso.mount($("#iso", root), dayForm() === "room" ? IsoDay.room(model, Seats.list, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
       tap:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, s === "on" || s === "rest" ? "" : "on"); return isoState(D.cells[id]); },
       hold:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, {doing:"forgot", forgot:"rest"}[s] || "doing"); return isoState(D.cells[id]); }
     }));
@@ -4657,6 +4766,12 @@ var Teacher = (function(){
     if(t === "year-now") return setYear(0);
     if(t === "back"){ flushTaps(); Forms.flush(); return back(); }
     if(t === "save-marks") return flushTaps();
+    if(t === "seat"){
+      IsoLook.seat(tab === "forms" ? "once" : "form");
+      if(tab === "forms") Forms.redraw(); else show();
+      var sb = $('[data-t="seat"]', root); if(sb) sb.focus({preventScroll:true});
+      return;
+    }
     if(t === "prev") return loadDay(Domain.addDays(D.date, -1));
     if(t === "next") return loadDay(Domain.addDays(D.date, 1));
     if(t === "today") return loadDay("");
@@ -4800,7 +4915,7 @@ var Teacher = (function(){
     if(H1 && H2) homeTick();
   }
   function unmount(){ if(Past.year) goNow(); else flushTaps(); active = false; clearTimeout(homeT); }
-  function goNow(){ Past.year = 0; D = SU = H1 = H2 = null; seats = null; date = ""; dropStats(); Term.reset(); Forms.reset(); }
+  function goNow(){ Past.year = 0; D = SU = H1 = H2 = null; Seats.reset(); date = ""; dropStats(); Term.reset(); Forms.reset(); }
 
   return {mount:mount, unmount:unmount, back:back};
 })();
