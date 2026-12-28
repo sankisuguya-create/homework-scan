@@ -10,7 +10,8 @@
        c＝色（red blue green yellow）。x y w d は面の上の長さで、キーは1辺 Iso.KEY。
        head:{h, items:[{group, x, w, label, texts:[{x, y, z, t}], note:{x, y, z, t}}]} を付けると、台1枚を縦に送る形になる。見出しは台をまたぐ橋の上に
        載って動かず、台は橋の下の隙間を、自分の列に沿って滑る（斜めでも、どの行も同じ場所に来る）。
-       h＝橋の奥行き。note＝後から書き替えられる1行（残りの数など）。group の板が沈むと、その見出しも薄くなる。size.face は、横に送らずに収まる台の幅
+       h＝橋の奥行き。note＝後から書き替えられる1行（残りの数など）。group の板が沈むと、その見出しも薄くなる。size.face は、横に送らずに収まる台の幅。
+       横には送らせない：入りきらない時は、回す角度を浅くし、それでも足りなければキーを縮める
      state … {st, mark, say, fixed}
        st    1＝まだ（浮く）／0＝済んだ（ぴったり）／-1＝やり直し（沈みすぎ）
        mark  "o"＝丸／"t"＝三角／それ以外の1字＝その字／""＝なし
@@ -23,8 +24,8 @@ var Iso = (function(){
   var KEY = 47, Q = Math.PI / 180, HOLD = 450, DWELL = 110, uid = 0;
   /* ばね [強さ, 止める力]。いったん深く沈み、戻ってぴったり止まる（利用者が触って選んだ動き） */
   var DOWN = [620, 46], UP = [330, 23], DIP = -.62;
-  /* 橋。LOW＝下の面の高さ（浮いたキーの上の面は 40 なので、当たらずにくぐる）、TOP＝上の面、OUT＝台の外へ張り出す長さ、LEG＝脚の幅 */
-  var LOW = 58, TOP = 72, OUT = 30, LEG = 16;
+  /* LEAST＝縦に送る形で、横に入れるために縮めてよいキーの下限 px。橋。LOW＝下の面の高さ（浮いたキーの上の面は 40 なので、当たらずにくぐる）、TOP＝上の面、OUT＝台の外へ張り出す長さ、LEG＝脚の幅 */
+  var LOW = 58, TOP = 72, OUT = 30, LEG = 16, LEAST = 32;
   var live = new Set(), raf = 0, last = 0;
   function calm(){ return window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches; }
   function safe(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return "&#" + c.charCodeAt(0) + ";"; }); }
@@ -72,11 +73,23 @@ var Iso = (function(){
   }
 
   function mount(box, plan, opt){
-    var V = view(opt.turn, opt.tilt), pre = "iso" + (++uid) + "_", made = {}, defs = "";
-    var size = {w:box.clientWidth - 16, h:roomH()};
-    var slope = Math.tan(V.turn * Q) / Math.sin(opt.tilt * Q), left0 = 0, rows = [];
-    size.face = (size.w - 30 - size.h * slope) / V.p(1, 0)[0] * V.side / 44 - OUT * 2;
-    var P = plan(size, function(boards){ var b = bounds(V, boards); return Math.min(size.w / b.w, size.h / b.h) * V.side; }, V.turn);
+    var pre = "iso" + (++uid) + "_", made = {}, defs = "", left0 = 0, rows = [], glide = null, V, slope, P, size;
+    function lay(turn){
+      V = view(turn, opt.tilt); slope = Math.tan(turn * Q) / Math.sin(opt.tilt * Q);
+      size = {w:box.clientWidth - 16, h:roomH()};
+      size.face = (size.w - 30 - size.h * slope) / V.p(1, 0)[0] * V.side / 44 - OUT * 2;
+      P = plan(size, function(boards){ var b = bounds(V, boards); return Math.min(size.w / b.w, size.h / b.h) * V.side; }, turn);
+    }
+    box.className = "iso"; lay(opt.turn);
+    /* 縦に送る形は横に送らせない。縦のバーの幅を先に空けて（iso-tall）測り直し、
+       キーが44pxで横に入りきらない角度なら、入る所まで回す角度を浅くする */
+    if(P.head){
+      box.className = "iso iso-tall"; lay(opt.turn);
+      for(var turn = opt.turn; turn > 0 && need(44 / V.side) > size.w;) lay(--turn);
+    }
+    /* 縦に送る形を k 倍で描くのに要る横幅。lean＝画面の高さの分だけ台が斜めに張り出す長さ */
+    function lean(k){ return Math.min(roomH() * slope, -V.p(0, P.boards[0].d)[0] * k); }
+    function need(k){ return V.p(P.boards[0].w + OUT * 2, 0)[0] * k + lean(k) + 30; }
 
     function pts(a){ return a.map(function(p){ return p[0].toFixed(1) + " " + p[1].toFixed(1); }).join("L"); }
     function shape(w, d, r){
@@ -130,7 +143,7 @@ var Iso = (function(){
     var B = bounds(V, P.boards);
     if(P.head){ var over = B.y - (V.p(-OUT, 0)[1] - TOP * V.kh - 6); if(over > 0){ B.y -= over; B.h += over; } }
     var bridge = P.head ? headHtml(P.head, P.boards[0].w) : "";
-    box.className = "iso"; box.setAttribute("data-look", opt.look);
+    box.setAttribute("data-look", opt.look);
     html = '<svg class="iso-svg" style="--kh:' + V.kh + '" viewBox="' + [B.x, B.y, B.w, B.h].join(" ") + '"><defs>' + defs + '</defs>' + html + '</svg>';
     box.innerHTML = P.head ? '<div class="iso-slide"><div class="iso-stick">' + bridge + '</div>' + html + '</div>' : html;
     var svg = box.querySelector(".iso-svg:not(.iso-top-svg)"), refO = {}, refD = {};
@@ -175,14 +188,25 @@ var Iso = (function(){
     function reveal(v){
       rows.forEach(function(r){ if(r.off && r.els[0] === v.target){ box.scrollTop = r.y + r.h / 2 - box.clientHeight / 2; slide(); } });
     }
-    function slide(){ cull(); svg.style.transform = "translateX(" + (left0 + box.scrollTop * slope).toFixed(1) + "px)"; }
+    function shift(y){ return "translateX(" + (left0 + y * slope).toFixed(2) + "px)"; }
+    function slide(){ cull(); if(!glide) svg.style.transform = shift(box.scrollTop); }
+    /* 縦の送りはブラウザが先に描くので、横のずらしを js で追うと1拍遅れて横に揺れる。
+       横も送りの量に直接つなぎ、同じコマで動かす。つなげないブラウザだけ、js で追う */
+    function link(){
+      var most = box.scrollHeight - box.clientHeight;
+      if(glide) glide.cancel();
+      glide = null;
+      if(window.ScrollTimeline && slope && most > 0) glide = svg.animate({transform:[shift(0), shift(most)]}, {timeline:new ScrollTimeline({source:box, axis:"block"}), fill:"both"});
+    }
     /* 置いた所から画面の下までの高さ */
     function roomH(){ return Math.max(420, window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) - 16); }
     function slideFit(){
-      var cw = box.clientWidth - 16, b = P.boards[0], w1 = V.p(b.w + OUT * 2, 0)[0], skew = -V.p(0, b.d)[0], H = roomH();
-      var k = Math.max(44, Math.min(46, (cw - 30 - H * slope) / w1 * V.side)) / V.side;
-      var lean = Math.min(H * slope, skew * k), need = w1 * k + lean + 30, wide = Math.max(cw, need);
-      var x0 = (wide - need) / 2 + lean + 14 + V.p(OUT, 0)[0] * k, wrap = svg.parentNode, top = svg.previousElementSibling.firstChild, h = (V.p(b.w + OUT, P.head.h)[1] - B.y) * k + 8;
+      var cw = box.clientWidth - 16, b = P.boards[0], H = roomH(), k = 46 / V.side;
+      /* 横に入る大きさまで縮める。押せない小ささ（LEAST）になる時だけ、横に送る */
+      while(k * V.side > LEAST && need(k) > cw) k -= .25 / V.side;
+      var full = need(k), wide = Math.max(cw, full);
+      box.classList.toggle("iso-wide", full > cw);
+      var x0 = (wide - full) / 2 + lean(k) + 14 + V.p(OUT, 0)[0] * k, wrap = svg.parentNode, top = svg.previousElementSibling.firstChild, h = (V.p(b.w + OUT, P.head.h)[1] - B.y) * k + 8;
       box.style.height = H + "px"; box.style.scrollPaddingTop = Math.ceil(h) + "px";
       wrap.style.width = wide + "px"; wrap.style.height = Math.ceil(B.h * k) + "px";
       svg.style.width = Math.ceil(B.w * k) + "px"; svg.style.height = Math.ceil(B.h * k) + "px";
@@ -190,14 +214,14 @@ var Iso = (function(){
       top.setAttribute("viewBox", [-x0 / k, B.y, wide / k, Math.ceil(h) / k].join(" "));
       left0 = x0 + B.x * k;
       rows.forEach(function(r){ r.y = (r.p - B.y - 24 * V.kh) * k; r.h = (V.side + 60) * k; });
-      slide();
+      link(); slide();
     }
     Array.from(svg.querySelectorAll("[data-o]")).forEach(function(e){ refO[e.getAttribute("data-o")] = e; });
     Array.from(svg.querySelectorAll("[data-d]")).forEach(function(e){ refD[e.getAttribute("data-d")] = e; });
     function pair(ref){ return [refO[ref], refD[ref]]; }
     if(P.head) P.boards[0].strips.forEach(function(s, j){ s.keys.forEach(function(q, n){
       rows.push({els:pair("0_" + j + "_" + n), p:V.p(s.x + q.x, s.y + q.y)[1], off:false}); }); });
-    fit(); if(P.head) box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;   /* 横に入りきらない角度では、まん中から見せる */
+    fit(); if(P.head) box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;   /* 縮めても横に入りきらない数の時は、まん中から見せる */
     window.addEventListener("resize", fit);
     box.onscroll = P.head ? slide : null;
     if(P.head) svg.addEventListener("focusin", reveal); else box.style.height = "";

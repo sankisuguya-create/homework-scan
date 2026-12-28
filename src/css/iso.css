@@ -57,6 +57,7 @@
 .iso-strip:is(:hover,:has(:focus-visible)) .iso-key[data-st="0"] .iso-mk:not(.iso-thin){opacity:.8}
 
 /* 縦に送る形。見出しは台をまたぐ橋の上に残り、台は橋の下の隙間を滑る */
+.iso-tall{overflow:hidden auto;scrollbar-gutter:stable}.iso-tall.iso-wide{overflow-x:auto}
 .iso-slide{position:relative;overflow:clip;margin:0 auto}
 .iso-slide>.iso-svg{position:absolute;left:0;top:0;margin:0;will-change:transform}
 .iso-off>*{display:none}
