@@ -940,6 +940,37 @@ console.log("■ 立体の座席の置き方（席替えの間隔のまま）");
     const r = see(seats, n, flip); ok(name + "・" + n + "品" + (flip ? "・教卓から" : "") + "：横も縦も同じ縮尺で、通路を詰めない。重ならず、板からはみ出さない", r.true2 && r.clear && r.inside && r.all, r); })));
 }
 
+console.log("■ 欠席は、変えた人だけを書く");
+{
+  const s = load(), d = "2026-10-14", at = () => s.P.rows("欠席").filter(r => r[0] === d).map(r => +r[1]).sort((a, b) => a - b).join();
+  s.P._reset(); s.P._setNow(Date.parse("2026-10-14T00:00:00Z"));
+  s.apiSetAbsent(d, [3], []); ok("1人入れる", at() === "3", at());
+  s.P.append("欠席", [[d, "18"]]); s.P.append("欠席", [["", ""]]);
+  s.apiSetAbsent(d, [3, 5], [3]); ok("古い画面から保存しても、校務盤で入れた18番が残る", at() === "3,5,18", at());
+  s.apiSetAbsent(d, [5], [3, 5]); ok("外した人だけが消える", at() === "5,18", at());
+  s.apiSetAbsent(d, [7]); ok("前の版の画面（was なし）は、今までどおり一覧にそろえる", at() === "7", at());
+}
+console.log("■ 宿題の範囲");
+{
+  const s = load(), K = "漢字ドリル"; s.P._reset(); s.P._setNow(Date.parse("2026-10-29T03:00:00Z"));   /* 木曜。11/3（火）は祝日 */
+  const see = () => s.P.rows("範囲").filter(r => r[1] === K).map(r => r[0].slice(5) + ":" + r[2] + "-" + r[3]).join(" ");
+  const x = (o) => s.apiRangeSave(Object.assign({name:K, start:"2026-10-30", from:12, to:18, per:2, unit:"ページ", goal:"2026-11-04"}, o));
+  x({}); ok("土日と祝日をとばして割り振り、最後は残りの量だけ", see() === "10-30:12-13 11-02:14-15 11-04:16-17 11-05:18-18", see());
+  const r = s.apiTeacherDay("2026-10-30").ranges[K];
+  ok("その日の範囲・残り・テストまでの不足", r.text === "12〜13ページ" && r.left === 4 && r.sum === 7 && r.late === 1, r);
+  s.apiRangeShift(K, "2026-11-02", 1); ok("1日ずらす：その日から後だけが動く", see() === "10-30:12-13 11-04:14-15 11-05:16-17 11-06:18-18", see());
+  s.apiRangeShift(K, "2026-11-02", -1); ok("1日早める：元に戻る", see() === "10-30:12-13 11-02:14-15 11-04:16-17 11-05:18-18", see());
+  s.apiSaveDay("2026-10-30", [{slot:3, name:"連絡帳"}]); ok("品目から外して決定すると、範囲は次の日へ送られる", see() === "11-02:12-13 11-04:14-15 11-05:16-17 11-06:18-18", see());
+  s.apiSaveDay("2026-10-30", [{slot:3, name:"連絡帳"}, {slot:1, name:K}]); ok("戻すと、元に戻る", see() === "10-30:12-13 11-02:14-15 11-04:16-17 11-05:18-18", see());
+  const was = see(); s.apiSaveDay("2026-10-30", [{slot:1, name:K}]); ok("出すまま決定しても、範囲は動かない", see() === was, see());
+  x({start:"2026-11-04", from:30, to:33, per:2}); ok("途中の日から決め直すと、それより前は残る", see() === "10-30:12-13 11-02:14-15 11-04:30-31 11-05:32-33", see());
+  ok("計算ドリルの範囲とは混ざらない。出さないと決めた日は、とばして割り振る", (s.apiRangeSave({name:"計算ドリル", start:"2026-10-30", from:1, to:2, per:1, unit:"番"}), see() === "10-30:12-13 11-02:14-15 11-04:30-31 11-05:32-33") && s.apiTeacherDay("2026-11-02").ranges["計算ドリル"].text === "1番");
+  ok("入れ方の誤りは、何も変えずに断る", !!throws(() => x({to:3})) && !!throws(() => x({start:"2026-10-01"})) && !!throws(() => x({name:"連絡帳"})) && !!throws(() => x({to:999, per:1})) && see().startsWith("10-30:12-13"));
+  s.apiRangeSave({name:K, start:"2026-10-29", from:""}); ok("これからの範囲を消す", see() === "" && s.P.rows("範囲").length === 2, see());
+  s.P._setNow(Date.parse("2026-11-02T03:00:00Z")); const h = s.apiTeacherHome(false);
+  ok("「明日」は祝日をとばす", h.h1.date === "2026-11-02" && h.h2.date === "2026-11-04" && s.apiRanges().first === "2026-11-04", [h.h1.date, h.h2.date]);
+}
+
 /* 校務盤（homeroom-tools/apps/homeroom-hub）は、このアプリのシートを列の場所で直接読み書きする。links.json の _sheets は、その見出しの約束 */
 {
   const want = JSON.parse(require("fs").readFileSync(require("path").join(__dirname, "../links.json"), "utf8"))._sheets, real = load().Domain.SCHEMA;

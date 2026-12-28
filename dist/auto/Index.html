@@ -918,6 +918,51 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .settle .mat tbody tr.hot:nth-child(n) .c.s-on{color:var(--done)}
 .teacher .settle .mat tbody tr.hot:nth-child(n) .c>*{opacity:1}
 @media(prefers-reduced-motion:reduce){.settle *{transition:none!important}}
+/* 宿題の範囲。品目の枠の2段目（.rgchip）、残りの見通し（.rgleft）、決める窓（.rg） */
+.teacher .twins .slot:has(.rgchip){flex-wrap:wrap}
+.teacher .rgchip{flex:1 0 100%;min-height:44px;border:1.5px solid rgba(22,33,61,.3);border-radius:12px;background:rgba(255,255,255,.7);color:var(--ink);font-family:inherit;font-weight:700;font-size:20px;line-height:1.2;cursor:pointer}
+.teacher .rgchip.none{font-size:16px;font-weight:400;border-style:dashed;background:none}
+.teacher .slot:not(.on) .rgchip{visibility:hidden}
+.teacher .rgleft{display:grid;gap:2px;font-size:16px;flex:1;min-width:0}
+.teacher .rgleft .late,.rg .late{font-weight:700;color:#9A3412}
+.rgleft .ic,.rg .ic{width:20px;height:20px;vertical-align:-4px;margin-right:4px}
+.rg{border:0;border-radius:20px;padding:0;width:min(1040px,calc(100vw - 32px));height:min(640px,calc(100dvh - 32px));color:#16213D;background:#F1F3F8;font-size:18px;box-shadow:0 20px 60px rgba(22,33,61,.35)}
+.rg[open]{display:grid;grid-template-rows:auto 1fr}
+.rg::backdrop{background:rgba(22,33,61,.45)}
+.rg h2,.rg h3,.rg p,.rg ul{margin:0;padding:0}
+.rg h2{font-size:24px}.rg h3{font-size:20px}
+.rg>.mute{padding:24px}
+.rg .mute{color:#55607A;font-weight:400}
+.rg button{min-height:48px;padding:0 16px;border:1.5px solid #6B7690;border-radius:12px;background:#fff;color:inherit;font-family:inherit;font-weight:700;font-size:18px;line-height:1.2;cursor:pointer}
+.rg button:active{transform:translateY(1px);background:#DDE4F2}
+.rg button:disabled{opacity:.5;cursor:default}
+.rg :is(button,input):focus-visible{outline:3px solid #1D4ED8;outline-offset:2px}
+.rghead{display:flex;align-items:center;gap:24px;padding:16px 24px;background:#fff}
+.rghead [data-x]{margin-left:auto}
+.rgseg{display:flex}
+.rgseg button{border-radius:0;margin-left:-1.5px}
+.rgseg button:first-child{border-radius:12px 0 0 12px;margin-left:0}.rgseg button:last-child{border-radius:0 12px 12px 0}
+.rgseg button[aria-pressed=true]{background:#16213D;color:#fff;border-color:#16213D}
+.rgbody{display:grid;grid-template-columns:400px 1fr;min-height:0}
+.rgbody section{padding:16px;display:grid;gap:16px;align-content:start;min-height:0}
+.rgbody section:first-child{grid-template-rows:auto 1fr auto;border-right:1.5px solid #C6CDDD}
+.rglist{overflow:auto;min-height:0}
+.rglist ul{list-style:none;display:grid;gap:8px}
+.rglist li{display:grid;grid-template-columns:104px 1fr 104px;align-items:center;gap:8px;padding-left:8px;background:#fff;border-radius:12px}
+.rglist li button{padding:0;font-size:16px;font-weight:400}
+.rglist .d{white-space:nowrap}.rglist .d small{display:block}
+.rglist b{font-size:20px;white-space:nowrap}
+.rg .quiet{font-weight:400;font-size:16px;justify-self:start}
+.rgbody .row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px}
+.rgbody .row i{font-style:normal;margin:0 -8px 12px}
+.rg .f{display:grid;gap:4px;font-size:16px}
+.rg .f input{height:48px;box-sizing:border-box;width:88px;padding:0 12px;border:1.5px solid #6B7690;border-radius:12px;font-family:inherit;font-weight:700;font-size:20px;line-height:1.2;color:inherit;background:#fff}
+.rg .f input[type=date]{width:184px;font-size:18px}
+.rgsay{display:grid;gap:8px;align-content:start;min-height:120px;padding:16px;border-radius:12px;background:#fff}
+.rgsay .big{font-size:22px;font-weight:700}
+.rg .go{background:#1D4ED8;border-color:#1D4ED8;color:#fff;justify-self:end;min-width:240px;min-height:56px;font-size:20px}
+.rg .go:active{background:#153a9f}
+@media (max-width:900px){.rg{height:calc(100dvh - 32px)}.rgbody{grid-template-columns:1fr;overflow:auto}.rgbody section:first-child{border-right:0;grid-template-rows:auto auto auto}.rglist{max-height:240px}}
 </style>
 </head>
 <body>
@@ -992,6 +1037,9 @@ var Domain = (function(){
     "転入転出": ["番号", "最初に登校した日", "最後に登校する日"],
     "品目":     ["枠", "名前", "アイコン", "いつも出す", "色"],
     "日の品目": ["日付", "枠", "名前"],
+    /* 宿題の範囲。1日・1冊で1行（日付は、集める日＝「日の品目」と同じ）。計画を決めた時に、先の日の分までまとめて作る */
+    "範囲":     ["日付", "名前", "始め", "終わり", "単位"],
+    "範囲の計画": ["名前", "単位", "1日の量", "テストの日"],
     "記録":     (function(){ var h = ["日付", "番号"]; for(var i = 1; i <= SLOTS; i++) h.push("枠" + i); return h; })(),
     "欠席":     ["日付", "番号"],
     "免除":     ["開始日", "終了日", "番号", "枠", "メモ"],
@@ -1163,6 +1211,42 @@ var Domain = (function(){
     r = parseDays(rule.days) || [];
     for(i = 0; i < r.length; i++) if(inMD(md, r[i][0], r[i][1])) return {k:"day"};
     return isHoliday(date) ? {k:"holiday"} : null;
+  }
+  /* ── 宿題の範囲 ── rows は [{date, a, b, unit}]、days は、その冊子を集める日（古い順）。どれも新しい配列を返す */
+  var RANGED = ["漢字ドリル", "計算ドリル"], RANGE_UNITS = ["ページ", "番", "回"];
+  function rangeText(r){ return r ? (r.a === r.b ? r.a : r.a + "〜" + r.b) + r.unit : ""; }
+  /* 始めから終わりまでを、1日 per ずつ days に割り当てる。日が足りなければ rest に残りの量 */
+  function rangeFill(days, a, b, per, unit){
+    var rows = [], at = a;
+    for(var i = 0; i < days.length && at <= b; i++, at += per) rows.push({date:days[i], a:at, b:Math.min(b, at + per - 1), unit:unit});
+    return {rows:rows, rest:Math.max(0, b - at + 1)};
+  }
+  /* その日の範囲を次の日へ送る。送られた先の分も、空いた日に当たるまで1日ずつ送る */
+  function rangePush(rows, days, date){
+    var by = {}, carry;
+    rows.forEach(function(r){ by[r.date] = r; });
+    carry = by[date];
+    if(!carry) return rows;
+    delete by[date];
+    for(var i = 0; i < days.length && carry; i++){
+      if(days[i] <= date) continue;
+      var next = by[days[i]];
+      by[days[i]] = {date:days[i], a:carry.a, b:carry.b, unit:carry.unit};
+      carry = next;
+    }
+    if(carry) throw new Error("今年度の登校日が足りないので、ずらせません。");
+    return Object.keys(by).sort().map(function(d){ return by[d]; });
+  }
+  /* 範囲の無い日へ、後の分を1つずつ早める（rangePush の逆） */
+  function rangePull(rows, date){
+    if(rows.some(function(r){ return r.date === date; })) return rows;
+    var to = date;
+    return rows.slice().sort(function(x, y){ return x.date < y.date ? -1 : 1; }).map(function(r){
+      if(r.date < date) return r;
+      var n = {date:to, a:r.a, b:r.b, unit:r.unit};
+      to = r.date;
+      return n;
+    });
   }
   /* いま閉じている理由。開いていれば null。graceMin は「閉まってからも少しの間は受ける」幅（分） */
   function shutWhy(ms, rule, graceMin){
@@ -1523,6 +1607,7 @@ var Domain = (function(){
     pad:pad, jstDate:jstDate, jstStamp:jstStamp, jstParts:jstParts,
     stampMinutes:stampMinutes, hhmm:hhmm, isDate:isDate, asDate:asDate, asStamp:asStamp,
     addDays:addDays, weekday:weekday, toInt:toInt, termEnd:termEnd, termStart:termStart, yearStart:yearStart, enrolled:enrolled,
+    RANGED:RANGED, RANGE_UNITS:RANGE_UNITS, rangeText:rangeText, rangeFill:rangeFill, rangePush:rangePush, rangePull:rangePull, dayShut:dayShut,
     nextSchoolDay:nextSchoolDay, schoolDay:schoolDay,
     asMD:asMD, parseDays:parseDays, isHoliday:isHoliday, shutWhy:shutWhy,
     OPEN:OPEN, openAt:openAt, nextOpenChange:nextOpenChange,
@@ -3677,6 +3762,120 @@ var IsoDay = (function(){
   }
   return {list:list, room:room, once:once};
 })();
+/* ================= 宿題の範囲（漢字ドリル・計算ドリル） =================
+   先生の画面だけで使う。始め・終わり・1日の量を1回入れると、登校日ごとに割り振る。
+   割り振りの計算は Domain（サーバと同じ物）で、日の決まり（休み・品目を外した日）はサーバが days で渡す */
+var Ranges = (function(){
+  var box = null, R = null, at = "", run = null, done = null, form = null, sure = false, busy = "";
+
+  function md(d){ var p = d.split("-"); return Number(p[1]) + "/" + Number(p[2]); }
+  function mdw(d){ return md(d) + "（" + Domain.weekday(d) + "）"; }
+  function book(){ return R.books.filter(function(b){ return b.name === at; })[0]; }
+  function lastOf(b){ return b.rows.length ? b.rows[b.rows.length - 1] : null; }
+
+  /* 「今日と明日」の品目の枠に出す1行 */
+  function chip(Dx, name){
+    if(Domain.RANGED.indexOf(name) < 0) return "";
+    var r = (Dx.ranges || {})[name];
+    return '<button type="button" class="rgchip' + (r && r.text ? '' : ' none') + '" data-range="' + esc(name) + '" aria-label="' + esc(name + "の範囲　" + (r && r.text || "まだ決めていない")) + '">'
+      + esc(r && r.text || "範囲を決める") + '</button>';
+  }
+  /* 残りの見通し。間に合わない時だけ、印と語で強く出す */
+  function leftHtml(Dx){
+    var h = Domain.RANGED.map(function(name){
+      var r = (Dx.ranges || {})[name];
+      if(!r) return "";
+      return '<span' + (r.late ? ' class="late"' : '') + '>' + (r.late ? icon("alert") : '') + esc(name + "　あと" + r.left + "日・" + r.sum + r.unit + "（" + md(r.end) + "まで）"
+        + (r.goal ? "　テスト" + md(r.goal) + (r.late ? "に" + r.late + "日足りない" : "に間に合う") : "")) + '</span>';
+    }).join("");
+    return h ? '<div class="rgleft">' + h + '</div>' : '';
+  }
+
+  function blank(b){
+    var last = lastOf(b), from = (last ? last.b : b.done) + 1, start = R.first;
+    if(last) start = b.days.filter(function(d){ return d > last.date; })[0] || R.first;
+    return {from:from > 1 ? String(from) : "", to:"", per:b.per ? String(b.per) : "", unit:b.unit, start:start, goal:b.goal};
+  }
+  function plan(b){
+    var a = Domain.toInt(form.from), z = Domain.toInt(form.to), p = Domain.toInt(form.per);
+    if(!a || !z || !p || z < a || !form.start) return null;
+    var days = b.days.filter(function(d){ return d >= form.start; }), f = Domain.rangeFill(days, a, z, p, form.unit);
+    return {rows:f.rows, rest:f.rest, total:z - a + 1, fit:form.goal ? days.filter(function(d){ return d <= form.goal; }).length : 0,
+            late:form.goal ? f.rows.filter(function(r){ return r.date > form.goal; }).length : 0, over:b.rows.filter(function(r){ return r.date >= form.start; }).length};
+  }
+  function sayHtml(b){
+    var p = plan(b);
+    if(!p) return '<p class="mute">始め・終わり・1日の量を入れると、ここに日程が出ます</p>';
+    if(p.rest) return '<p class="late">' + icon("alert") + '今年度のうちに終わりません（あと' + p.rest + esc(form.unit) + '）</p>';
+    var n = p.rows.length, need = p.fit ? Math.ceil(p.total / p.fit) : 0;
+    return '<p class="big">' + esc(mdw(p.rows[0].date) + "〜" + mdw(p.rows[n - 1].date)) + '　' + n + '日</p>'
+      + (form.goal ? p.late ? '<p class="late">' + icon("alert") + 'テストに' + p.late + '日足りない' + (need ? '。1日' + need + esc(form.unit) + 'なら間に合う' : '') + '</p>' : '<p>' + icon("check") + 'テストに間に合う</p>' : '')
+      + (p.over ? '<p>いま決めてある ' + esc(mdw(form.start)) + ' から後の' + p.over + '日分は、この範囲に置き換わる</p>' : '');
+  }
+  function listHtml(b){
+    var last = lastOf(b);
+    if(!last) return '<p class="mute">まだ決めていません</p>';
+    var by = {};
+    b.rows.forEach(function(r){ by[r.date] = r; });
+    return '<ul>' + b.days.filter(function(d){ return d <= last.date && (by[d] || d !== R.today); }).concat(b.rows.map(function(r){ return r.date; }).filter(function(d){ return b.days.indexOf(d) < 0; })).sort().map(function(d){
+      var r = by[d];
+      return '<li' + (d === R.today ? ' class="now"' : '') + '><span class="d">' + esc(mdw(d)) + (d === R.today ? '<small>今日</small>' : '') + '</span><b>' + (r ? esc(Domain.rangeText(r)) : '<span class="mute">なし</span>') + '</b>'
+        + '<button type="button" data-shift="' + (r ? 1 : -1) + '" data-d="' + d + '"' + (busy ? ' disabled' : '') + '>' + (busy === d ? '保存中<span class="ldots" aria-hidden="true"></span>' : r ? '1日ずらす' : '1日早める') + '</button></li>';
+    }).join("") + '</ul>';
+  }
+  function field(label, k, attr, tail){ return '<label class="f"><span>' + label + '</span><input data-k="' + k + '" value="' + esc(form[k]) + '" ' + attr + '>' + (tail || "") + '</label>'; }
+  function draw(){
+    var b = book(), num = 'type="text" inputmode="numeric" maxlength="3"';
+    box.innerHTML = '<div class="rghead"><h2>宿題の範囲</h2><div class="rgseg" role="group" aria-label="冊子">' + R.books.map(function(x){
+        return '<button type="button" data-book="' + esc(x.name) + '" aria-pressed="' + (x.name === at) + '">' + esc(x.name) + '</button>'; }).join("") + '</div><button type="button" data-x>閉じる</button></div>'
+      + '<div class="rgbody"><section aria-label="これからの範囲"><h3>これからの範囲</h3><div class="rglist">' + listHtml(b) + '</div>'
+      + (b.rows.length ? '<button type="button" data-clear class="quiet">' + (sure ? b.rows.length + '日分を消す' : 'これからの範囲を消す') + '</button>' : '') + '</section>'
+      + '<section aria-label="範囲を決める"><h3>' + (b.rows.length ? '続きを決める・決め直す' : '範囲を決める') + '</h3><div class="row">'
+      + field("始め", "from", num) + '<i>〜</i>' + field("終わり", "to", num)
+      + '<div class="rgseg" role="group" aria-label="単位">' + R.units.map(function(u){ return '<button type="button" data-unit="' + u + '" aria-pressed="' + (u === form.unit) + '">' + u + '</button>'; }).join("") + '</div></div>'
+      + '<div class="row">' + field("1日の量", "per", num) + field("最初に集める日", "start", 'type="date" min="' + R.today + '"') + field("テストの日（なくてもよい）", "goal", 'type="date" min="' + R.today + '"') + '</div>'
+      + '<div class="rgsay" role="status">' + sayHtml(b) + '</div><button type="button" data-save class="go"' + (plan(b) && !plan(b).rest && !busy ? '' : ' disabled') + '>' + (busy === "save" ? '保存中<span class="ldots" aria-hidden="true"></span>' : 'この範囲に決める') + '</button></section></div>';
+    var now = $(".rglist .now", box);
+    if(now) now.scrollIntoView({block:"nearest"});
+  }
+  function send(mark, name){
+    var args = Array.prototype.slice.call(arguments, 1), b = at, top = ($(".rglist", box) || {}).scrollTop;
+    busy = mark; draw(); $(".rglist", box).scrollTop = top;
+    return run.apply(null, args).then(function(r){ busy = ""; R = r; dirty = true; at = b; if(mark === "save") form = blank(book()); draw(); $(".rglist", box).scrollTop = top; },
+      function(){ busy = ""; draw(); });
+  }
+  var dirty = false;
+  function click(e){
+    var b = e.target.closest("button");
+    if(!b){ if(e.target === box) box.close(); return; }
+    var d = b.dataset;
+    if(!("clear" in d)) sure = false;
+    if("x" in d) return box.close();
+    if(d.book){ at = d.book; form = blank(book()); return draw(); }
+    if(d.unit){ form.unit = d.unit; $$("[data-unit]", box).forEach(function(x){ x.setAttribute("aria-pressed", x === b); }); return say(); }
+    if(d.shift) return send(d.d, "apiRangeShift", at, d.d, Number(d.shift));
+    if("clear" in d){ if(!sure){ sure = true; b.textContent = book().rows.length + "日分を消す"; return; } sure = false; return send("clear", "apiRangeSave", {name:at, start:R.today, from:""}); }
+    if("save" in d) return send("save", "apiRangeSave", {name:at, start:form.start, from:Domain.toInt(form.from), to:Domain.toInt(form.to), per:Domain.toInt(form.per), unit:form.unit, goal:form.goal});
+  }
+  function say(){ var p = plan(book()); $(".rgsay", box).innerHTML = sayHtml(book()); $("[data-save]", box).disabled = !p || !!p.rest || !!busy; }
+  /* tcall＝サーバを呼ぶ関数、after＝変えた後に閉じた時に呼ぶ */
+  function open(name, tcall, after){
+    run = tcall; done = after; at = name; dirty = false; busy = ""; sure = false;
+    if(!box){
+      box = document.createElement("dialog");
+      box.className = "rg"; box.setAttribute("aria-label", "宿題の範囲");
+      box.addEventListener("click", click);
+      box.addEventListener("input", function(e){ var k = e.target.getAttribute("data-k"); if(k){ form[k] = e.target.value; say(); } });
+      box.addEventListener("keydown", function(e){ if(e.key === "Enter" && e.target.tagName === "INPUT" && !e.isComposing){ e.preventDefault(); var s = $("[data-save]", box); if(!s.disabled) s.click(); } });
+      box.addEventListener("close", function(){ if(dirty && done) done(); });
+      document.body.appendChild(box);
+    }
+    box.innerHTML = '<div class="rghead"><h2>宿題の範囲</h2></div><p class="mute">読み込み中<span class="ldots" aria-hidden="true"></span></p>';
+    box.showModal();
+    tcall("apiRanges").then(function(r){ R = r; form = blank(book()); draw(); var i = $('[data-k="' + (form.from ? "to" : "from") + '"]', box); if(i) i.focus(); }, function(){ box.close(); });
+  }
+  return {chip:chip, left:leftHtml, open:open};
+})();
 /* ==================================================================
    先生の画面。教職員のアカウントで開いたときだけ出す（サーバも teacher() で確かめる）。
    先生しか見ないので、文言は児童向け（ひらがな多め）ではなく通常表記にする。
@@ -3942,14 +4141,14 @@ var Teacher = (function(){
   }
   /* 品目の枠：既定は5枠まで表示。6〜9で名前もチェックも無い枠は畳む
      （チェックの属性名・名前欄の属性名は呼び出し側ごとに違うので引数で渡す） */
-  function slotGrid(slots, onDay, precheck, checkAttr, nameAttr){
+  function slotGrid(slots, onDay, precheck, checkAttr, nameAttr, more){
     var vis = [], hid = [];
     slots.forEach(function(s){
       var on = (s.slot in onDay) || (precheck && s.daily && !!s.name);
       var cell = '<label class="slot' + (on ? " on" : "") + tint(s.color) + '"><input type="checkbox" ' + checkAttr + '="' + s.slot + '"'
         + (on ? " checked" : "") + '>' + icon(s.icon)
         + '<input type="text" maxlength="20" ' + nameAttr + '="' + s.slot + '" value="' + esc(onDay[s.slot] || s.name)
-        + '" placeholder="（名前）"></label>';
+        + '" placeholder="（名前）">' + (more ? more(onDay[s.slot] || s.name) : "") + '</label>';
       (s.slot > 5 && !s.name && !on ? hid : vis).push(cell);
     });
     /* 6枠目の位置に「＋」だけのボタン。押すと 6〜9 枠が開く（もう一度押すと閉じる） */
@@ -3965,8 +4164,8 @@ var Teacher = (function(){
     Dx.items.forEach(function(it){ onDay[it.slot] = it.name; });
     return '<div class="sec" data-pane="' + pane + '" data-label="' + esc(label) + '"><h2>' + icon("calendar") + label + 'の宿題（'
       + esc(dateLabel(Dx.date, Dx.wd)) + '）</h2>'
-      + slotGrid(Dx.slots, onDay, !Dx.hasDay && Dx.date !== Dx.today, "data-pslot", "data-pslotname")
-      + '<div class="line"><button class="btn primary" data-t="save-pane" data-saveof="' + pane + '">' + icon("save") + label + 'の宿題を決定</button></div></div>';
+      + slotGrid(Dx.slots, onDay, !Dx.hasDay && Dx.date !== Dx.today, "data-pslot", "data-pslotname", function(name){ return Ranges.chip(Dx, name); })
+      + '<div class="line"><button class="btn primary" data-t="save-pane" data-saveof="' + pane + '">' + icon("save") + label + 'の宿題を決定</button>' + (pane === "tomorrow" ? Ranges.left(Dx) : "") + '</div></div>';
   }
   /* 今日の未提出者。○でも休でもないマス（免除は除く）が残っている児童 */
   function missingHtml(){
@@ -3996,10 +4195,11 @@ var Teacher = (function(){
       return {slot:s, name: $('[data-pslotname="' + s + '"]', box).value.trim()};
     });
     if(items.some(function(i){ return !i.name; })){ toast("名前の無い品目があります", true); return; }
+    var moved = Domain.RANGED.filter(function(n){ return ((Dx.ranges || {})[n] || {}).text && !items.some(function(i){ return i.name === n; }); });
     tcall("apiSaveDay", Dx.date, items).then(function(r){
       if(pane === "today") H1 = r; else H2 = r;
       D = null; dropStats();
-      show(); toast((box.getAttribute("data-label") || "この日") + "の宿題を決定しました");
+      show(); toast((box.getAttribute("data-label") || "この日") + "の宿題を決定しました" + (moved.length ? "。" + moved.join("・") + "の範囲は、次の日へ送りました" : ""));
     });
   }
 
@@ -4161,7 +4361,7 @@ var Teacher = (function(){
   function saveAbs(){
     var nos = $$("[data-abs]", root).filter(function(b){ return b.getAttribute("aria-pressed") === "true"; })
       .map(function(b){ return Number(b.getAttribute("data-abs")); });
-    tcall("apiSetAbsent", D.date, nos).then(function(r){ D = r; dropStats(); show(); toast("欠席を保存しました"); });
+    tcall("apiSetAbsent", D.date, nos, D.absent).then(function(r){ D = r; dropStats(); show(); toast("欠席を保存しました"); });
   }
   /* 先生のマス直しはすぐには送らない。最後のタップから2秒たつか「保存」で
      まとめて送る（1タップごとに通信・描き直しが走るのを避ける）。
@@ -4672,6 +4872,8 @@ var Teacher = (function(){
       logs = null; show(); if(tab === "settings" && SU) netSeenRefresh();
       return;
     }
+    var rc = e.target.closest("[data-range]");
+    if(rc){ e.preventDefault(); return Ranges.open(rc.getAttribute("data-range"), tcall, function(){ D = null; loadHome(); }); }
     var pk = e.target.closest("[data-abs]");
     if(pk){
       var on = pk.getAttribute("aria-pressed") !== "true";

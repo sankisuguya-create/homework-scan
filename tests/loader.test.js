@@ -7,7 +7,7 @@ const one = () => make(A, "2026-12-27T01:00:00Z", small("1")), two = () => make(
 test("本物の配る物で、開いて、読んで、書ける", () => {
   const w = real(); w.call("hwCheck"); assert.match(w.log, /動きます.*自動/); assert.ok(w.sheets["名簿"] && w.sheets["座席"] && w.sheets["記録"]);
   const o = w.call("doGet", { parameter: { view: "teacher" } }), s = o.getContent(); assert.match(s, /<title>宿題チェック/);
-  assert.deepEqual(JSON.parse(/var BOOT = (.*);/.exec(s)[1]), { view: "teacher", role: "staff", v: 7, rel: A, url: "https://hw.test/exec", old: false }); assert.ok(!s.includes("<?!="));
+  assert.deepEqual(JSON.parse(/var BOOT = (.*);/.exec(s)[1]), { view: "teacher", role: "staff", v: 8, rel: A, url: "https://hw.test/exec", old: false }); assert.ok(!s.includes("<?!="));
   assert.equal(o.icon, `https://cdn.jsdelivr.net/gh/sankisuguya-create/homework-scan@${A}/icon.png`); assert.ok(fs.existsSync(path.join(ROOT, "icon.png")));
   w.sheets["名簿"].v.push(["90000001@kyoiku.edu.nishi.or.jp", 3, 1, 1, "あお はると"]); w.wipe();
   assert.equal(w.call("hwCall", A, "apiSetup", [1]).roster[0].name, "あお はると");
@@ -18,7 +18,7 @@ test("だれが呼べるかは、読み込み係を通しても変わらない",
   const w = real(), kid = "90000001@kyoiku.edu.nishi.or.jp"; w.call("hwCheck"); w.sheets["名簿"].v.push([kid, 3, 1, 1, "あお はると"]); w.wipe();
   w.email = kid; assert.match(w.open(), /このアカウントでは開けません/); for (const n of ["apiToday", "apiSetup", "apiSeats"]) assert.throws(() => w.call("hwCall", A, n, []), /開けません/, n);
   w.sheets["係"].v.push([kid, "2099-03-31", ""]); w.wipe(); assert.match(w.open({ parameter: { view: "teacher" } }), /"view":"helper","role":"helper"/);
-  assert.equal(w.call("hwCall", A, "apiToday", []).v, 7); for (const n of ["apiSetup", "apiSeats", "apiSaveSettings", "apiStats"]) assert.throws(() => w.call("hwCall", A, n, []), /先生/, n);
+  assert.equal(w.call("hwCall", A, "apiToday", []).v, 8); for (const n of ["apiSetup", "apiSeats", "apiSaveSettings", "apiStats"]) assert.throws(() => w.call("hwCall", A, n, []), /先生/, n);
   w.email = ""; assert.match(w.open(), /確かめられません/); assert.throws(() => w.call("hwCall", A, "apiToday", []), /no-email/);
 });
 test("画面からの呼び出しは、いつもは一時保存を1回読むだけ", () => {

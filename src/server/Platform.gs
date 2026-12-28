@@ -206,7 +206,7 @@ var P = (function(){
 
   /* キャッシュする表（書き込みは必ずここを通るので append/replace/putRows が消す）。
      「欠席」も含め、記録・マスターの変更時は今日の状態キャッシュ（hstate）も同時に消す。 */
-  var CACHED = {"名簿":1, "転入転出":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1};
+  var CACHED = {"名簿":1, "転入転出":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1, "範囲":1, "範囲の計画":1};
   function dropCache(name){
     var ks = [];
     if(CACHED[name]) ks.push("t:" + name);
@@ -221,7 +221,8 @@ var P = (function(){
     try{ hit = cacheGet(key); }catch(err){}
     if(hit != null){ try{ return JSON.parse(hit); }catch(err){} }
     var r = reader();
-    try{ cachePut(key, JSON.stringify(r), 180); }catch(err){}
+    /* 「欠席」は校務盤もシートへ直接書く（ここの一時保存は消えない）ので、短くして早く追いつく */
+    try{ cachePut(key, JSON.stringify(r), name === "欠席" ? 45 : 180); }catch(err){}
     return r;
   }
 

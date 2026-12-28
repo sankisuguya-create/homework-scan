@@ -24,7 +24,7 @@ var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した
 /* やりとりの形の版。api の応答に v で載せ、一時保存した今日の状態（hstate）が前の形の時に捨てるのに使う。形を変えたら上げる。
    開いたままの画面は、その画面の版のサーバ側で動く（gas/Loader.gs）。新旧が同じシートと一時保存を使うので、
    列や表を変える時は、前の版でも読み書きできる形にする */
-var API_VER = 7;
+var API_VER = 8;
 
 /* ── 関門 ───────────────────────────────── */
 /* 教職員、または「係」シートの児童（期限内）。どちらでもなければ例外 */
@@ -304,7 +304,7 @@ function stateRev(obj){
   for(var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return "r" + (h >>> 0).toString(36);
 }
-var MASTER_TABLES = ["名簿", "転入転出", "品目", "設定", "免除", "日の品目", "欠席"];
+var MASTER_TABLES = ["名簿", "転入転出", "品目", "設定", "免除", "日の品目", "欠席", "範囲", "範囲の計画"];
 function preloadAll(extra){
   if(P.preload) P.preload(extra ? MASTER_TABLES.concat(extra) : MASTER_TABLES);
 }
@@ -352,7 +352,7 @@ function apiToday(opened, lastRev, ip){
   }catch(err){}
   if(!st){
     st = helperState();
-    try{ P.cachePut("hstate", JSON.stringify(st), 120); }catch(err){}
+    try{ P.cachePut("hstate", JSON.stringify(st), 60); }catch(err){}
   }
   st = forHelper(st, who, ip);
   if(lastRev && st.rev === lastRev) return {v:API_VER, unchanged:true, rev:st.rev};
@@ -562,7 +562,7 @@ function apiMark(events, sentAt, opts){
     var hst = helperState({days:days, slots:slots, roster:rosterList, settings:settings,
                            events:events, absences:absList});
     out.state = forHelper(hst, who, opts && opts.ip);
-    try{ P.cachePut("hstate", JSON.stringify(hst), 120); }catch(err){}
+    try{ P.cachePut("hstate", JSON.stringify(hst), 60); }catch(err){}
   }
   /* 先生が「今日の表」から直したときは、直した日の表も一緒に返す
      （返さないと先生側は apiTeacherDay をもう1往復していた） */
@@ -595,7 +595,8 @@ function teacherDay(date, ctx, raw){
                                 absences:absences, exemptions:ctx.exemptions || readExemptions(raw)});
   var out = {v:API_VER, date:date, wd:Domain.weekday(date), today:d0, hasDay: !f.draft,
           items:items, slots:slots, roster:roster, cells:cells,
-          absent: absences.filter(function(a){ return a.date === date; }).map(function(a){ return a.no; })};
+          absent: absences.filter(function(a){ return a.date === date; }).map(function(a){ return a.no; }),
+          ranges: PAST ? {} : dayRanges(date, days, raw)};
   out.rev = stateRev(out);
   return out;
 }
@@ -625,12 +626,17 @@ function apiSaveSeats(seats){
   P.lock(function(){ P.replace("座席", rows); });
   return apiSeats();
 }
+/* date か、その後で最初の登校日。土日・祝日・長い休みをとばす（宿題の範囲を割り当てる日と同じ決まり） */
+function openDay(date, rule){
+  for(var i = 0, d = date; i < 60; i++, d = Domain.addDays(d, 1)) if(!Domain.dayShut(d, rule)) return d;
+  return Domain.schoolDay(date);
+}
 /* 「今日と明日」を1回で返す。表は1回だけ読み、記録も2日分を1回で読む */
 function apiTeacherHome(opened, raw){
   var who = teacher();
   if(opened) try{ log("先生の画面を開いた", "", who.email); }catch(err){}
   if(!raw) preloadAll();
-  var d1 = Domain.schoolDay(today()), d2 = Domain.nextSchoolDay(d1);
+  var rule = readSettings(raw).open, d1 = openDay(today(), rule), d2 = openDay(Domain.addDays(d1, 1), rule);
   var ctx = {days:readDays(raw), slots:readSlots(raw), roster:readRoster(raw),
              absences:readAbsences(raw), exemptions:readExemptions(raw)};
   var evs = readEvents(d1, d2);
@@ -659,10 +665,114 @@ function apiSaveDay(date, items){
   if(!date) throw new Error("日付が読めません。");
   var rows = dayRows(date, items);
   P.lock(function(){
-    var keep = P.rows("日の品目").filter(function(r){ return Domain.asDate(r[0]) !== date; });
+    var had = readDaysRows()[date], keep = P.rows("日の品目").filter(function(r){ return Domain.asDate(r[0]) !== date; });
     P.replace("日の品目", keep.concat(rows));
+    if(date >= today()) rangeFollow(date, had, rows.map(function(r){ return {name:r[2]}; }));
   });
   return apiTeacherDay(date);
+}
+/* ── 宿題の範囲（漢字ドリル・計算ドリル） ─────────────
+   係は「出したかどうか」だけを見るので、係の画面には出さない（先生の画面と、校務盤の連絡帳が使う） */
+function readRanges(raw){
+  return P.cachedRows("範囲", readRangeRows, raw);
+}
+function readRangeRows(){
+  return P.rows("範囲").map(function(r){
+    return {date:Domain.asDate(r[0]), name:String(r[1] || "").trim(), a:Domain.toInt(r[2]), b:Domain.toInt(r[3]), unit:String(r[4] || "").trim()};
+  }).filter(function(r){ return r.date && r.name && r.a && r.b; });
+}
+function readPlans(raw){
+  return P.cachedRows("範囲の計画", function(){
+    var by = {};
+    P.rows("範囲の計画").forEach(function(r){
+      by[String(r[0]).trim()] = {unit:String(r[1] || "").trim(), per:Domain.toInt(r[2]) || 0, goal:Domain.asDate(r[3]) || ""};
+    });
+    return by;
+  }, raw);
+}
+function hasBook(list, name){ return (list || []).some(function(it){ return it.name === name; }); }
+/* その冊子を集める日（date から年度末まで）。品目を決めた日はそのとおり、まだの日は登校日 */
+function rangeDays(name, date, days, rule){
+  var out = [], end = (Number(Domain.yearStart(date).slice(0, 4)) + 1) + "-03-31";
+  for(var d = date; d <= end; d = Domain.addDays(d, 1))
+    if(days[d] ? hasBook(days[d], name) : !Domain.dayShut(d, rule)) out.push(d);
+  return out;
+}
+/* その日の範囲と、その日から後の残り。left＝日数・量、end＝最後の日、late＝テストに間に合わない日数 */
+function dayRanges(date, days, raw){
+  var rows = readRanges(raw), plans = readPlans(raw), out = {};
+  Domain.RANGED.forEach(function(name){
+    var mine = rows.filter(function(r){ return r.name === name && r.date >= date; }).sort(function(x, y){ return x.date < y.date ? -1 : 1; });
+    if(!mine.length) return;
+    var now = mine[0].date === date ? mine[0] : null, goal = (plans[name] || {}).goal;
+    out[name] = {text:Domain.rangeText(now), left:mine.length, sum:mine.reduce(function(n, r){ return n + r.b - r.a + 1; }, 0),
+                 unit:mine[0].unit, end:mine[mine.length - 1].date, goal: goal && goal >= date ? goal : "",
+                 late: goal && goal >= date ? mine.filter(function(r){ return r.date > goal; }).length : 0};
+  });
+  return out;
+}
+/* その冊子の行だけを入れ替える。P.lock の中で呼ぶ */
+function putRanges(name, rows){
+  var keep = P.rows("範囲").filter(function(r){ return r[0] !== "" && String(r[1]).trim() !== name; });
+  P.replace("範囲", keep.concat(rows.map(function(r){ return [r.date, name, r.a, r.b, r.unit]; })));
+}
+/* 品目を決め直した時：外した冊子の範囲は次の日へ送り、戻した冊子の範囲は早める（範囲を失わない） */
+function rangeFollow(date, had, items){
+  Domain.RANGED.forEach(function(name){
+    var all = readRangeRows().filter(function(r){ return r.name === name; });
+    if(!all.length) return;
+    var on = hasBook(items, name), to = all;
+    if(!on) to = Domain.rangePush(all, rangeDays(name, date, readDaysRows(), readSettings().open), date);
+    else if(had && !hasBook(had, name)) to = Domain.rangePull(all, date);
+    if(to !== all) putRanges(name, to);
+  });
+}
+/* 範囲の画面。冊子ごとに、きょうからの行と、割り当てられる日 */
+function apiRanges(raw){
+  teacher();
+  var d0 = today(), days = readDays(raw), slots = readSlots(raw), rows = readRanges(raw), plans = readPlans(raw), rule = readSettings(raw).open;
+  return {v:API_VER, today:d0, first:openDay(Domain.addDays(openDay(d0, rule), 1), rule), units:Domain.RANGE_UNITS,
+    books:Domain.RANGED.map(function(name){
+      var p = plans[name] || {}, mine = rows.filter(function(r){ return r.name === name; }), slot = slots.filter(function(s){ return s.name === name; })[0];
+      return {name:name, color:(slot || {}).color || "", unit:p.unit || Domain.RANGE_UNITS[0], per:p.per || 0, goal:p.goal || "",
+              done:mine.filter(function(r){ return r.date < d0; }).reduce(function(m, r){ return Math.max(m, r.b); }, 0),
+              rows:mine.filter(function(r){ return r.date >= d0; }).sort(function(x, y){ return x.date < y.date ? -1 : 1; }),
+              days:rangeDays(name, d0, days, rule)};
+    })};
+}
+function rangeBook(name){ if(Domain.RANGED.indexOf(name) < 0) throw new Error("範囲を決められるのは、" + Domain.RANGED.join("・") + "です。"); return name; }
+/* 範囲を決める。start から後の、その冊子の範囲を置き換える（それより前は残す）。from が空なら、start から後を消すだけ */
+function apiRangeSave(x){
+  teacher();
+  x = x || {};
+  var name = rangeBook(x.name), start = Domain.asDate(x.start), a = Domain.toInt(x.from), b = Domain.toInt(x.to), per = Domain.toInt(x.per),
+      goal = Domain.asDate(x.goal) || "", unit = Domain.RANGE_UNITS.indexOf(x.unit) >= 0 ? x.unit : Domain.RANGE_UNITS[0], clear = x.from === "" || x.from == null;
+  if(!start || start < today()) throw new Error("最初の日は、きょうか、きょうより後にしてください。");
+  if(!clear && (!a || !b || !per || a < 1 || b < a || per < 1 || b > 999)) throw new Error("始め・終わり・1日の量を、数で入れてください。");
+  P.lock(function(){
+    var rows = readRangeRows().filter(function(r){ return r.name === name && r.date < start; });
+    if(!clear){
+      var f = Domain.rangeFill(rangeDays(name, start, readDaysRows(), readSettings().open), a, b, per, unit);
+      if(f.rest) throw new Error("今年度のうちに終わりません。あと" + f.rest + unit + "残ります。1日の量を増やしてください。");
+      rows = rows.concat(f.rows);
+    }
+    putRanges(name, rows);
+    var was = readPlans(true)[name] || {};
+    P.replace("範囲の計画", P.rows("範囲の計画").filter(function(r){ return r[0] !== "" && String(r[0]).trim() !== name; })
+      .concat([[name, clear ? was.unit || unit : unit, clear ? was.per || "" : per, clear ? "" : goal]]));
+  });
+  return apiRanges();
+}
+/* その日の範囲を1日ずらす（by＝1）・範囲の無い日へ早める（by＝-1） */
+function apiRangeShift(name, date, by){
+  teacher();
+  rangeBook(name); date = Domain.asDate(date);
+  if(!date || date < today()) throw new Error("きょうより前の範囲は動かせません。");
+  P.lock(function(){
+    var all = readRangeRows().filter(function(r){ return r.name === name; });
+    putRanges(name, by > 0 ? Domain.rangePush(all, rangeDays(name, date, readDaysRows(), readSettings().open), date) : Domain.rangePull(all, date));
+  });
+  return apiRanges();
 }
 /* 学期の一覧。既定は今の学期（「集計の開始日」がそれより後ならその日）から、きのうまで。
    きょうは入力の途中で空白が残っているので入れない */
@@ -696,18 +806,22 @@ function apiSaveDays(list, from, to){
   });
   return apiTerm(from, to);
 }
-function apiSetAbsent(date, nos){
+/* nos＝画面で欠席になっている番号、was＝その画面を開いた時に欠席だった番号。
+   変えた人だけを書く（開いたままの古い画面から保存しても、校務盤や別の端末で入れた欠席を消さない）。
+   was が無いのは、前の版の画面。その時だけ、画面の一覧にそろえる */
+function apiSetAbsent(date, nos, was){
   teacher();
   date = Domain.asDate(date);
   if(!date) throw new Error("日付が読めません。");
-  var add = [], seen = {};
-  (nos || []).forEach(function(n){
-    n = Domain.toInt(n);
-    if(n && !seen[n]){ seen[n] = true; add.push([date, n]); }
-  });
+  function set(list){ var o = {}; (list || []).forEach(function(n){ n = Domain.toInt(n); if(n) o[n] = true; }); return o; }
+  var on = set(nos), old = Array.isArray(was) ? set(was) : null;
   P.lock(function(){
-    var keep = P.rows("欠席").filter(function(r){ return Domain.asDate(r[0]) !== date; });
-    P.replace("欠席", keep.concat(add));
+    var keep = [], now = {};
+    P.rows("欠席").forEach(function(r){ if(Domain.asDate(r[0]) !== date){ if(r[0] !== "") keep.push(r); } else if(Domain.toInt(r[1])) now[Domain.toInt(r[1])] = true; });
+    if(old) Object.keys(old).forEach(function(n){ if(!on[n]) delete now[n]; });
+    else now = {};
+    Object.keys(on).forEach(function(n){ if(!old || !old[n]) now[n] = true; });
+    P.replace("欠席", keep.concat(Object.keys(now).map(function(n){ return [date, Number(n)]; })));
   });
   return apiTeacherDay(date);
 }

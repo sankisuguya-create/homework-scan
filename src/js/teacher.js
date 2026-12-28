@@ -263,14 +263,14 @@ var Teacher = (function(){
   }
   /* 品目の枠：既定は5枠まで表示。6〜9で名前もチェックも無い枠は畳む
      （チェックの属性名・名前欄の属性名は呼び出し側ごとに違うので引数で渡す） */
-  function slotGrid(slots, onDay, precheck, checkAttr, nameAttr){
+  function slotGrid(slots, onDay, precheck, checkAttr, nameAttr, more){
     var vis = [], hid = [];
     slots.forEach(function(s){
       var on = (s.slot in onDay) || (precheck && s.daily && !!s.name);
       var cell = '<label class="slot' + (on ? " on" : "") + tint(s.color) + '"><input type="checkbox" ' + checkAttr + '="' + s.slot + '"'
         + (on ? " checked" : "") + '>' + icon(s.icon)
         + '<input type="text" maxlength="20" ' + nameAttr + '="' + s.slot + '" value="' + esc(onDay[s.slot] || s.name)
-        + '" placeholder="（名前）"></label>';
+        + '" placeholder="（名前）">' + (more ? more(onDay[s.slot] || s.name) : "") + '</label>';
       (s.slot > 5 && !s.name && !on ? hid : vis).push(cell);
     });
     /* 6枠目の位置に「＋」だけのボタン。押すと 6〜9 枠が開く（もう一度押すと閉じる） */
@@ -286,8 +286,8 @@ var Teacher = (function(){
     Dx.items.forEach(function(it){ onDay[it.slot] = it.name; });
     return '<div class="sec" data-pane="' + pane + '" data-label="' + esc(label) + '"><h2>' + icon("calendar") + label + 'の宿題（'
       + esc(dateLabel(Dx.date, Dx.wd)) + '）</h2>'
-      + slotGrid(Dx.slots, onDay, !Dx.hasDay && Dx.date !== Dx.today, "data-pslot", "data-pslotname")
-      + '<div class="line"><button class="btn primary" data-t="save-pane" data-saveof="' + pane + '">' + icon("save") + label + 'の宿題を決定</button></div></div>';
+      + slotGrid(Dx.slots, onDay, !Dx.hasDay && Dx.date !== Dx.today, "data-pslot", "data-pslotname", function(name){ return Ranges.chip(Dx, name); })
+      + '<div class="line"><button class="btn primary" data-t="save-pane" data-saveof="' + pane + '">' + icon("save") + label + 'の宿題を決定</button>' + (pane === "tomorrow" ? Ranges.left(Dx) : "") + '</div></div>';
   }
   /* 今日の未提出者。○でも休でもないマス（免除は除く）が残っている児童 */
   function missingHtml(){
@@ -317,10 +317,11 @@ var Teacher = (function(){
       return {slot:s, name: $('[data-pslotname="' + s + '"]', box).value.trim()};
     });
     if(items.some(function(i){ return !i.name; })){ toast("名前の無い品目があります", true); return; }
+    var moved = Domain.RANGED.filter(function(n){ return ((Dx.ranges || {})[n] || {}).text && !items.some(function(i){ return i.name === n; }); });
     tcall("apiSaveDay", Dx.date, items).then(function(r){
       if(pane === "today") H1 = r; else H2 = r;
       D = null; dropStats();
-      show(); toast((box.getAttribute("data-label") || "この日") + "の宿題を決定しました");
+      show(); toast((box.getAttribute("data-label") || "この日") + "の宿題を決定しました" + (moved.length ? "。" + moved.join("・") + "の範囲は、次の日へ送りました" : ""));
     });
   }
 
@@ -482,7 +483,7 @@ var Teacher = (function(){
   function saveAbs(){
     var nos = $$("[data-abs]", root).filter(function(b){ return b.getAttribute("aria-pressed") === "true"; })
       .map(function(b){ return Number(b.getAttribute("data-abs")); });
-    tcall("apiSetAbsent", D.date, nos).then(function(r){ D = r; dropStats(); show(); toast("欠席を保存しました"); });
+    tcall("apiSetAbsent", D.date, nos, D.absent).then(function(r){ D = r; dropStats(); show(); toast("欠席を保存しました"); });
   }
   /* 先生のマス直しはすぐには送らない。最後のタップから2秒たつか「保存」で
      まとめて送る（1タップごとに通信・描き直しが走るのを避ける）。
@@ -993,6 +994,8 @@ var Teacher = (function(){
       logs = null; show(); if(tab === "settings" && SU) netSeenRefresh();
       return;
     }
+    var rc = e.target.closest("[data-range]");
+    if(rc){ e.preventDefault(); return Ranges.open(rc.getAttribute("data-range"), tcall, function(){ D = null; loadHome(); }); }
     var pk = e.target.closest("[data-abs]");
     if(pk){
       var on = pk.getAttribute("aria-pressed") !== "true";
