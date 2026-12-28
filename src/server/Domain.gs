@@ -188,7 +188,9 @@ var Domain = (function(){
      土日・祝日・長期休業・先生が決めた日は終日「閉室中」。係の児童はこの間だけ見られる・書ける。
      先生（教職員）はいつでも。
      rule は先生の設定 {from, to（0時からの分）, breaks:[[名前,"12/26","1/7"],…], days:"11/4, 3/25〜4/7"}。
-     長期休業は毎年くり返す月日。はじまりは 12/26・7/28、おわりは仮の値で、どちらも設定で直せる */
+     長期休業は毎年くり返す月日。はじまりは 12/26・7/28、おわりは仮の値。
+     on・off は、その日だけの例外 ["2026-10-17",…]（on＝休みだが登校する日、off＝平日だが休みの日）。ほかの決まりより先に見る。
+     休みの日を決めるのは校務盤の「時間割」（「設定」シートへ書く）。ここは読むだけ */
   var OPEN = {from:8 * 60, to:14 * 60,
               breaks:[["冬休み", "12/26", "1/7"], ["夏休み", "7/28", "8/31"], ["春休み", "", ""]], days:""};
   /* "7/28" → "07-28"。読めない・無い月日は "" */
@@ -231,6 +233,8 @@ var Domain = (function(){
   function dayShut(date, rule){
     rule = rule || OPEN;
     var w = weekday(date), md = date.slice(5), i, r;
+    if((rule.on || []).indexOf(date) >= 0) return null;
+    if((rule.off || []).indexOf(date) >= 0) return {k:"day"};
     if(w === "土" || w === "日") return {k:"wknd"};
     for(i = 0; i < (rule.breaks || []).length; i++){
       r = rule.breaks[i];

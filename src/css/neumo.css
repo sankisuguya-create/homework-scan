@@ -105,7 +105,7 @@
 .neu .teacher .sec .slot.on{box-shadow:var(--dn)}
 .neu .teacher .slotmore{border:0}
 /* 書き込む所 */
-.neu .teacher :is(.field input,.field select,.tbl input:not([type=checkbox]),.tbl select,.slot input[type=text],.daynav input,.so-brk input,.tv-range input,.tv-item input,.fv-form input,textarea,.sd-ctl input,.sd-sel){border:var(--edge);border-radius:8px;background-color:#f4f2ed;box-shadow:inset 2px 2px 4px #3c321e33}
+.neu .teacher :is(.field input,.field select,.tbl input:not([type=checkbox]),.tbl select,.slot input[type=text],.daynav input,.tv-range input,.tv-item input,.fv-form input,textarea,.sd-ctl input,.sd-sel){border:var(--edge);border-radius:8px;background-color:#f4f2ed;box-shadow:inset 2px 2px 4px #3c321e33}
 .neu .teacher .tv-item input{border-left:8px solid var(--c)}
 /* 切り替えの並び：溝の中で、選んだ所が浮く代わりに青い字で沈む */
 .neu .teacher .tv-seg{border:0;border-radius:12px;background:var(--g);box-shadow:var(--up)}

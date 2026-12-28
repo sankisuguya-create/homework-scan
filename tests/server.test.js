@@ -631,16 +631,19 @@ console.log("■ 欠席・休業日の係には名簿を送らない");
   s.EMAIL = SEN;
   const st = s.apiSetup().settings, set = o => s.apiSaveSettings(Object.assign({}, st, {open:Object.assign({}, st.open, o)}));
   ok("初期値：12/26・7/28 から、8:00〜14:00", st.open.from === 480 && st.open.to === 840 && st.open.breaks[0][1] === "12/26" && st.open.breaks[1][1] === "7/28", st.open);
-  const n = set({to:600, breaks:[["冬休み", "12/25", "1/8"], ["夏休み", "", ""], ["春休み", "3/25", "4/7"]], days:"9/29"}).settings.open;
-  ok("直した設定が残る（空にした行は空のまま）", n.to === 600 && n.breaks[0].join() === "冬休み,12/25,1/8" && n.breaks[1].join() === "夏休み,," && n.days === "9/29", n);
+  const HUB = [["係の画面を閉じる：冬休み", "12/25〜1/8"], ["係の画面を閉じる：夏休み", ""], ["係の画面を閉じる：春休み", "3/25〜4/7"], ["係の画面を閉じる日", ""], ["臨時の休み", "20260929"], ["臨時の登校日", "20261003 20261103"]];
+  s.P.append("設定", HUB);   /* 校務盤の「時間割」が書く行 */
+  const n = set({to:600, breaks:[["冬休み", "1/1", "1/2"]], days:"9/30"}).settings.open;
+  ok("直した設定が残る（空にした行は空のまま）", n.to === 600 && n.breaks[0].join() === "冬休み,12/25,1/8" && n.breaks[1].join() === "夏休み,," && n.days === "" && n.off.join() === "2026-09-29", n);
+  ok("休みの日は、ここからは変えられない。時刻を保存しても消えない", HUB.every(h => s.P.rows("設定").some(r => r[0] === h[0] && String(r[1]) === h[1])), s.P.rows("設定"));
+  { const D = s.Domain; ok("臨時の登校日は、土曜でも祝日でも登校日", !D.dayShut("2026-10-03", n) && !D.dayShut("2026-11-03", n) && !!D.dayShut("2026-10-10", n)); }
   s.EMAIL = A; s.P._setNow(JST("2026-09-28", "10:00"));
   ok("直した時刻で閉じる", hid(s.apiToday()));
   s.P._setNow(JST("2026-09-29", "08:30"));
   ok("先生が決めた日は閉じる", hid(s.apiToday()) && s.apiToday().why.k === "day");
   s.EMAIL = SEN;
   ok("先生は閉じている日も開ける", s.apiToday().date === "2026-09-29");
-  ok("読めない日付・逆の時刻は保存しない", /冬休み/.test(throws(() => set({breaks:[["冬休み", "12/26", ""]]})) || "") && /後にして/.test(throws(() => set({to:400})) || "")
-     && /ほかに閉じる日/.test(throws(() => set({days:"あした"})) || "") && s.apiSetup().settings.open.to === 600);
+  ok("逆の時刻は保存しない", /後にして/.test(throws(() => set({to:400})) || "") && s.apiSetup().settings.open.to === 600);
   ok("ページに名簿を埋め込まない", !/hstate|boot\.init/.test(require("fs").readFileSync(__dirname + "/../src/server/Platform.gs", "utf8").split("function doGet")[1]));
 }
 

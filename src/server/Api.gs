@@ -253,7 +253,8 @@ function readOpen(kv){
   var D = Domain.OPEN;
   var from = Domain.stampMinutes(kv["係の画面を開ける時刻"]), to = Domain.stampMinutes(kv["係の画面を閉じる時刻"]);
   if(from == null || to == null || from >= to){ from = D.from; to = D.to; }
-  return {from:from, to:to, days:kv["係の画面を閉じる日"] || "", breaks:D.breaks.map(function(b){
+  function list(k){ return (String(kv[k] || "").match(/\d{8}/g) || []).map(function(s){ return s.slice(0, 4) + "-" + s.slice(4, 6) + "-" + s.slice(6); }); }
+  return {from:from, to:to, days:kv["係の画面を閉じる日"] || "", on:list("臨時の登校日"), off:list("臨時の休み"), breaks:D.breaks.map(function(b){
     var v = kv["係の画面を閉じる：" + b[0]];
     if(v === undefined) return b.slice();
     var p = v.split("〜");
@@ -1145,24 +1146,14 @@ function apiAddStudent(x){
   });
   return apiSetup(1);
 }
-/* 開閉の決まりを確かめて「設定」の行にする。読めない値は保存しない（黙って開いたままにしない） */
+/* 開ける時刻と閉じる時刻を確かめて「設定」の行にする。読めない値は保存しない（黙って開いたままにしない） */
 function openRows(o){
   var from = Number(o.from), to = Number(o.to);
   if(!(from >= 0 && to <= 1440 && from < to)) throw new Error("閉じる時刻は、開ける時刻より後にしてください。");
-  var by = {};
-  (o.breaks || []).forEach(function(b){ by[b[0]] = b; });
-  var rows = [["係の画面を開ける時刻", Domain.hhmm(from)], ["係の画面を閉じる時刻", Domain.hhmm(to)]];
-  Domain.OPEN.breaks.forEach(function(d){
-    var b = by[d[0]] || d, f = String(b[1] || "").trim(), t = String(b[2] || "").trim();
-    if((f || t) && !(Domain.asMD(f) && Domain.asMD(t)))
-      throw new Error(d[0] + "の日付が読めません。12/26 の形で、はじめとおわりの両方を入れてください。");
-    rows.push(["係の画面を閉じる：" + d[0], f ? f + "〜" + t : ""]);
-  });
-  var days = String(o.days || "").trim().slice(0, 500);
-  if(!Domain.parseDays(days)) throw new Error("「ほかに閉じる日」が読めません。11/4, 3/25〜4/7 の形で入れてください。");
-  rows.push(["係の画面を閉じる日", days]);
-  return rows;
+  return [["係の画面を開ける時刻", Domain.hhmm(from)], ["係の画面を閉じる時刻", Domain.hhmm(to)]];
 }
+/* 休みの日の行は、校務盤が書く。ここでは値を変えず、そのまま書き戻す */
+var HUB_ROWS = /^(係の画面を閉じる：.+|係の画面を閉じる日|臨時の登校日|臨時の休み)$/;
 function apiSaveSettings(s){
   teacher();
   s = s || {};
@@ -1175,7 +1166,7 @@ function apiSaveSettings(s){
     ["校内のIP", String(s.netIps || "").slice(0, 200)],
     ["係の画面の見た目", (s.helperLook === undefined ? readSettings(1).helperLook : s.helperLook) === "neumo" ? "ニューモ" : "いつもの"]
   ].concat(openRows(s.open || readSettings(1).open));
-  P.lock(function(){ P.replace("設定", rows); });
+  P.lock(function(){ P.replace("設定", rows.concat(P.rows("設定").filter(function(r){ return HUB_ROWS.test(String(r[0]).trim()); }).map(function(r){ return [r[0], r[1]]; }))); });
   return apiSetup();
 }
 

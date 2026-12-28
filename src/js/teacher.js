@@ -958,18 +958,12 @@ var Teacher = (function(){
       + '<label class="field">連続未提出がこの日数以上で印<input type="number" id="se-streak" min="1" max="30" value="' + s.streakMin + '" style="width:7em"></label>'
       + '<label class="field">集計の開始日<input type="date" id="se-from" value="' + esc(s.from) + '"></label></div></div>';
     var o = s.open;
-    h += '<div class="sec"><h2>' + icon("calendar") + '係の画面が開く日と時刻</h2>'
-      + '<p class="note">この時間の外では、係の端末に名簿を送りません。土日と祝日は自動で閉じます。'
+    h += '<div class="sec"><h2>' + icon("calendar") + '係の画面が開く時刻</h2>'
+      + '<p class="note">この時間の外と、休みの日は、係の端末に名簿を送りません。登校日と長い休みは、校務盤の「時間割」で決めます。'
       + '「休み」が付いている係の端末も、その日は閉じます。先生はいつでも開けます。</p>'
       + '<div class="line"><label class="field">開ける時刻<input type="time" id="so-from" value="' + hm5(o.from) + '"></label>'
       + '<label class="field">閉じる時刻<input type="time" id="so-to" value="' + hm5(o.to) + '"></label></div>'
-      + '<p class="note">閉じる期間（毎年くり返します。日付は 12/26 の形。使わない行は空欄）</p><div class="so-brk">'
-      + o.breaks.map(function(b, i){
-          return '<div class="line" data-brk="' + esc(b[0]) + '"><b>' + esc(b[0]) + '</b>'
-            + '<input aria-label="' + esc(b[0]) + 'のはじめ" value="' + esc(b[1]) + '" placeholder="月/日"><span>〜</span>'
-            + '<input aria-label="' + esc(b[0]) + 'のおわり" value="' + esc(b[2]) + '" placeholder="月/日"></div>';
-        }).join("") + '</div>'
-      + '<div class="line"><label class="field">ほかに閉じる日（振替休業日など）<input id="so-days" value="' + esc(o.days) + '" placeholder="例 11/4, 2/10〜2/12" style="width:22em"></label></div>'
+      + '<p class="note">いまの長い休み：' + (o.breaks.filter(function(b){ return b[1] && b[2]; }).map(function(b){ return esc(b[0] + " " + b[1] + "〜" + b[2]); }).join("・") || "なし") + '</p>'
       + '<div class="line"><button class="btn primary" data-t="se-save">' + icon("save") + '設定を保存</button></div></div>';
     h += '<div class="sec"><h2>' + icon("shield") + '係の画面に氏名を出すネットワーク</h2>'
       + '<div class="line"><label class="field">校内の IP<input id="se-net" value="' + esc(s.netIps || "") + '" placeholder="例 203.0.113.5, 203.0.113.0/24" style="width:22em"></label></div>'
@@ -1180,12 +1174,7 @@ var Teacher = (function(){
       return tcall("apiSaveSettings", {ratePct:Number($("#se-rate").value), streakMin:Number($("#se-streak").value),
                                        from:$("#se-from").value, showNames: !sn || sn.getAttribute("data-names") === "1",
                                        netIps:$("#se-net").value.trim(),
-                                       open:{from:Domain.stampMinutes($("#so-from").value), to:Domain.stampMinutes($("#so-to").value),
-                                             days:$("#so-days").value.trim(),
-                                             breaks:$$("[data-brk]", root).map(function(x){
-                                               var v = $$("input", x);
-                                               return [x.getAttribute("data-brk"), v[0].value.trim(), v[1].value.trim()];
-                                             })}})
+                                       open:{from:Domain.stampMinutes($("#so-from").value), to:Domain.stampMinutes($("#so-to").value)}})
         .then(function(r){ SU = r; dropStats(); show(); toast("設定を保存しました"); });
     }
     if(t === "logs") return tcall("apiLogs").then(function(r){ logs = r.list; show(); });

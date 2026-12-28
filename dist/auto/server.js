@@ -189,7 +189,9 @@ var Domain = (function(){
      土日・祝日・長期休業・先生が決めた日は終日「閉室中」。係の児童はこの間だけ見られる・書ける。
      先生（教職員）はいつでも。
      rule は先生の設定 {from, to（0時からの分）, breaks:[[名前,"12/26","1/7"],…], days:"11/4, 3/25〜4/7"}。
-     長期休業は毎年くり返す月日。はじまりは 12/26・7/28、おわりは仮の値で、どちらも設定で直せる */
+     長期休業は毎年くり返す月日。はじまりは 12/26・7/28、おわりは仮の値。
+     on・off は、その日だけの例外 ["2026-10-17",…]（on＝休みだが登校する日、off＝平日だが休みの日）。ほかの決まりより先に見る。
+     休みの日を決めるのは校務盤の「時間割」（「設定」シートへ書く）。ここは読むだけ */
   var OPEN = {from:8 * 60, to:14 * 60,
               breaks:[["冬休み", "12/26", "1/7"], ["夏休み", "7/28", "8/31"], ["春休み", "", ""]], days:""};
   /* "7/28" → "07-28"。読めない・無い月日は "" */
@@ -232,6 +234,8 @@ var Domain = (function(){
   function dayShut(date, rule){
     rule = rule || OPEN;
     var w = weekday(date), md = date.slice(5), i, r;
+    if((rule.on || []).indexOf(date) >= 0) return null;
+    if((rule.off || []).indexOf(date) >= 0) return {k:"day"};
     if(w === "土" || w === "日") return {k:"wknd"};
     for(i = 0; i < (rule.breaks || []).length; i++){
       r = rule.breaks[i];
@@ -996,7 +1000,7 @@ var P = (function(){
     try{ hit = cacheGet(key); }catch(err){}
     if(hit != null){ try{ return JSON.parse(hit); }catch(err){} }
     var r = reader();
-    /* 「欠席」は校務盤もシートへ直接書く（ここの一時保存は消えない）ので、短くして早く追いつく */
+    /* 「欠席」は校務盤もシートへ直接書く（ここの一時保存は消えない）ので、短くして早く追いつく。「設定」の休みの日も校務盤が書くが、当日に急ぐ物ではない */
     try{ cachePut(key, JSON.stringify(r), name === "欠席" ? 45 : 180); }catch(err){}
     return r;
   }
@@ -1305,7 +1309,8 @@ function readOpen(kv){
   var D = Domain.OPEN;
   var from = Domain.stampMinutes(kv["係の画面を開ける時刻"]), to = Domain.stampMinutes(kv["係の画面を閉じる時刻"]);
   if(from == null || to == null || from >= to){ from = D.from; to = D.to; }
-  return {from:from, to:to, days:kv["係の画面を閉じる日"] || "", breaks:D.breaks.map(function(b){
+  function list(k){ return (String(kv[k] || "").match(/\d{8}/g) || []).map(function(s){ return s.slice(0, 4) + "-" + s.slice(4, 6) + "-" + s.slice(6); }); }
+  return {from:from, to:to, days:kv["係の画面を閉じる日"] || "", on:list("臨時の登校日"), off:list("臨時の休み"), breaks:D.breaks.map(function(b){
     var v = kv["係の画面を閉じる：" + b[0]];
     if(v === undefined) return b.slice();
     var p = v.split("〜");
@@ -2197,24 +2202,14 @@ function apiAddStudent(x){
   });
   return apiSetup(1);
 }
-/* 開閉の決まりを確かめて「設定」の行にする。読めない値は保存しない（黙って開いたままにしない） */
+/* 開ける時刻と閉じる時刻を確かめて「設定」の行にする。読めない値は保存しない（黙って開いたままにしない） */
 function openRows(o){
   var from = Number(o.from), to = Number(o.to);
   if(!(from >= 0 && to <= 1440 && from < to)) throw new Error("閉じる時刻は、開ける時刻より後にしてください。");
-  var by = {};
-  (o.breaks || []).forEach(function(b){ by[b[0]] = b; });
-  var rows = [["係の画面を開ける時刻", Domain.hhmm(from)], ["係の画面を閉じる時刻", Domain.hhmm(to)]];
-  Domain.OPEN.breaks.forEach(function(d){
-    var b = by[d[0]] || d, f = String(b[1] || "").trim(), t = String(b[2] || "").trim();
-    if((f || t) && !(Domain.asMD(f) && Domain.asMD(t)))
-      throw new Error(d[0] + "の日付が読めません。12/26 の形で、はじめとおわりの両方を入れてください。");
-    rows.push(["係の画面を閉じる：" + d[0], f ? f + "〜" + t : ""]);
-  });
-  var days = String(o.days || "").trim().slice(0, 500);
-  if(!Domain.parseDays(days)) throw new Error("「ほかに閉じる日」が読めません。11/4, 3/25〜4/7 の形で入れてください。");
-  rows.push(["係の画面を閉じる日", days]);
-  return rows;
+  return [["係の画面を開ける時刻", Domain.hhmm(from)], ["係の画面を閉じる時刻", Domain.hhmm(to)]];
 }
+/* 休みの日の行は、校務盤が書く。ここでは値を変えず、そのまま書き戻す */
+var HUB_ROWS = /^(係の画面を閉じる：.+|係の画面を閉じる日|臨時の登校日|臨時の休み)$/;
 function apiSaveSettings(s){
   teacher();
   s = s || {};
@@ -2227,7 +2222,7 @@ function apiSaveSettings(s){
     ["校内のIP", String(s.netIps || "").slice(0, 200)],
     ["係の画面の見た目", (s.helperLook === undefined ? readSettings(1).helperLook : s.helperLook) === "neumo" ? "ニューモ" : "いつもの"]
   ].concat(openRows(s.open || readSettings(1).open));
-  P.lock(function(){ P.replace("設定", rows); });
+  P.lock(function(){ P.replace("設定", rows.concat(P.rows("設定").filter(function(r){ return HUB_ROWS.test(String(r[0]).trim()); }).map(function(r){ return [r[0], r[1]]; }))); });
   return apiSetup();
 }
 
