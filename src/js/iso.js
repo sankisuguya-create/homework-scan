@@ -16,6 +16,7 @@
        st    1＝まだ（浮く）／0＝済んだ（ぴったり）／-1＝やり直し（沈みすぎ）
        mark  "o"＝丸／"t"＝三角／それ以外の1字＝その字／""＝なし
        say   読み上げに足す状態の名。fixed＝押せない
+     fit   true なら、全体が1画面に入るまで縮める（キーが LOWEST px になる所まで。それより小さくなる広さなら送る）。無ければ、キーは44pxより縮めずに送る
      look  "clay"（素焼き）か "neon"。turn＝回す角度、tilt＝見下ろす角度、still＝動かさない
      head(group) … 橋の上の見出しを押した（渡すと見出しがボタンになる）
      tap(id)・hold(id) … 押した・長く押した。state を返すと、そこへ動く
@@ -25,7 +26,7 @@ var Iso = (function(){
   /* ばね [強さ, 止める力]。いったん深く沈み、戻ってぴったり止まる（利用者が触って選んだ動き） */
   var DOWN = [620, 46], UP = [330, 23], DIP = -.62;
   /* LEAST＝縦に送る形で、横に入れるために縮めてよいキーの下限 px。橋。LOW＝下の面の高さ（浮いたキーの上の面は 40 なので、当たらずにくぐる）、TOP＝上の面、OUT＝台の外へ張り出す長さ、LEG＝脚の幅 */
-  var LOW = 58, TOP = 72, OUT = 30, LEG = 16, LEAST = 32;
+  var LOW = 58, TOP = 72, OUT = 30, LEG = 16, LEAST = 32, LOWEST = 14;
   var live = new Set(), raf = 0, last = 0;
   function calm(){ return window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches; }
   function safe(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return "&#" + c.charCodeAt(0) + ";"; }); }
@@ -151,7 +152,7 @@ var Iso = (function(){
     function fit(){
       if(!box.isConnected){ window.removeEventListener("resize", fit); return; }
       if(P.head){ slideFit(); return; }
-      var k = Math.max(44 / V.side, Math.min((box.clientWidth - 16) / B.w, roomH() / B.h));
+      var k = Math.max((opt.fit ? LOWEST : 44) / V.side, Math.min((box.clientWidth - 16) / B.w, roomH() / B.h));
       svg.style.width = Math.floor(B.w * k) + "px"; svg.style.height = Math.floor(B.h * k) + "px";
     }
     /* 縦に送る形。1px 送るごとに横へ slope px ずらすと、台は自分の列に沿って滑る */
@@ -199,7 +200,7 @@ var Iso = (function(){
       if(window.ScrollTimeline && slope && most > 0) glide = svg.animate({transform:[shift(0), shift(most)]}, {timeline:new ScrollTimeline({source:box, axis:"block"}), fill:"both"});
     }
     /* 置いた所から画面の下までの高さ */
-    function roomH(){ return Math.max(420, window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) - 16); }
+    function roomH(){ return Math.max(opt.fit ? 200 : 420, window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) - (opt.fit ? 26 : 16)); }
     function slideFit(){
       var cw = box.clientWidth - 16, b = P.boards[0], H = roomH(), k = 46 / V.side;
       /* 横に入る大きさまで縮める。押せない小ささ（LEAST）になる時だけ、横に送る */

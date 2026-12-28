@@ -72,6 +72,8 @@ var Domain = (function(){
     "欠席":     ["日付", "番号"],
     "免除":     ["開始日", "終了日", "番号", "枠", "メモ"],
     "座席":     ["番号", "横", "縦"],   /* 立体の座席の並び。横と縦は机の中心で、縦が大きいほど後ろ */
+    /* 席替えの全部の回。もと＝「席替え」は校務盤が書く（取り消した回は消える）／「手」はこのアプリで入れた席。日時を持つので、年度替わりでも空けない */
+    "座席の記録": ["決めた日時", "番号", "横", "縦", "もと"],
     "操作記録": ["時刻", "種類", "内容", "利用者"],
     "設定":     ["項目", "値"],
     "係":       ["メールアドレス", "いつまで", "メモ"],
@@ -103,7 +105,7 @@ var Domain = (function(){
   /* 貼られた文字から席を読む。受けるのは2通り。
        ソシオメトリ分析の「席」シート … 回・テンプレート・児童番号・班・x・y の行。一番新しい回だけ使う
        席の表 … 前から行・左から列。マスは出席番号か氏名で、空のマスは通路・空席
-     roster＝[{no, name}]。返すのは {seats:[[番号, 横, 縦]], unknown:[読めなかったマス]}。班やほかの列は捨てる */
+     roster＝[{no, name}]。返すのは {seats:[[番号, 横, 縦]], unknown:[読めなかったマス], log:[[決めた日時, 番号, 横, 縦]]（席シートの時だけ。全部の回）}。班やほかの列は捨てる */
   function parseSeats(text, roster){
     var rows = String(text || "").replace(/\r/g, "").split("\n").map(function(l){ return l.split("\t").map(function(c){ return c.trim(); }); });
     function key(s){ return String(s).normalize("NFKC").replace(/\s+/g, ""); }
@@ -123,7 +125,17 @@ var Domain = (function(){
       var k = key(c);
       put(/^\d+番?$/.test(k) ? parseInt(k, 10) : byName[k], x * 100, y * 100, c);
     }); });
-    return {seats:seats, unknown:unknown};
+    return {seats:seats, unknown:unknown, log:log.map(function(r){ return [r[0], toInt(r[2]), Math.round(Number(r[4])), Math.round(Number(r[5]))]; })};
+  }
+  /* その日の席。seats＝いまの席、log＝[{at:"2026-05-11 15:20", seats}]（古い順。その年度の分だけ）。
+     席を決めた日から、次に決めた日の前の日まで。一番新しい回の間は、手で直した分も入っている「いまの席」を使う。
+     返すのは {seats, from, to（この席の最後の日。いまの席は ""）, early（記録より前の日なので、一番古い席で代わりに出した）} */
+  function seatsOn(date, seats, log){
+    var i = -1;
+    if(!log.length) return {seats:seats, from:"", to:"", early:false};
+    log.forEach(function(r, n){ if(r.at.slice(0, 10) <= date) i = n; });
+    var early = i < 0, n = early ? 0 : i, last = n === log.length - 1;
+    return {seats:last && seats.length ? seats : log[n].seats, from:log[n].at.slice(0, 10), to:last ? "" : addDays(log[n + 1].at.slice(0, 10), -1), early:early};
   }
 
   function pad(n){ return (n < 10 ? "0" : "") + n; }
@@ -676,6 +688,6 @@ var Domain = (function(){
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,
-    parseSeats:parseSeats, FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, YEARLY:YEARLY, schemaOf:schemaOf, DEFAULT_ROWS:DEFAULT_ROWS
+    parseSeats:parseSeats, seatsOn:seatsOn, FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, YEARLY:YEARLY, schemaOf:schemaOf, DEFAULT_ROWS:DEFAULT_ROWS
   };
 })();

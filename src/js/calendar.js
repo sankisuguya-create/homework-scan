@@ -44,6 +44,7 @@ var Cal = (function(){
         + (one && can && n ? '<div class="cb"><button type="button" data-rg="' + esc(name) + '">' + esc(r ? r.text : "範囲を決める") + '</button>' + (r && one.date >= C.today ? '<button type="button" data-late="' + s.slot + '"' + (busy ? ' disabled' : '') + '>1日後ろへ</button>' : '') + '</div>' : '') + '</div>';
     });
     return h + '</div><button type="button" data-none' + (busy || a.every(function(x){ return x.set && !x.items.length; }) ? ' disabled' : '') + '>宿題なしにする</button>'
+      + (one && one.date <= C.today ? '<button type="button" data-see="' + one.date + '">この日の表を見る</button>' : '')
       + (one && one.date <= C.today ? '<button type="button" role="switch" data-skip aria-checked="' + one.skip + '"' + (busy ? ' disabled' : '') + '>チェックできなかった日<b>' + (one.skip ? '入' : '切') + '</b></button><p>入にすると、未提出や分析に数えません。宿題と記録は残ります。</p>' : '');
   }
   function draw(){
@@ -79,6 +80,7 @@ var Cal = (function(){
     }
     if(d.wd){ sel = C.days.filter(function(x){ return x.wd === d.wd && x.date >= C.today && !x.shut; }).map(function(x){ return x.date; }); return draw(); }
     if(busy) return;
+    if(d.see) return hooks.open(d.see);
     if(d.item){
       var slot = Number(d.item), off = b.getAttribute("aria-checked") === "true";
       return save(function(x){ var a = without(x, slot); return off ? a : a.concat([{slot:slot, name:d.name}]).sort(function(p, r){ return p.slot - r.slot; }); });

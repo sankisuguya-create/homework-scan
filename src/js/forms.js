@@ -112,7 +112,7 @@ var Forms = (function(){
     isoSig = sigOf(list);
     function flip(key){ var p = key.split(":"); return p[1] + ":" + p[0]; }
     isoView = Iso.mount(box, IsoDay.room({roster:rs, items:show.map(function(f){ return {slot:f.id, name:f.name, color:near(f)}; }),
-      state:function(no, id){ return isoState(byId(id), no); }}, Seats.list, !!IsoLook.now.flip), IsoLook.opt({
+      state:function(no, id){ return isoState(byId(id), no); }}, Seats.list, !!IsoLook.now.flip), IsoLook.room({
         tap:function(k){ return isoPress(flip(k), brush); }, hold:function(k){ return isoPress(flip(k), "na"); }}));
   }
   function sigOf(list){ return list.map(function(f){ return f.id + f.name + near(f); }).join("|") + "/" + rowsOf(list).map(function(r){ return r.no; }).join() + "/" + list.length; }
@@ -205,7 +205,7 @@ var Forms = (function(){
       + (front ? group("提出物の並べ方", seg("sort", [["due", "締切が近い順"], ["left", "残りが多い順"]], sortBy, "", "提出物の並べ方")) : '')
       + group("タグで絞る", seg("tag", [["", "すべて"]].concat(Domain.FORM_TAGS.map(function(t){ return [t, t]; })), tag, "", "タグで絞る"))
       + (front ? '<button class="fv-tag" data-fonly="1" aria-pressed="' + only + '">未提出のある児童だけ</button>' : '')
-      + (solid() ? '<p class="tv-note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先<br>マスを長く押すと「対象外」。' + (room() ? '' : '橋の題名を押すと中身を開く') + '</p>' + IsoLook.html(false) : '<p class="tv-note">題名を押すと、その提出物の中身を開きます。</p>')
+      + (solid() ? '<p class="tv-note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先<br>マスを長く押すと「対象外」。' + (room() ? '' : '橋の題名を押すと中身を開く') + '</p>' + IsoLook.html(room()) : '<p class="tv-note">題名を押すと、その提出物の中身を開きます。</p>')
       + CLOSE;
   }
   function stText(){

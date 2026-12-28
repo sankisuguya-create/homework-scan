@@ -411,6 +411,7 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
   .wide #isowrap{flex:1;min-height:0;display:flex;flex-direction:column}.wide #isowrap>.iso{min-height:0}.dayside{overflow-y:auto}
 }
 @media (max-width:900px){:is(.dayside,#fv-panel){scroll-margin-top:120px}.dayv.open{grid-template-columns:minmax(0,1fr)}.tslot{justify-content:flex-start}}
+.seatwhen{white-space:nowrap}.seatwhen.warn{background:var(--sus,#FFE9A8);color:#16213D;border-radius:8px;padding:4px 8px}
 .tv{--red:#A3262E;--blue:#1F6FC4;--green:#5FA052;--none:#16213D;--sus:#FFC20E;--pale:#E3E8F1;--mid:#8FA3C8;
   display:grid;grid-template-columns:minmax(0,1fr) 312px;gap:12px 24px;font-size:16px;line-height:1.4;
   background:rgba(255,255,255,.92);border-radius:24px;padding:16px;box-shadow:0 10px 30px rgba(22,33,61,.10)}
@@ -937,6 +938,7 @@ var Domain = (function(){
     "欠席":     ["日付", "番号"],
     "免除":     ["開始日", "終了日", "番号", "枠", "メモ"],
     "座席":     ["番号", "横", "縦"],
+    "座席の記録": ["決めた日時", "番号", "横", "縦", "もと"],
     "操作記録": ["時刻", "種類", "内容", "利用者"],
     "設定":     ["項目", "値"],
     "係":       ["メールアドレス", "いつまで", "メモ"],
@@ -983,7 +985,14 @@ var Domain = (function(){
       var k = key(c);
       put(/^\d+番?$/.test(k) ? parseInt(k, 10) : byName[k], x * 100, y * 100, c);
     }); });
-    return {seats:seats, unknown:unknown};
+    return {seats:seats, unknown:unknown, log:log.map(function(r){ return [r[0], toInt(r[2]), Math.round(Number(r[4])), Math.round(Number(r[5]))]; })};
+  }
+  function seatsOn(date, seats, log){
+    var i = -1;
+    if(!log.length) return {seats:seats, from:"", to:"", early:false};
+    log.forEach(function(r, n){ if(r.at.slice(0, 10) <= date) i = n; });
+    var early = i < 0, n = early ? 0 : i, last = n === log.length - 1;
+    return {seats:last && seats.length ? seats : log[n].seats, from:log[n].at.slice(0, 10), to:last ? "" : addDays(log[n + 1].at.slice(0, 10), -1), early:early};
   }
 
   function pad(n){ return (n < 10 ? "0" : "") + n; }
@@ -1461,7 +1470,7 @@ var Domain = (function(){
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,
-    parseSeats:parseSeats, FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, YEARLY:YEARLY, schemaOf:schemaOf, DEFAULT_ROWS:DEFAULT_ROWS
+    parseSeats:parseSeats, seatsOn:seatsOn, FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, YEARLY:YEARLY, schemaOf:schemaOf, DEFAULT_ROWS:DEFAULT_ROWS
   };
 })();
 </script>
@@ -1946,7 +1955,7 @@ var Helper = (function(){
     }
     box.innerHTML = '<div></div>';
     roomView = Iso.mount(box.firstChild, IsoDay.room({roster:S.roster.map(function(r){ return {no:r.no, name:disp[r.no] || ""}; }), items:S.items,
-      state:function(no, slot){ return roomState(no, slot, cells[no + ":" + slot] || "", !!abs[no]); }}, seatList, !!IsoLook.now.flip), IsoLook.opt({tap:press, hold:press}));
+      state:function(no, slot){ return roomState(no, slot, cells[no + ":" + slot] || "", !!abs[no]); }}, seatList, !!IsoLook.now.flip), IsoLook.room({tap:press, hold:press}));
   }
 
   function cellInner(state){
@@ -2813,7 +2822,7 @@ var Forms = (function(){
     isoSig = sigOf(list);
     function flip(key){ var p = key.split(":"); return p[1] + ":" + p[0]; }
     isoView = Iso.mount(box, IsoDay.room({roster:rs, items:show.map(function(f){ return {slot:f.id, name:f.name, color:near(f)}; }),
-      state:function(no, id){ return isoState(byId(id), no); }}, Seats.list, !!IsoLook.now.flip), IsoLook.opt({
+      state:function(no, id){ return isoState(byId(id), no); }}, Seats.list, !!IsoLook.now.flip), IsoLook.room({
         tap:function(k){ return isoPress(flip(k), brush); }, hold:function(k){ return isoPress(flip(k), "na"); }}));
   }
   function sigOf(list){ return list.map(function(f){ return f.id + f.name + near(f); }).join("|") + "/" + rowsOf(list).map(function(r){ return r.no; }).join() + "/" + list.length; }
@@ -2902,7 +2911,7 @@ var Forms = (function(){
       + (front ? group("提出物の並べ方", seg("sort", [["due", "締切が近い順"], ["left", "残りが多い順"]], sortBy, "", "提出物の並べ方")) : '')
       + group("タグで絞る", seg("tag", [["", "すべて"]].concat(Domain.FORM_TAGS.map(function(t){ return [t, t]; })), tag, "", "タグで絞る"))
       + (front ? '<button class="fv-tag" data-fonly="1" aria-pressed="' + only + '">未提出のある児童だけ</button>' : '')
-      + (solid() ? '<p class="tv-note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先<br>マスを長く押すと「対象外」。' + (room() ? '' : '橋の題名を押すと中身を開く') + '</p>' + IsoLook.html(false) : '<p class="tv-note">題名を押すと、その提出物の中身を開きます。</p>')
+      + (solid() ? '<p class="tv-note">赤＝締切を過ぎた　黄＝3日以内　青＝まだ先<br>マスを長く押すと「対象外」。' + (room() ? '' : '橋の題名を押すと中身を開く') + '</p>' + IsoLook.html(room()) : '<p class="tv-note">題名を押すと、その提出物の中身を開きます。</p>')
       + CLOSE;
   }
   function stText(){
@@ -3096,7 +3105,7 @@ var Forms = (function(){
 var Iso = (function(){
   var KEY = 47, Q = Math.PI / 180, HOLD = 450, DWELL = 110, uid = 0;
   var DOWN = [620, 46], UP = [330, 23], DIP = -.62;
-  var LOW = 58, TOP = 72, OUT = 30, LEG = 16, LEAST = 32;
+  var LOW = 58, TOP = 72, OUT = 30, LEG = 16, LEAST = 32, LOWEST = 14;
   var live = new Set(), raf = 0, last = 0;
   function calm(){ return window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches; }
   function safe(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return "&#" + c.charCodeAt(0) + ";"; }); }
@@ -3213,7 +3222,7 @@ var Iso = (function(){
     function fit(){
       if(!box.isConnected){ window.removeEventListener("resize", fit); return; }
       if(P.head){ slideFit(); return; }
-      var k = Math.max(44 / V.side, Math.min((box.clientWidth - 16) / B.w, roomH() / B.h));
+      var k = Math.max((opt.fit ? LOWEST : 44) / V.side, Math.min((box.clientWidth - 16) / B.w, roomH() / B.h));
       svg.style.width = Math.floor(B.w * k) + "px"; svg.style.height = Math.floor(B.h * k) + "px";
     }
     function headHtml(h, w){
@@ -3254,7 +3263,7 @@ var Iso = (function(){
       glide = null;
       if(window.ScrollTimeline && slope && most > 0) glide = svg.animate({transform:[shift(0), shift(most)]}, {timeline:new ScrollTimeline({source:box, axis:"block"}), fill:"both"});
     }
-    function roomH(){ return Math.max(420, window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) - 16); }
+    function roomH(){ return Math.max(opt.fit ? 200 : 420, window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) - (opt.fit ? 26 : 16)); }
     function slideFit(){
       var cw = box.clientWidth - 16, b = P.boards[0], H = roomH(), k = 46 / V.side;
       while(k * V.side > LEAST && need(k) > cw) k -= .25 / V.side;
@@ -3374,12 +3383,13 @@ var IsoLook = (function(){
     once:["表の形", [["table", "表"], ["iso", "立体"], ["room", "立体の座席"]]],
     look:["色", [["clay", "素焼き"], ["neon", "ネオン"]]],
     turn:["回す角度", [[0, "0度"], [15, "15度"], [30, "30度"], [45, "45度"]]],
+    rturn:["回す角度", [[0, "0度"], [15, "15度"], [30, "30度"], [45, "45度"]]],
     tilt:["見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
     still:["動き", [[0, "動く"], [1, "動かない"]]],
     fade:["済んだ所", [[1, "薄くする"], [0, "そのまま"]]],
     flip:["見る向き", [[0, "児童視点"], [1, "教師視点"]]]
   };
-  var now = {form:"table", once:"table", look:"clay", turn:15, tilt:50, still:0, fade:1, flip:0};
+  var now = {form:"table", once:"table", look:"clay", turn:15, rturn:0, tilt:50, still:0, fade:1, flip:0};
   function load(){
     try{
       var o = JSON.parse(localStorage.getItem("hs-iso")) || {};
@@ -3403,22 +3413,24 @@ var IsoLook = (function(){
     return '<div class="chips">' + LISTS[key][1].map(function(x, i){
       return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + (names ? names[i] : x[1]) + '</button>'; }).join("") + '</div>';
   }
-  function html(){
-    return ["look", "turn", "tilt", "still"].map(function(k){
+  function html(room){
+    return ["look", room ? "rturn" : "turn", "tilt", "still"].map(function(k){
       return '<div class="field" role="group" aria-label="' + LISTS[k][0] + '">' + LISTS[k][0] + picks(k) + '</div>'; }).join("");
   }
   function opt(o){ ["look", "turn", "tilt"].forEach(function(k){ o[k] = now[k]; }); o.still = !!now.still; return o; }
-  return {now:now, load:load, set:set, picks:picks, seat:seat, seatBtn:seatBtn, html:html, opt:opt};
+  function room(o){ opt(o); o.turn = now.rturn; o.fit = true; return o; }
+  return {now:now, load:load, set:set, picks:picks, seat:seat, seatBtn:seatBtn, html:html, opt:opt, room:room};
 })();
 
 var Seats = {
-  list:null, busy:null,
+  list:null, log:[], busy:null,
   load:function(){
-    if(!Seats.busy) var p = Seats.busy = call("apiSeats").then(function(r){ if(Seats.busy === p){ Seats.busy = null; Seats.list = r.seats; } }, function(err){ if(Seats.busy === p) Seats.busy = null; throw err; });
+    if(!Seats.busy) var p = Seats.busy = call("apiSeats").then(function(r){ if(Seats.busy === p){ Seats.busy = null; Seats.list = r.seats; Seats.log = r.log || []; } }, function(err){ if(Seats.busy === p) Seats.busy = null; throw err; });
     return Seats.busy;
   },
-  any:function(roster){ return roster.some(function(r){ return Seats.list.some(function(s){ return s[0] === r.no; }); }); },
-  reset:function(){ Seats.list = Seats.busy = null; }
+  on:function(date){ return Domain.seatsOn(date, Seats.list, Seats.log); },
+  any:function(roster, list){ return roster.some(function(r){ return (list || Seats.list).some(function(s){ return s[0] === r.no; }); }); },
+  reset:function(){ Seats.list = Seats.busy = null; Seats.log = []; }
 };
 
 var IsoDay = (function(){
@@ -3524,9 +3536,13 @@ var IsoDay = (function(){
       y1 = Math.max.apply(0, put.map(function(p){ return p.y; }));
       return {c:c, W:W, D:D, put:put, x0:x0, y0:y0, w:w, h:y1 - y0 + D + HEAD + 12};
     }
-    for(c = m.items.length || 1; c >= Math.min(2, m.items.length || 1); c--){ var t = plan(c); if(!best || Math.max(t.w, t.h * 1.5) < Math.max(best.w, best.h * 1.5) - 1) best = t; }
-    var W = best.W, D = best.D, put = best.put, x0 = best.x0, y0 = best.y0, w = best.w, h = best.h;
-    return function(){
+    return function(size, keySize){
+      best = null;
+      for(c = m.items.length || 1; c >= Math.min(2, m.items.length || 1); c--){
+        var t = plan(c); t.z = keySize ? keySize([{x:0, y:0, w:t.w, d:t.h}]) : -Math.max(t.w, t.h * 1.5);
+        if(!best || t.z > best.z + .2) best = t;
+      }
+      var W = best.W, D = best.D, put = best.put, x0 = best.x0, y0 = best.y0, w = best.w, h = best.h;
       return {boards:[{x:0, y:0, w:w, d:h, texts:[{x:w / 2, y:flip ? h - 20 : 21, z:18, t:"黒　板"}],
         strips:put.map(function(p){
           var x = p.x - x0 + 10, y = p.y - y0 + HEAD, nm = names[m.roster.indexOf(p.r)];
@@ -3700,6 +3716,7 @@ var Cal = (function(){
         + (one && can && n ? '<div class="cb"><button type="button" data-rg="' + esc(name) + '">' + esc(r ? r.text : "範囲を決める") + '</button>' + (r && one.date >= C.today ? '<button type="button" data-late="' + s.slot + '"' + (busy ? ' disabled' : '') + '>1日後ろへ</button>' : '') + '</div>' : '') + '</div>';
     });
     return h + '</div><button type="button" data-none' + (busy || a.every(function(x){ return x.set && !x.items.length; }) ? ' disabled' : '') + '>宿題なしにする</button>'
+      + (one && one.date <= C.today ? '<button type="button" data-see="' + one.date + '">この日の表を見る</button>' : '')
       + (one && one.date <= C.today ? '<button type="button" role="switch" data-skip aria-checked="' + one.skip + '"' + (busy ? ' disabled' : '') + '>チェックできなかった日<b>' + (one.skip ? '入' : '切') + '</b></button><p>入にすると、未提出や分析に数えません。宿題と記録は残ります。</p>' : '');
   }
   function draw(){
@@ -3733,6 +3750,7 @@ var Cal = (function(){
     }
     if(d.wd){ sel = C.days.filter(function(x){ return x.wd === d.wd && x.date >= C.today && !x.shut; }).map(function(x){ return x.date; }); return draw(); }
     if(busy) return;
+    if(d.see) return hooks.open(d.see);
     if(d.item){
       var slot = Number(d.item), off = b.getAttribute("aria-checked") === "true";
       return save(function(x){ var a = without(x, slot); return off ? a : a.concat([{slot:slot, name:d.name}]).sort(function(p, r){ return p.slot - r.slot; }); });
@@ -3840,7 +3858,7 @@ var Teacher = (function(){
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
     if(tab === "day"){ if(!D) return loadDay(date); frame(dayHtml(), dayBarHtml()); return isoShow(); }
     if(tab === "tidy") return showTerm("tidy");
-    if(tab === "cal"){ frame('<div id="calv"></div>'); return Cal.mount($("#calv", root), tcall, {changed:function(){ D = null; H1 = H2 = null; dropStats(); }}); }
+    if(tab === "cal"){ frame('<div id="calv"></div>'); return Cal.mount($("#calv", root), tcall, {changed:function(){ D = null; H1 = H2 = null; dropStats(); }, open:function(d){ tab = "day"; loadDay(d); }}); }
     if(tab === "forms"){
       frame('<div id="fv"></div>');
       return Forms.mount($("#fv", root), $(".tslot", root), function(err){ toast(errText(err), true); });
@@ -4117,7 +4135,7 @@ var Teacher = (function(){
   function dayViewHtml(some){
     var form = dayForm(), room = form === "room";
     return '<div class="field" role="group" aria-label="表の形">表の形' + IsoLook.picks("form") + '</div>'
-      + (form === "table" ? '<div class="field" role="group" aria-label="済んだ所">済んだ所' + IsoLook.picks("fade") + '</div>' : IsoLook.html())
+      + (form === "table" ? '<div class="field" role="group" aria-label="済んだ所">済んだ所' + IsoLook.picks("fade") + '</div>' : IsoLook.html(room))
       + (Past.year ? '' : '<p class="note">' + (form === "table" ? 'マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。' : '押すと○、もう一度で戻す。長く押すと △→忘→休。') + '押し終えて2秒たつと自動で保存します。</p>')
       + (room && some && !Past.year && Seats.list && Seats.list.length ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '')
       + DAY_CLOSE;
@@ -4168,8 +4186,8 @@ var Teacher = (function(){
     try{ r = Domain.parseSeats($("#seat-in", root).value, D.roster); }catch(e){ seatErr = errText(e); }
     if(r && !r.seats.length) seatErr = "席を読み取れませんでした。「席」シート全体か、席の表を貼ってください。";
     if(seatErr){ toast(seatErr, true); return; }
-    tcall("apiSaveSeats", r.seats).then(function(s){
-      Seats.list = s.seats; if(dayPanelNow() === "view") show(); else isoShow();
+    tcall("apiSaveSeats", r.seats, r.log).then(function(s){
+      Seats.list = s.seats; Seats.log = s.log || []; if(dayPanelNow() === "view") show(); else isoShow();
       toast(r.seats.length + "人の席を決めました" + (r.unknown.length ? "。名簿に無いので入れなかったマス：" + r.unknown.slice(0, 5).join("・") : ""));
     });
   }
@@ -4182,15 +4200,22 @@ var Teacher = (function(){
       Seats.load().then(function(){ if(tab === "day" && D){ if(dayPanelNow() === "view") show(); else isoShow(); } }, function(err){ if(!trouble(err)) toast(errText(err), true); });
       return;
     }
-    if(form === "room" && !Seats.any(D.roster)){ w.innerHTML = Past.year ? '<div class="empty-msg">この年度の席は残っていません。「表示」で、ほかの形を選んでください。</div>' : seatPasteHtml(); return; }
+    var on = form === "room" ? Seats.on(D.date) : null;
+    if(on && !Seats.any(D.roster, on.seats)){ w.innerHTML = Past.year ? '<div class="empty-msg">この年度の席は残っていません。「表示」で、ほかの形を選んでください。</div>' : seatPasteHtml(); return; }
     var room = form === "room";
-    w.innerHTML = (room ? '<div class="isobar"><div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div><span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span></div>' : '') + '<div id="iso"></div>';
+    w.innerHTML = (room ? '<div class="isobar"><div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div>' + seatWhen(on) + '<span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span></div>' : '') + '<div id="iso"></div>';
     isoMount();
+  }
+  function seatWhen(on){
+    function md(d){ return Number(d.slice(5, 7)) + "/" + Number(d.slice(8)); }
+    if(!on.from) return D.date < D.today || Past.year ? '<b class="seatwhen">' + (Past.year ? '年度の終わりの席' : '今の席（席替えの記録がありません）') + '</b>' : '';
+    return on.early ? '<b class="seatwhen warn">この日の席の記録がないので、' + md(on.from) + 'からの席</b>'
+      : '<b class="seatwhen">' + md(on.from) + '〜' + (on.to ? md(on.to) : '') + 'の席</b>';
   }
   function isoMount(){
     var model = {roster:D.roster, items:D.items.map(function(it){ return {slot:it.slot, name:it.name, color:D.slots[it.slot - 1].color}; }),
       state:function(no, slot){ return isoState(D.cells[no + ":" + slot]); }};
-    isoView = Iso.mount($("#iso", root), dayForm() === "room" ? IsoDay.room(model, Seats.list, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
+    isoView = Iso.mount($("#iso", root), dayForm() === "room" ? IsoDay.room(model, Seats.on(D.date).seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook[dayForm() === "room" ? "room" : "opt"]({
       tap:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, s === "on" || s === "rest" ? "" : "on"); return isoState(D.cells[id]); },
       hold:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, {doing:"forgot", forgot:"rest"}[s] || "doing"); return isoState(D.cells[id]); }
     }));

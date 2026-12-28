@@ -44,6 +44,7 @@ var Domain = (function(){
     "欠席":     ["日付", "番号"],
     "免除":     ["開始日", "終了日", "番号", "枠", "メモ"],
     "座席":     ["番号", "横", "縦"],
+    "座席の記録": ["決めた日時", "番号", "横", "縦", "もと"],
     "操作記録": ["時刻", "種類", "内容", "利用者"],
     "設定":     ["項目", "値"],
     "係":       ["メールアドレス", "いつまで", "メモ"],
@@ -90,7 +91,14 @@ var Domain = (function(){
       var k = key(c);
       put(/^\d+番?$/.test(k) ? parseInt(k, 10) : byName[k], x * 100, y * 100, c);
     }); });
-    return {seats:seats, unknown:unknown};
+    return {seats:seats, unknown:unknown, log:log.map(function(r){ return [r[0], toInt(r[2]), Math.round(Number(r[4])), Math.round(Number(r[5]))]; })};
+  }
+  function seatsOn(date, seats, log){
+    var i = -1;
+    if(!log.length) return {seats:seats, from:"", to:"", early:false};
+    log.forEach(function(r, n){ if(r.at.slice(0, 10) <= date) i = n; });
+    var early = i < 0, n = early ? 0 : i, last = n === log.length - 1;
+    return {seats:last && seats.length ? seats : log[n].seats, from:log[n].at.slice(0, 10), to:last ? "" : addDays(log[n + 1].at.slice(0, 10), -1), early:early};
   }
 
   function pad(n){ return (n < 10 ? "0" : "") + n; }
@@ -568,7 +576,7 @@ var Domain = (function(){
     MARKS:MARKS, GLYPH:GLYPH, GLYPH_R:GLYPH_R, OP:OP,
     ITEM_ICONS:ITEM_ICONS, ICON_LABEL:ICON_LABEL,
     ITEM_COLORS:ITEM_COLORS, COLOR_LABEL:COLOR_LABEL,
-    parseSeats:parseSeats, FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, YEARLY:YEARLY, schemaOf:schemaOf, DEFAULT_ROWS:DEFAULT_ROWS
+    parseSeats:parseSeats, seatsOn:seatsOn, FORM_TAGS:FORM_TAGS, SCHEMA:SCHEMA, YEARLY:YEARLY, schemaOf:schemaOf, DEFAULT_ROWS:DEFAULT_ROWS
   };
 })();
 
@@ -1464,13 +1472,22 @@ function apiTeacherDay(date, raw, lastRev){
   if(lastRev && d.rev === lastRev) return {v:API_VER, unchanged:true, rev:d.rev};
   return d;
 }
-function apiSeats(){ teacher(); return {v:API_VER, seats:readSeats()}; }
+function apiSeats(){ teacher(); return {v:API_VER, seats:readSeats(), log:readSeatLog()}; }
 function apiSeatsHelper(){ return helperShut(guard()) || {v:API_VER, seats:readSeats()}; }
 function readSeats(){
   return yearRows("座席").map(function(r){ return [Domain.toInt(r[0]), Number(r[1]), Number(r[2])]; })
     .filter(function(s){ return s[0] && isFinite(s[1]) && isFinite(s[2]); });
 }
-function apiSaveSeats(seats){
+function seatAt(s){ var m = /^(\d{4})\D(\d{1,2})\D(\d{1,2})(?:\D+(\d{1,2}):(\d{2}))?/.exec(String(s)); return m ? m[1] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[3]).slice(-2) + " " + ("0" + (m[4] || 0)).slice(-2) + ":" + (m[5] || "00") : ""; }
+function readSeatLog(){
+  var by = {}, lo = Domain.yearStart(today());
+  P.rows("座席の記録").forEach(function(r){
+    var at = seatAt(r[0]), s = [Domain.toInt(r[1]), Number(r[2]), Number(r[3])];
+    if(at && Domain.yearStart(at.slice(0, 10)) === lo && s[0] && isFinite(s[1]) && isFinite(s[2])) (by[at] = by[at] || []).push(s);
+  });
+  return Object.keys(by).sort().map(function(at){ return {at:at, seats:by[at]}; });
+}
+function apiSaveSeats(seats, log){
   teacher();
   var seen = {}, rows = (seats || []).map(function(s){
     var no = Domain.toInt(s && s[0]), x = Math.round(Number(s && s[1])), y = Math.round(Number(s && s[2]));
@@ -1480,7 +1497,20 @@ function apiSaveSeats(seats){
     return [no, x, y];
   });
   if(!rows.length) throw new Error("席に児童がいません。");
-  P.lock(function(){ P.replace("座席", rows); });
+  var add = (Array.isArray(log) ? log : []).slice(0, 6000).map(function(r){ return [seatAt(r && r[0]), Domain.toInt(r && r[1]), Math.round(Number(r && r[2])), Math.round(Number(r && r[3])), "席替え"]; })
+    .filter(function(r){ return r[0] && r[1] && isFinite(r[2]) && isFinite(r[3]); });
+  P.lock(function(){
+    var old = P.rows("座席の記録").slice(), years = {}, now = Domain.jstStamp(P.now()).slice(0, 16);
+    add.forEach(function(r){ years[Domain.yearStart(r[0].slice(0, 10))] = true; });
+    if(add.length) old = old.filter(function(r){ return r[4] === "手" || !years[Domain.yearStart(seatAt(r[0]).slice(0, 10))]; });
+    else{
+      add = rows.map(function(r){ return [now].concat(r, "手"); });
+      old = old.filter(function(r){ return !(r[4] === "手" && seatAt(r[0]) === now); });
+    }
+    var all = old.concat(add.map(function(r){ return [r[0].replace(/-/g, "/")].concat(r.slice(1)); }));
+    all.sort(function(a, b){ return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
+    P.replace("座席", rows); P.replace("座席の記録", all);
+  });
   return apiSeats();
 }
 function openDay(date, rule){

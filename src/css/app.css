@@ -459,3 +459,4 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
   .wide #isowrap{flex:1;min-height:0;display:flex;flex-direction:column}.wide #isowrap>.iso{min-height:0}.dayside{overflow-y:auto}
 }
 @media (max-width:900px){:is(.dayside,#fv-panel){scroll-margin-top:120px}.dayv.open{grid-template-columns:minmax(0,1fr)}.tslot{justify-content:flex-start}}
+.seatwhen{white-space:nowrap}.seatwhen.warn{background:var(--sus,#FFE9A8);color:#16213D;border-radius:8px;padding:4px 8px}

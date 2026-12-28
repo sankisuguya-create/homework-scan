@@ -321,7 +321,7 @@ var Helper = (function(){
     }
     box.innerHTML = '<div></div>';
     roomView = Iso.mount(box.firstChild, IsoDay.room({roster:S.roster.map(function(r){ return {no:r.no, name:disp[r.no] || ""}; }), items:S.items,
-      state:function(no, slot){ return roomState(no, slot, cells[no + ":" + slot] || "", !!abs[no]); }}, seatList, !!IsoLook.now.flip), IsoLook.opt({tap:press, hold:press}));
+      state:function(no, slot){ return roomState(no, slot, cells[no + ":" + slot] || "", !!abs[no]); }}, seatList, !!IsoLook.now.flip), IsoLook.room({tap:press, hold:press}));
   }
 
   function cellInner(state){

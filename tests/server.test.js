@@ -915,6 +915,19 @@ console.log("■ 立体の座席（番号と机の位置）");
   ok("同じ児童が2つの席にいたら断る", /1番/.test(throws(() => D.parseSeats("1\t2\n1", R)) || ""));
   ok("空の時は席なし", D.parseSeats("", R).seats.length === 0 && s.apiSeats().seats.length === 0);
   ok("保存して読み直すと同じ", JSON.stringify(s.apiSaveSeats(a.seats).seats) === "[[2,-40,0],[1,40,100]]" && JSON.stringify(s.apiSeats().seats) === "[[2,-40,0],[1,40,100]]");
+  {
+    const j = JSON.stringify, L = () => s.P.rows("座席の記録").map(r => r.join(" "));
+    ok("日時の無い席を入れると、いま決めた席として記録に1回分足す（押し直しは置き換え）", j(L()) === j(["2026/09/25 08:30 2 -40 0 手", "2026/09/25 08:30 1 40 100 手"]), L());
+    const r = s.apiSaveSeats(a.seats, a.log);
+    ok("「席」シートを貼ると、全部の回が決めた日時つきで残り、手で入れた席は消えない", r.log.map(x => x.at + "=" + x.seats.length).join() === "2026-04-08 08:30=2,2026-09-01 08:30=3,2026-09-25 08:30=2", r.log);
+    s.P.append("座席の記録", [["2025/06/01 08:30", 1, 5, 5, "席替え"]]);
+    ok("前の年度の席は、今年度に混ぜない", s.apiSeats().log.length === 3 && s.apiSaveSeats(a.seats, a.log).log.length === 3 && L()[0].startsWith("2025/06/01"));
+    const g = r.log, on = d => { const o = D.seatsOn(d, [[1, 9, 9]], g); return [o.from, o.to, o.early, j(o.seats) === "[[1,9,9]]"].join(); };
+    ok("その日の席：決めた日から、次に決めた日の前の日まで", on("2026-04-08") === "2026-04-08,2026-08-31,false,false" && on("2026-08-31") === on("2026-04-08") && on("2026-09-01") === "2026-09-01,2026-09-24,false,false", [on("2026-04-08"), on("2026-09-01")]);
+    ok("一番新しい回の間は、手で直した分も入っている、いまの席", on("2026-09-25") === "2026-09-25,,false,true" && on("2026-12-01") === on("2026-09-25"), on("2026-12-01"));
+    ok("記録より前の日は、一番古い席を出し、そう知らせる", on("2026-04-07") === "2026-04-08,2026-08-31,true,false", on("2026-04-07"));
+    ok("記録が無い時は、いまの席", j(D.seatsOn("2026-05-01", [[1, 9, 9]], [])) === j({seats:[[1, 9, 9]], from:"", to:"", early:false}));
+  }
   ok("壊れた席・重なる席・空は断り、前の席を残す", [[[1, "x", 0]], [[0, 1, 1]], [[1, 0, 0], [1, 9, 9]], [[1, 0, 0], [2, 0, 0]], [], null].every(x => throws(() => s.apiSaveSeats(x)) !== null) && s.apiSeats().seats.length === 2);
   s.P.replace("係", [["90000001@kyoiku.edu.nishi.or.jp", "2026-12-31", ""]]);
   s.EMAIL = "90000001@kyoiku.edu.nishi.or.jp";

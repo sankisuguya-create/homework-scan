@@ -120,7 +120,7 @@ var Teacher = (function(){
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
     if(tab === "day"){ if(!D) return loadDay(date); frame(dayHtml(), dayBarHtml()); return isoShow(); }
     if(tab === "tidy") return showTerm("tidy");
-    if(tab === "cal"){ frame('<div id="calv"></div>'); return Cal.mount($("#calv", root), tcall, {changed:function(){ D = null; H1 = H2 = null; dropStats(); }}); }
+    if(tab === "cal"){ frame('<div id="calv"></div>'); return Cal.mount($("#calv", root), tcall, {changed:function(){ D = null; H1 = H2 = null; dropStats(); }, open:function(d){ tab = "day"; loadDay(d); }}); }
     if(tab === "forms"){
       frame('<div id="fv"></div>');
       return Forms.mount($("#fv", root), $(".tslot", root), function(err){ toast(errText(err), true); });
@@ -425,7 +425,7 @@ var Teacher = (function(){
   function dayViewHtml(some){
     var form = dayForm(), room = form === "room";
     return '<div class="field" role="group" aria-label="表の形">表の形' + IsoLook.picks("form") + '</div>'
-      + (form === "table" ? '<div class="field" role="group" aria-label="済んだ所">済んだ所' + IsoLook.picks("fade") + '</div>' : IsoLook.html())
+      + (form === "table" ? '<div class="field" role="group" aria-label="済んだ所">済んだ所' + IsoLook.picks("fade") + '</div>' : IsoLook.html(room))
       + (Past.year ? '' : '<p class="note">' + (form === "table" ? 'マスを押すと 空白→○→休→忘→△→空白 と変わります（先生が修正した印として残ります）。' : '押すと○、もう一度で戻す。長く押すと △→忘→休。') + '押し終えて2秒たつと自動で保存します。</p>')
       + (room && some && !Past.year && Seats.list && Seats.list.length ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '')
       + DAY_CLOSE;
@@ -480,8 +480,8 @@ var Teacher = (function(){
     try{ r = Domain.parseSeats($("#seat-in", root).value, D.roster); }catch(e){ seatErr = errText(e); }
     if(r && !r.seats.length) seatErr = "席を読み取れませんでした。「席」シート全体か、席の表を貼ってください。";
     if(seatErr){ toast(seatErr, true); return; }
-    tcall("apiSaveSeats", r.seats).then(function(s){
-      Seats.list = s.seats; if(dayPanelNow() === "view") show(); else isoShow();
+    tcall("apiSaveSeats", r.seats, r.log).then(function(s){
+      Seats.list = s.seats; Seats.log = s.log || []; if(dayPanelNow() === "view") show(); else isoShow();
       toast(r.seats.length + "人の席を決めました" + (r.unknown.length ? "。名簿に無いので入れなかったマス：" + r.unknown.slice(0, 5).join("・") : ""));
     });
   }
@@ -494,16 +494,24 @@ var Teacher = (function(){
       Seats.load().then(function(){ if(tab === "day" && D){ if(dayPanelNow() === "view") show(); else isoShow(); } }, function(err){ if(!trouble(err)) toast(errText(err), true); });
       return;
     }
-    if(form === "room" && !Seats.any(D.roster)){ w.innerHTML = Past.year ? '<div class="empty-msg">この年度の席は残っていません。「表示」で、ほかの形を選んでください。</div>' : seatPasteHtml(); return; }
+    var on = form === "room" ? Seats.on(D.date) : null;
+    if(on && !Seats.any(D.roster, on.seats)){ w.innerHTML = Past.year ? '<div class="empty-msg">この年度の席は残っていません。「表示」で、ほかの形を選んでください。</div>' : seatPasteHtml(); return; }
     var room = form === "room";
-    w.innerHTML = (room ? '<div class="isobar"><div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div><span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span></div>' : '') + '<div id="iso"></div>';
+    w.innerHTML = (room ? '<div class="isobar"><div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div>' + seatWhen(on) + '<span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span></div>' : '') + '<div id="iso"></div>';
     isoMount();
+  }
+  /* いつの席で並べているか。席替えの記録がある時だけ出す */
+  function seatWhen(on){
+    function md(d){ return Number(d.slice(5, 7)) + "/" + Number(d.slice(8)); }
+    if(!on.from) return D.date < D.today || Past.year ? '<b class="seatwhen">' + (Past.year ? '年度の終わりの席' : '今の席（席替えの記録がありません）') + '</b>' : '';
+    return on.early ? '<b class="seatwhen warn">この日の席の記録がないので、' + md(on.from) + 'からの席</b>'
+      : '<b class="seatwhen">' + md(on.from) + '〜' + (on.to ? md(on.to) : '') + 'の席</b>';
   }
   /* 立体だけを描く。見る向きの切り替えでは、上の帯と画面の位置を動かさないよう、ここだけを描き直す */
   function isoMount(){
     var model = {roster:D.roster, items:D.items.map(function(it){ return {slot:it.slot, name:it.name, color:D.slots[it.slot - 1].color}; }),
       state:function(no, slot){ return isoState(D.cells[no + ":" + slot]); }};
-    isoView = Iso.mount($("#iso", root), dayForm() === "room" ? IsoDay.room(model, Seats.list, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook.opt({
+    isoView = Iso.mount($("#iso", root), dayForm() === "room" ? IsoDay.room(model, Seats.on(D.date).seats, !!IsoLook.now.flip) : IsoDay.list(model), IsoLook[dayForm() === "room" ? "room" : "opt"]({
       tap:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, s === "on" || s === "rest" ? "" : "on"); return isoState(D.cells[id]); },
       hold:function(id){ var s = (D.cells[id] || {}).state || ""; setCell(id, {doing:"forgot", forgot:"rest"}[s] || "doing"); return isoState(D.cells[id]); }
     }));

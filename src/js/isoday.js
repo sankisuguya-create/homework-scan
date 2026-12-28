@@ -5,12 +5,13 @@ var IsoLook = (function(){
     once:["表の形", [["table", "表"], ["iso", "立体"], ["room", "立体の座席"]]],
     look:["色", [["clay", "素焼き"], ["neon", "ネオン"]]],
     turn:["回す角度", [[0, "0度"], [15, "15度"], [30, "30度"], [45, "45度"]]],
+    rturn:["回す角度", [[0, "0度"], [15, "15度"], [30, "30度"], [45, "45度"]]],   /* 座席だけの角度。0度がいちばん大きく映る */
     tilt:["見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
     still:["動き", [[0, "動く"], [1, "動かない"]]],
     fade:["済んだ所", [[1, "薄くする"], [0, "そのまま"]]],
     flip:["見る向き", [[0, "児童視点"], [1, "教師視点"]]]   /* 児童＝黒板が奥／教師＝黒板が手前。よく切り替えるので、座席の上の帯に出す */
   };
-  var now = {form:"table", once:"table", look:"clay", turn:15, tilt:50, still:0, fade:1, flip:0};
+  var now = {form:"table", once:"table", look:"clay", turn:15, rturn:0, tilt:50, still:0, fade:1, flip:0};
   function load(){
     try{
       var o = JSON.parse(localStorage.getItem("hs-iso")) || {};
@@ -38,23 +39,26 @@ var IsoLook = (function(){
       return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + (names ? names[i] : x[1]) + '</button>'; }).join("") + '</div>';
   }
   /* 立体の見た目を選ぶ欄。右の「表示」の中に置く。座席の見る向きは、座席の上の帯に置く */
-  function html(){
-    return ["look", "turn", "tilt", "still"].map(function(k){
+  function html(room){
+    return ["look", room ? "rturn" : "turn", "tilt", "still"].map(function(k){
       return '<div class="field" role="group" aria-label="' + LISTS[k][0] + '">' + LISTS[k][0] + picks(k) + '</div>'; }).join("");
   }
   function opt(o){ ["look", "turn", "tilt"].forEach(function(k){ o[k] = now[k]; }); o.still = !!now.still; return o; }
-  return {now:now, load:load, set:set, picks:picks, seat:seat, seatBtn:seatBtn, html:html, opt:opt};
+  /* 座席：角度は座席だけの設定。どの角度でも、教室の全体が1画面に入る大きさまで縮める */
+  function room(o){ opt(o); o.turn = now.rturn; o.fit = true; return o; }
+  return {now:now, load:load, set:set, picks:picks, seat:seat, seatBtn:seatBtn, html:html, opt:opt, room:room};
 })();
 
 /* 席の並び（先生の画面）。「今日の表」と「一回切り」で共用し、座席の形を選んだ時に1回だけ読む。年度を替えたら捨てる */
 var Seats = {
-  list:null, busy:null,
+  list:null, log:[], busy:null,
   load:function(){
-    if(!Seats.busy) var p = Seats.busy = call("apiSeats").then(function(r){ if(Seats.busy === p){ Seats.busy = null; Seats.list = r.seats; } }, function(err){ if(Seats.busy === p) Seats.busy = null; throw err; });
+    if(!Seats.busy) var p = Seats.busy = call("apiSeats").then(function(r){ if(Seats.busy === p){ Seats.busy = null; Seats.list = r.seats; Seats.log = r.log || []; } }, function(err){ if(Seats.busy === p) Seats.busy = null; throw err; });
     return Seats.busy;
   },
-  any:function(roster){ return roster.some(function(r){ return Seats.list.some(function(s){ return s[0] === r.no; }); }); },
-  reset:function(){ Seats.list = Seats.busy = null; }
+  on:function(date){ return Domain.seatsOn(date, Seats.list, Seats.log); },
+  any:function(roster, list){ return roster.some(function(r){ return (list || Seats.list).some(function(s){ return s[0] === r.no; }); }); },
+  reset:function(){ Seats.list = Seats.busy = null; Seats.log = []; }
 };
 
 /* 「この日の表」を立体で並べる置き方。描くのは iso.js、どの印にするかは teacher.js。
@@ -179,10 +183,14 @@ var IsoDay = (function(){
       y1 = Math.max.apply(0, put.map(function(p){ return p.y; }));
       return {c:c, W:W, D:D, put:put, x0:x0, y0:y0, w:w, h:y1 - y0 + D + HEAD + 12};
     }
-    /* 横長の画面にいちばん大きく入る段の分け方を選ぶ。キーを折ると板が机の形に近づき、間隔を保ったまま全体が縮む */
-    for(c = m.items.length || 1; c >= Math.min(2, m.items.length || 1); c--){ var t = plan(c); if(!best || Math.max(t.w, t.h * 1.5) < Math.max(best.w, best.h * 1.5) - 1) best = t; }
-    var W = best.W, D = best.D, put = best.put, x0 = best.x0, y0 = best.y0, w = best.w, h = best.h;
-    return function(){
+    /* いちばん大きく映る段の分け方を選ぶ。キーを折ると板が机の形に近づき、間隔を保ったまま全体が縮む */
+    return function(size, keySize){
+      best = null;
+      for(c = m.items.length || 1; c >= Math.min(2, m.items.length || 1); c--){
+        var t = plan(c); t.z = keySize ? keySize([{x:0, y:0, w:t.w, d:t.h}]) : -Math.max(t.w, t.h * 1.5);
+        if(!best || t.z > best.z + .2) best = t;
+      }
+      var W = best.W, D = best.D, put = best.put, x0 = best.x0, y0 = best.y0, w = best.w, h = best.h;
       return {boards:[{x:0, y:0, w:w, d:h, texts:[{x:w / 2, y:flip ? h - 20 : 21, z:18, t:"黒　板"}],
         strips:put.map(function(p){
           var x = p.x - x0 + 10, y = p.y - y0 + HEAD, nm = names[m.roster.indexOf(p.r)];

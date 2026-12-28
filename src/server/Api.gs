@@ -665,14 +665,25 @@ function apiTeacherDay(date, raw, lastRev){
 }
 /* 立体の座席の並び。座席の形を選んだ時だけ読む（ほかの画面の読み込みを重くしない）。
    持つのは番号と机の位置だけ */
-function apiSeats(){ teacher(); return {v:API_VER, seats:readSeats()}; }
+function apiSeats(){ teacher(); return {v:API_VER, seats:readSeats(), log:readSeatLog()}; }
 /* 係の画面で座席表を出した時だけ読む。閉室中は返さない（apiToday と同じ関門）。返すのは番号と机の位置だけで、氏名は apiToday の決まりに従う */
 function apiSeatsHelper(){ return helperShut(guard()) || {v:API_VER, seats:readSeats()}; }
 function readSeats(){
   return yearRows("座席").map(function(r){ return [Domain.toInt(r[0]), Number(r[1]), Number(r[2])]; })
     .filter(function(s){ return s[0] && isFinite(s[1]) && isFinite(s[2]); });
 }
-function apiSaveSeats(seats){
+/* 席替えの回を、古い順に。番号は年度で別の子になるので、その年度の分だけ */
+function seatAt(s){ var m = /^(\d{4})\D(\d{1,2})\D(\d{1,2})(?:\D+(\d{1,2}):(\d{2}))?/.exec(String(s)); return m ? m[1] + "-" + ("0" + m[2]).slice(-2) + "-" + ("0" + m[3]).slice(-2) + " " + ("0" + (m[4] || 0)).slice(-2) + ":" + (m[5] || "00") : ""; }
+function readSeatLog(){
+  var by = {}, lo = Domain.yearStart(today());
+  P.rows("座席の記録").forEach(function(r){
+    var at = seatAt(r[0]), s = [Domain.toInt(r[1]), Number(r[2]), Number(r[3])];
+    if(at && Domain.yearStart(at.slice(0, 10)) === lo && s[0] && isFinite(s[1]) && isFinite(s[2])) (by[at] = by[at] || []).push(s);
+  });
+  return Object.keys(by).sort().map(function(at){ return {at:at, seats:by[at]}; });
+}
+/* log＝貼った「席」シートの全部の回 [[決めた日時, 番号, 横, 縦]]。あれば記録をそれに合わせ、無ければ、いま入れた席を1回分として足す */
+function apiSaveSeats(seats, log){
   teacher();
   var seen = {}, rows = (seats || []).map(function(s){
     var no = Domain.toInt(s && s[0]), x = Math.round(Number(s && s[1])), y = Math.round(Number(s && s[2]));
@@ -682,7 +693,20 @@ function apiSaveSeats(seats){
     return [no, x, y];
   });
   if(!rows.length) throw new Error("席に児童がいません。");
-  P.lock(function(){ P.replace("座席", rows); });
+  var add = (Array.isArray(log) ? log : []).slice(0, 6000).map(function(r){ return [seatAt(r && r[0]), Domain.toInt(r && r[1]), Math.round(Number(r && r[2])), Math.round(Number(r && r[3])), "席替え"]; })
+    .filter(function(r){ return r[0] && r[1] && isFinite(r[2]) && isFinite(r[3]); });
+  P.lock(function(){
+    var old = P.rows("座席の記録").slice(), years = {}, now = Domain.jstStamp(P.now()).slice(0, 16);
+    add.forEach(function(r){ years[Domain.yearStart(r[0].slice(0, 10))] = true; });
+    if(add.length) old = old.filter(function(r){ return r[4] === "手" || !years[Domain.yearStart(seatAt(r[0]).slice(0, 10))]; });
+    else{
+      add = rows.map(function(r){ return [now].concat(r, "手"); });
+      old = old.filter(function(r){ return !(r[4] === "手" && seatAt(r[0]) === now); });
+    }
+    var all = old.concat(add.map(function(r){ return [r[0].replace(/-/g, "/")].concat(r.slice(1)); }));   /* 日時の書き方は「席」シートと同じ */
+    all.sort(function(a, b){ return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0; });
+    P.replace("座席", rows); P.replace("座席の記録", all);
+  });
   return apiSeats();
 }
 /* date か、その後で最初の登校日。土日・祝日・長い休みをとばす（宿題の範囲を割り当てる日と同じ決まり） */
