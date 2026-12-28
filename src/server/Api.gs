@@ -678,14 +678,14 @@ function readRanges(raw){
 }
 function readRangeRows(){
   return P.rows("範囲").map(function(r){
-    return {date:Domain.asDate(r[0]), name:String(r[1] || "").trim(), a:Domain.toInt(r[2]), b:Domain.toInt(r[3]), unit:String(r[4] || "").trim()};
+    return {date:Domain.asDate(r[0]), name:String(r[1] || "").trim(), a:Domain.toInt(r[2]), b:Domain.toInt(r[3]), unit:String(r[4] || "").trim(), page:Domain.toInt(r[5]) || 0, seq:Domain.toInt(r[6]) || 0};
   }).filter(function(r){ return r.date && r.name && r.a && r.b; });
 }
 function readPlans(raw){
   return P.cachedRows("範囲の計画", function(){
     var by = {};
     P.rows("範囲の計画").forEach(function(r){
-      by[String(r[0]).trim()] = {unit:String(r[1] || "").trim(), per:Domain.toInt(r[2]) || 0, goal:Domain.asDate(r[3]) || ""};
+      by[String(r[0]).trim()] = {unit:String(r[1] || "").trim(), per:Domain.toInt(r[2]) || 0, goal:Domain.asDate(r[3]) || "", rep:Domain.toInt(r[4]) || 0, to:Domain.toInt(r[5]) || 0};
     });
     return by;
   }, raw);
@@ -705,7 +705,9 @@ function dayRanges(date, days, raw){
     var mine = rows.filter(function(r){ return r.name === name && r.date >= date; }).sort(function(x, y){ return x.date < y.date ? -1 : 1; });
     if(!mine.length) return;
     var now = mine[0].date === date ? mine[0] : null, goal = (plans[name] || {}).goal;
-    out[name] = {text:Domain.rangeText(now), left:mine.length, sum:mine.reduce(function(n, r){ return n + r.b - r.a + 1; }, 0),
+    var span = Domain.rangeRep(name) && now && Domain.rangeSpans(rows.filter(function(r){ return r.name === name; })).filter(function(s){ return s.dates.indexOf(date) >= 0; })[0];
+    out[name] = {text:Domain.rangeText(now), nth:span ? span.dates.indexOf(date) + 1 : 0, of:span ? span.dates.length : 0, left:mine.length,
+                 sum:Domain.rangeRep(name) ? 0 : mine.reduce(function(n, r){ return n + r.b - r.a + 1; }, 0),
                  unit:mine[0].unit, end:mine[mine.length - 1].date, goal: goal && goal >= date ? goal : "",
                  late: goal && goal >= date ? mine.filter(function(r){ return r.date > goal; }).length : 0};
   });
@@ -714,7 +716,7 @@ function dayRanges(date, days, raw){
 /* その冊子の行だけを入れ替える。P.lock の中で呼ぶ */
 function putRanges(name, rows){
   var keep = P.rows("範囲").filter(function(r){ return r[0] !== "" && String(r[1]).trim() !== name; });
-  P.replace("範囲", keep.concat(rows.map(function(r){ return [r.date, name, r.a, r.b, r.unit]; })));
+  P.replace("範囲", keep.concat(rows.map(function(r){ return [r.date, name, r.a, r.b, r.unit, r.page || "", r.seq || ""]; })));
 }
 /* 品目を決め直した時：外した冊子の範囲は次の日へ送り、戻した冊子の範囲は早める（範囲を失わない） */
 function rangeFollow(date, had, items){
@@ -734,7 +736,9 @@ function apiRanges(raw){
   return {v:API_VER, today:d0, first:openDay(Domain.addDays(openDay(d0, rule), 1), rule), units:Domain.RANGE_UNITS,
     books:Domain.RANGED.map(function(name){
       var p = plans[name] || {}, mine = rows.filter(function(r){ return r.name === name; }), slot = slots.filter(function(s){ return s.name === name; })[0];
-      return {name:name, color:(slot || {}).color || "", unit:p.unit || Domain.RANGE_UNITS[0], per:p.per || 0, goal:p.goal || "",
+      var rep = Domain.rangeRep(name);
+      return {name:name, color:(slot || {}).color || "", rep:rep ? p.rep || 3 : 0, unit:rep ? "番" : p.unit || Domain.RANGE_UNITS[0], per:p.per || (rep ? 10 : 0), to:rep ? p.to || 20 : 0, goal:p.goal || "",
+              spans:rep ? Domain.rangeSpans(mine).filter(function(s){ return s.dates[s.dates.length - 1] >= d0; }) : [],
               done:mine.filter(function(r){ return r.date < d0; }).reduce(function(m, r){ return Math.max(m, r.b); }, 0),
               rows:mine.filter(function(r){ return r.date >= d0; }).sort(function(x, y){ return x.date < y.date ? -1 : 1; }),
               days:rangeDays(name, d0, days, rule)};
@@ -746,20 +750,23 @@ function apiRangeSave(x){
   teacher();
   x = x || {};
   var name = rangeBook(x.name), start = Domain.asDate(x.start), a = Domain.toInt(x.from), b = Domain.toInt(x.to), per = Domain.toInt(x.per),
-      goal = Domain.asDate(x.goal) || "", unit = Domain.RANGE_UNITS.indexOf(x.unit) >= 0 ? x.unit : Domain.RANGE_UNITS[0], clear = x.from === "" || x.from == null;
+      goal = Domain.asDate(x.goal) || "", unit = Domain.RANGE_UNITS.indexOf(x.unit) >= 0 ? x.unit : Domain.RANGE_UNITS[0], clear = x.from === "" || x.from == null,
+      many = Domain.rangeRep(name), rep = many ? Domain.toInt(x.rep) : 1, sheets = many ? Domain.toInt(x.sheets) : 1;
+  if(many) unit = "番";
   if(!start || start < today()) throw new Error("最初の日は、きょうか、きょうより後にしてください。");
   if(!clear && (!a || !b || !per || a < 1 || b < a || per < 1 || b > 999)) throw new Error("始め・終わり・1日の量を、数で入れてください。");
+  if(!clear && (!sheets || sheets < 1 || sheets > 60 || !rep || rep < 1 || rep > 20)) throw new Error("何ページ分かと、くり返す日数を、数で入れてください。");
   P.lock(function(){
     var rows = readRangeRows().filter(function(r){ return r.name === name && r.date < start; });
     if(!clear){
-      var f = Domain.rangeFill(rangeDays(name, start, readDaysRows(), readSettings().open), a, b, per, unit);
-      if(f.rest) throw new Error("今年度のうちに終わりません。あと" + f.rest + unit + "残ります。1日の量を増やしてください。");
+      var f = Domain.rangeFill(rangeDays(name, start, readDaysRows(), readSettings().open), {a:a, b:b, per:per, unit:unit, rep:rep, sheets:sheets, seq:many ? rows.reduce(function(m, r){ return Math.max(m, r.seq); }, 0) + 1 : 0});
+      if(f.rest) throw new Error("今年度のうちに終わりません。" + f.rest + "日分が残ります。");
       rows = rows.concat(f.rows);
     }
     putRanges(name, rows);
     var was = readPlans(true)[name] || {};
     P.replace("範囲の計画", P.rows("範囲の計画").filter(function(r){ return r[0] !== "" && String(r[0]).trim() !== name; })
-      .concat([[name, clear ? was.unit || unit : unit, clear ? was.per || "" : per, clear ? "" : goal]]));
+      .concat([[name, clear ? was.unit || unit : unit, clear ? was.per || "" : per, clear ? "" : goal, clear ? was.rep || "" : many ? rep : "", clear ? was.to || "" : many ? b : ""]]));
   });
   return apiRanges();
 }
@@ -771,6 +778,27 @@ function apiRangeShift(name, date, by){
   P.lock(function(){
     var all = readRangeRows().filter(function(r){ return r.name === name; });
     putRanges(name, by > 0 ? Domain.rangePush(all, rangeDays(name, date, readDaysRows(), readSettings().open), date) : Domain.rangePull(all, date));
+  });
+  return apiRanges();
+}
+/* 漢字ドリル：同じ所をくり返す日数を、1日ふやす（by＝1）・へらす（by＝-1） */
+function apiRangeStretch(name, date, by){
+  teacher();
+  rangeBook(name); date = Domain.asDate(date);
+  if(!date || date < today()) throw new Error("きょうより前の範囲は動かせません。");
+  P.lock(function(){
+    var all = readRangeRows().filter(function(r){ return r.name === name; });
+    putRanges(name, Domain.rangeStretch(all, rangeDays(name, today(), readDaysRows(), readSettings().open), date, by > 0 ? 1 : -1));
+  });
+  return apiRanges();
+}
+/* 漢字ドリル：練習の seq 枚目の、ページ番号を入れる（後からでよい。空なら消す）。日程は変わらない */
+function apiRangePage(name, seq, page){
+  teacher();
+  rangeBook(name); seq = Domain.toInt(seq); var n = String(page == null ? "" : page).trim() === "" ? 0 : Domain.toInt(String(page).normalize("NFKC"));
+  if(!seq || n == null || n < 0 || n > 999) throw new Error("ページを、数で入れてください。");
+  P.lock(function(){
+    putRanges(name, readRangeRows().filter(function(r){ return r.name === name; }).map(function(r){ if(r.seq === seq) r.page = n; return r; }));
   });
   return apiRanges();
 }

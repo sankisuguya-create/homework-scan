@@ -32,6 +32,15 @@
 .rglist li button{padding:0;font-size:16px;font-weight:400}
 .rglist .d{white-space:nowrap}.rglist .d small{display:block}
 .rglist b{font-size:20px;white-space:nowrap}
+.rgchip small{display:block;font-size:14px;font-weight:400}
+.rglist .spans li{grid-template-columns:1fr 44px 44px 44px;gap:4px;padding:4px 4px 4px 12px}
+.rglist .spans li button{font-size:22px;font-weight:700}
+.rglist .spans li b{text-align:center}
+.rglist .spans .d{font-weight:700;font-size:20px}.rglist .spans .d small{font-size:16px;font-weight:400}
+.rglist .now{box-shadow:inset 6px 0 0 #1D4ED8}
+.rglist .spans .pg{display:block;background:none;padding:8px 0 0}
+.rg .pg label{display:flex;align-items:center;gap:8px;font-size:16px}
+.rg .pg input{height:44px;box-sizing:border-box;width:80px;padding:0 12px;border:1.5px solid #6B7690;border-radius:12px;font-family:inherit;font-weight:700;font-size:20px;color:inherit;background:#fff}
 .rg .quiet{font-weight:400;font-size:16px;justify-self:start}
 .rgbody .row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:16px}
 .rgbody .row i{font-style:normal;margin:0 -8px 12px}

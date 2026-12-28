@@ -950,9 +950,26 @@ console.log("■ 欠席は、変えた人だけを書く");
   s.apiSetAbsent(d, [5], [3, 5]); ok("外した人だけが消える", at() === "5,18", at());
   s.apiSetAbsent(d, [7]); ok("前の版の画面（was なし）は、今までどおり一覧にそろえる", at() === "7", at());
 }
+console.log("■ 漢字ドリルの範囲（同じ所を何日かくり返す）");
+{
+  const s = load(), K = "漢字ドリル"; s.P._reset(); s.P._setNow(Date.parse("2026-10-29T03:00:00Z"));
+  const see = () => s.apiRanges().books[0].spans.map(x => (x.r.page || "-") + "/" + x.r.a + "-" + x.r.b + "x" + x.dates.length + "@" + x.dates[0].slice(5)).join(" "), days = () => s.P.rows("範囲").length;
+  s.apiRangeSave({name:K, start:"2026-10-30", from:1, to:20, per:10, rep:3, sheets:2, unit:"ページ"});
+  ok("1〜10番を3日、11〜20番を3日。ページは未定のまま", see() === "-/1-10x3@10-30 -/11-20x3@11-05 -/1-10x3@11-10 -/11-20x3@11-13", see());
+  let r = s.apiTeacherDay("2026-11-02").ranges[K]; ok("何日目かが分かる", r.text === "1〜10番" && r.nth === 2 && r.of === 3 && r.sum === 0, r);
+  s.apiRangeStretch(K, "2026-11-04", 1); s.apiRangeStretch(K, "2026-11-05", 1); ok("＋で3日を5日にのばすと、後の分が動く", see() === "-/1-10x5@10-30 -/11-20x3@11-09 -/1-10x3@11-12 -/11-20x3@11-17", see());
+  s.apiRangeStretch(K, "2026-11-06", -1); ok("−で1日へらす", see().startsWith("-/1-10x4@10-30 -/11-20x3@11-06") && days() === 13, see());
+  s.apiRangePage(K, 1, "１２"); ok("ページは後から入れられ、同じ練習の両方に付く。日程は動かない", see().startsWith("12/1-10x4@10-30 12/11-20x3@11-06 -/1-10x3@11-11") && s.apiTeacherDay("2026-11-02").ranges[K].text === "12ページ　1〜10番", see());
+  s.apiSaveDay("2026-10-30", [{slot:3, name:"連絡帳"}]); ok("品目から外した日は送られ、ページも日数も残る", see().startsWith("12/1-10x4@11-02 12/11-20x3@11-09"), see());
+  s.apiSaveDay("2026-10-30", [{slot:1, name:K}]);
+  s.apiRangePage(K, 1, ""); ok("ページは消せる", see().startsWith("-/1-10x4@10-30"), see());
+  for(let i = 0; i < 6; i++) s.apiRangeStretch(K, s.apiRanges().books[0].spans[0].dates[0], -1); ok("1日より少なくはならない", see().startsWith("-/1-10x1@10-30"), see());
+  s.apiRangeSave({name:K, start:"2026-10-30", from:1, to:20, per:20, rep:3, sheets:2}); ok("1回で20番まで出しても、次のページとは別に数える", see() === "-/1-20x3@10-30 -/1-20x3@11-05", see());
+  ok("誤りは断る", !!throws(() => s.apiRangeSave({name:K, start:"2026-10-30", from:1, to:20, per:10, rep:0, sheets:1})) && !!throws(() => s.apiRangePage(K, 1, "あ")) && see() === "-/1-20x3@10-30 -/1-20x3@11-05");
+}
 console.log("■ 宿題の範囲");
 {
-  const s = load(), K = "漢字ドリル"; s.P._reset(); s.P._setNow(Date.parse("2026-10-29T03:00:00Z"));   /* 木曜。11/3（火）は祝日 */
+  const s = load(), K = "計算ドリル"; s.P._reset(); s.P._setNow(Date.parse("2026-10-29T03:00:00Z"));   /* 木曜。11/3（火）は祝日 */
   const see = () => s.P.rows("範囲").filter(r => r[1] === K).map(r => r[0].slice(5) + ":" + r[2] + "-" + r[3]).join(" ");
   const x = (o) => s.apiRangeSave(Object.assign({name:K, start:"2026-10-30", from:12, to:18, per:2, unit:"ページ", goal:"2026-11-04"}, o));
   x({}); ok("土日と祝日をとばして割り振り、最後は残りの量だけ", see() === "10-30:12-13 11-02:14-15 11-04:16-17 11-05:18-18", see());
@@ -964,7 +981,7 @@ console.log("■ 宿題の範囲");
   s.apiSaveDay("2026-10-30", [{slot:3, name:"連絡帳"}, {slot:1, name:K}]); ok("戻すと、元に戻る", see() === "10-30:12-13 11-02:14-15 11-04:16-17 11-05:18-18", see());
   const was = see(); s.apiSaveDay("2026-10-30", [{slot:1, name:K}]); ok("出すまま決定しても、範囲は動かない", see() === was, see());
   x({start:"2026-11-04", from:30, to:33, per:2}); ok("途中の日から決め直すと、それより前は残る", see() === "10-30:12-13 11-02:14-15 11-04:30-31 11-05:32-33", see());
-  ok("計算ドリルの範囲とは混ざらない。出さないと決めた日は、とばして割り振る", (s.apiRangeSave({name:"計算ドリル", start:"2026-10-30", from:1, to:2, per:1, unit:"番"}), see() === "10-30:12-13 11-02:14-15 11-04:30-31 11-05:32-33") && s.apiTeacherDay("2026-11-02").ranges["計算ドリル"].text === "1番");
+  ok("漢字ドリルの範囲とは混ざらない。出さないと決めた日は、とばして割り振る", (s.apiRangeSave({name:"漢字ドリル", start:"2026-10-30", from:1, to:2, per:1, rep:1, sheets:1}), see() === "10-30:12-13 11-02:14-15 11-04:30-31 11-05:32-33") && s.apiTeacherDay("2026-11-02").ranges["漢字ドリル"].text === "1番");
   ok("入れ方の誤りは、何も変えずに断る", !!throws(() => x({to:3})) && !!throws(() => x({start:"2026-10-01"})) && !!throws(() => x({name:"連絡帳"})) && !!throws(() => x({to:999, per:1})) && see().startsWith("10-30:12-13"));
   s.apiRangeSave({name:K, start:"2026-10-29", from:""}); ok("これからの範囲を消す", see() === "" && s.P.rows("範囲").length === 2, see());
   s.P._setNow(Date.parse("2026-11-02T03:00:00Z")); const h = s.apiTeacherHome(false);
