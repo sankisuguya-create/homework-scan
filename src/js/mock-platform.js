@@ -63,6 +63,7 @@ var P = (function(){
 
   var api = {
     preload: function(){},
+    forget: function(){ db.cache = {}; save(); },
     has: function(n){ return !!db.tables[n]; },
     years: function(){ return Object.keys(db.tables).map(function(n){ var m = /^名簿_(\d{4})$/.exec(n); return m ? Number(m[1]) : 0; }).filter(Boolean).sort(function(a, b){ return b - a; }); },
     cachedRows: function(n, reader, raw){
@@ -80,6 +81,7 @@ var P = (function(){
       idx.forEach(function(i){ out[i] = t[i] ? t[i].slice() : null; });
       return out;
     },
+    since: function(n, from){ var t = table(n); return {n:t.length, rows:copy(t.slice(from))}; },
     tail: function(n, c){ var t = table(n); return copy(t.slice(Math.max(0, t.length - c))); },
     /* 実機どおり: メモ配列は rows() の返り値そのものなので、渡された配列を
        消してから読む順番にすると、rows() を渡した呼び出し側の中身まで消える。

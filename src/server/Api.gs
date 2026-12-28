@@ -88,14 +88,15 @@ function readRoster(raw){
    （新しい名簿に貼り替えたあと、前の年度の転出が別の子に付かない） */
 function readMoves(raw){
   var lo = Domain.yearStart(today()), by = {};
-  P.cachedRows("転入転出", function(){
-    return yearRows("転入転出").map(function(r){
-      return {no:Domain.toInt(r[0]), in:Domain.asDate(r[1]), out:Domain.asDate(r[2])};
-    }).filter(function(m){ return m.no; });
-  }, raw || PAST).forEach(function(m){
+  P.cachedRows("転入転出", readMoveRows, raw || PAST).forEach(function(m){
     by[m.no] = {in: m.in >= lo ? m.in : "", out: m.out >= lo ? m.out : ""};
   });
   return by;
+}
+function readMoveRows(){
+  return yearRows("転入転出").map(function(r){
+    return {no:Domain.toInt(r[0]), in:Domain.asDate(r[1]), out:Domain.asDate(r[2])};
+  }).filter(function(m){ return m.no; });
 }
 /* その日に学級にいる児童だけにする。名簿を画面に出す・数えるときは、必ずこれを通す */
 function rosterOn(roster, date){
@@ -152,8 +153,9 @@ function readDaysRows(){
 }
 /* チェックできなかった日：{日付:true}。集計・一覧は、countDays でその日を除いてから数える */
 function readSkips(raw){
-  return P.cachedRows("未チェック", function(){ var by = {}; P.rows("未チェック").forEach(function(r){ var d = Domain.asDate(r[0]); if(d) by[d] = true; }); return by; }, raw);
+  return P.cachedRows("未チェック", readSkipRows, raw);
 }
+function readSkipRows(){ var by = {}; P.rows("未チェック").forEach(function(r){ var d = Domain.asDate(r[0]); if(d) by[d] = true; }); return by; }
 function countDays(){
   var days = readDays(), skip = readSkips(), out = {};
   Object.keys(days).forEach(function(d){ if(!skip[d]) out[d] = days[d]; });
@@ -212,7 +214,37 @@ function eventsOf(entries){
   });
   return evs;
 }
+/* きょうの行だけを1回で読む。{n: 全部の行の数, at: {添字: 行}}
+   記録は下に足すだけなので、きょうの行は、きょう最初に足した行より上には無い。その場所を覚えておき、そこから下だけを読む
+   （何年分たまっても、15秒ごとの確認と印の保存が重くならない）。
+   シートを手で直して場所がずれた時は、1つ上の行がきょうの行・その場所の行がきょうでない・行が減った、のどれかで気づき、日付の列を読み直す */
+function todayKey(){ return "rec0:" + today(); }
+function todayRecs(){
+  var d0 = today(), key = todayKey(), hit = null, at = null, n = 0;
+  function take(first){
+    var up = first > 0 ? 1 : 0, got = P.since("記録", first - up), on = function(i){ return got.rows[i] && Domain.asDate(got.rows[i][0]) === d0; };
+    n = got.n;
+    if(up && (!got.rows.length || on(0))) return false;
+    if(got.rows.length > up && !on(up)) return false;
+    at = {};
+    got.rows.forEach(function(r, i){ if(on(i)) at[first - up + i] = r; });
+    return true;
+  }
+  try{ hit = /^(\d+)\|(\d+)$/.exec(P.cacheGet(key) || ""); }catch(err){}
+  if(hit && take(Number(hit[1])) && n >= Number(hit[2])) return {n:n, at:at};
+  var head = P.cols("記録", 2), first = 0;
+  while(first < head.length && Domain.asDate(head[first][0]) !== d0) first++;
+  try{ P.cachePut(key, first + "|" + head.length, 21600); }catch(err){}
+  at = {};
+  var want = [];
+  for(var i = first; i < head.length; i++) if(Domain.asDate(head[i][0]) === d0) want.push(i);
+  return {n:head.length, at:want.length ? P.rowsAt("記録", want) : at};
+}
 function readEvents(from, to){
+  if(!PAST && from && from >= today()){
+    var t = todayRecs().at;
+    return from > today() ? [] : eventsOf(Object.keys(t).map(function(i){ return {i:Number(i), row:t[i]}; }));
+  }
   return eventsOf(recEntries(recIndex(from, to)));
 }
 function readAbsences(raw){
@@ -315,15 +347,21 @@ function stateRev(obj){
   return "r" + (h >>> 0).toString(36);
 }
 var MASTER_TABLES = ["名簿", "転入転出", "品目", "設定", "免除", "日の品目", "欠席", "未チェック", "範囲", "範囲の計画"];
-function preloadAll(extra){
-  if(P.preload) P.preload(extra ? MASTER_TABLES.concat(extra) : MASTER_TABLES);
+/* 係の画面に要る表。先生だけの表（範囲など）は読まない */
+var HELPER_TABLES = ["係", "名簿", "転入転出", "品目", "設定", "免除", "日の品目", "欠席"];
+/* 切れていた時の読み方。cachedRows に渡す読み方と同じ物にする */
+function readers(){
+  return {"係":function(){ return P.rows("係"); }, "名簿":readRosterRows, "転入転出":readMoveRows, "品目":readSlotsRows, "設定":readSettingRows,
+          "免除":readExemptionRows, "日の品目":readDaysRows, "欠席":readAbsenceRows, "未チェック":readSkipRows, "範囲":readRangeRows, "範囲の計画":readPlanRows};
 }
+/* extra は、一緒に読む表か、一時保存の鍵 */
+function preloadAll(extra){ P.preload(MASTER_TABLES.concat(extra || []), PAST ? null : readers()); }
 
 /* ── 係の画面 ─────────────────────────────── */
 /* ctx に読み込み済みの表を渡すと、読み直さない（apiMark から） */
 function helperState(ctx){
   ctx = ctx || {};
-  if(!ctx.days) preloadAll();
+  if(!ctx.days) P.preload(HELPER_TABLES, readers());
   var date = today();
   var days = ctx.days || readDays(), slots = ctx.slots || readSlots();
   var items = itemsFor(date, days, slots).items;
@@ -346,6 +384,7 @@ function helperState(ctx){
    オフラインでも「閉室中」にかわる。
    lastRev が一致し変更が無ければ {unchanged:true} のみ返す（0 RPC・最小転送）。 */
 function apiToday(opened, lastRev, ip){
+  P.preload(HELPER_TABLES.concat("hstate", todayKey()));   /* 一時保存を1回で読む。シートはまだ読まない（関門の前なので） */
   var who = guard();
   /* 画面を開いた記録は doGet でなく最初の1回の呼び出しで書く
      （doGet がシートを開かずに画面を返せるので、表示が早くなる） */
@@ -441,6 +480,7 @@ function apiLogOpen(kind){
    係が書けるのは開いている時間（＋10分の猶予）できょうの分だけ。
    きょう以外の日を直すのは先生（教職員のアカウント）だけで、今年度（4/1〜）の日に限る。 */
 function apiMark(events, sentAt, opts){
+  P.preload(["係"].concat(MASTER_TABLES, todayKey()));
   var who = guard();
   var isTeacher = who.role === "staff";
   var now = P.now(), date0 = today();
@@ -462,26 +502,33 @@ function apiMark(events, sentAt, opts){
   var skew = Number(sentAt);
   skew = isFinite(skew) && sentAt !== null && sentAt !== "" ? now - skew : 0;
   if(Math.abs(skew) > 8 * 86400000) skew = 0;
-  preloadAll();
+  P.preload(isTeacher ? MASTER_TABLES : HELPER_TABLES, readers());
   var rosterList = readRoster(), roster = {};
   rosterList.forEach(function(s){ roster[s.no] = s; });
   var slots = readSlots(), settings = readSettings();
   var days = null, absList = null, events = [], markDate = null, dayEvents = null;
   P.lock(function(){
     days = readDays();
-    /* 「記録」は日付・番号の2列だけ読んで行番号の地図を作り、
-       きょうと今回変更する日の行だけ取る（過去7日分の不要な読み込みをしない）。
+    /* きょうの印だけなら、きょうの行だけを読む（todayRecs）。
+       前の日を直す時は、日付・番号の2列だけ読んで行番号の地図を作り、きょうと今回変更する日の行だけ取る。
        先生は今年度（4/1〜）のどの日でも直せる。前の年度の行には二度と触らない */
-    var head = P.cols("記録", 2), recIdx = {}, want = [];
+    var recIdx = {}, want = [], recs, nextIdx;
     var lo = isTeacher ? Domain.yearStart(date0) : date0, asked = {};
-    list.forEach(function(e){ var d = e && typeof e === "object" && Domain.asDate(e.date); if(d) asked[d] = true; });
+    list.forEach(function(e){ var d = e && typeof e === "object" && Domain.asDate(e.date); if(d && d >= lo && d < date0) asked[d] = true; });
+    if(!Object.keys(asked).length){
+      var t = todayRecs();
+      recs = t.at; nextIdx = t.n;
+      Object.keys(recs).forEach(function(i){ recIdx[date0 + "|" + Domain.toInt(recs[i][1])] = Number(i); });
+    }else{
+    var head = P.cols("記録", 2);
     for(var hi = 0; hi < head.length; hi++){
       var hd = Domain.asDate(head[hi][0]);
       if(!hd) continue;
       recIdx[hd + "|" + Domain.toInt(head[hi][1])] = hi;
       if(hd <= date0 && hd >= lo && (hd === date0 || asked[hd])) want.push(hi);
     }
-    var recs = P.rowsAt("記録", want), nextIdx = head.length;
+    recs = P.rowsAt("記録", want); nextIdx = head.length;
+    }
     var dirty = {}, fresh = [], isFresh = {};
     var absDirty = false, absRows = null;
     if(hasAbsEv) absRows = P.rows("欠席");
@@ -594,7 +641,7 @@ function log(kind, detail, email){
    ctx に読み込み済みの表を渡すと、読み直さない（apiMark から） */
 function teacherDay(date, ctx, raw){
   ctx = ctx || {};
-  if(!raw && !ctx.days) preloadAll();
+  if(!raw && !ctx.days) preloadAll([todayKey()]);
   var d0 = today();
   var days = ctx.days || readDays(raw), slots = ctx.slots || readSlots(raw);
   var f = itemsFor(date, days, slots);
@@ -645,7 +692,8 @@ function openDay(date, rule){
 function apiTeacherHome(opened, raw){
   var who = teacher();
   if(opened) try{ log("先生の画面を開いた", "", who.email); }catch(err){}
-  if(!raw) preloadAll();
+  if(raw){ P.forget([todayKey()]); raw = 0; }
+  preloadAll([todayKey(), "years"]);
   var rule = readSettings(raw).open, d1 = openDay(today(), rule), d2 = openDay(Domain.addDays(d1, 1), rule);
   var ctx = {days:readDays(raw), slots:readSlots(raw), roster:readRoster(raw),
              absences:readAbsences(raw), exemptions:readExemptions(raw)};
@@ -753,13 +801,14 @@ function readRangeRows(){
   }).filter(function(r){ return r.date && r.name && r.a && r.b; });
 }
 function readPlans(raw){
-  return P.cachedRows("範囲の計画", function(){
-    var by = {};
-    P.rows("範囲の計画").forEach(function(r){
-      by[String(r[0]).trim()] = {unit:String(r[1] || "").trim(), per:Domain.toInt(r[2]) || 0, goal:Domain.asDate(r[3]) || "", rep:Domain.toInt(r[4]) || 0, to:Domain.toInt(r[5]) || 0};
-    });
-    return by;
-  }, raw);
+  return P.cachedRows("範囲の計画", readPlanRows, raw);
+}
+function readPlanRows(){
+  var by = {};
+  P.rows("範囲の計画").forEach(function(r){
+    by[String(r[0]).trim()] = {unit:String(r[1] || "").trim(), per:Domain.toInt(r[2]) || 0, goal:Domain.asDate(r[3]) || "", rep:Domain.toInt(r[4]) || 0, to:Domain.toInt(r[5]) || 0};
+  });
+  return by;
 }
 function hasBook(list, name){ return (list || []).some(function(it){ return it.name === name; }); }
 /* その冊子を集める日（date から年度末まで）。品目を決めた日はそのとおり、まだの日は登校日 */
@@ -792,6 +841,7 @@ function putRanges(name, rows){
 /* 範囲の画面。冊子ごとに、きょうからの行と、割り当てられる日 */
 function apiRanges(raw){
   teacher();
+  if(!raw) preloadAll();
   var d0 = today(), days = readDays(raw), slots = readSlots(raw), rows = readRanges(raw), plans = readPlans(raw), rule = readSettings(raw).open;
   return {v:API_VER, today:d0, first:openDay(Domain.addDays(openDay(d0, rule), 1), rule), units:Domain.RANGE_UNITS,
     books:Domain.RANGED.map(function(name){
@@ -929,7 +979,8 @@ function readHelpers(raw){
 }
 function apiSetup(raw){
   teacher();
-  if(!raw) preloadAll(["係"]);
+  if(raw){ P.forget(); raw = 0; }
+  preloadAll(["係"]);
   return {v:API_VER, roster:readRoster(raw), slots:readSlots(raw), exemptions:readExemptions(raw),
           helpers:readHelpers(raw),
           settings:readSettings(raw), netSeen:readNetSeen(),
@@ -1266,6 +1317,7 @@ function formEdit(id, fn){
 }
 function apiForms(){
   teacher();
+  if(!PAST) P.preload(["名簿", "転入転出"], readers());
   var d0 = today(), lo = Domain.yearStart(d0);
   return {v:API_VER, today:d0, roster:rosterOn(readRoster(), d0).map(function(r){ return {no:r.no, name:r.name}; }),
           list:P.rows("一回の提出物").filter(function(r){ return r[0]; }).map(formOf).filter(function(f){ return f.made >= lo && f.made <= d0; })};

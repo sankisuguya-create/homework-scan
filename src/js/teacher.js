@@ -19,7 +19,8 @@ var Teacher = (function(){
   var statsCache = null;      /* {from, to, byItem:{itemName: statsObj}} 分析・児童タブ共有キャッシュ */
   var bgTheme = "grad";       /* 先生の画面の見た目（この端末だけに効く）。neumo は look.js と neumo.css */
   var statsView = "table";     /* 分析の見せ方：table=表、band / turn / task=図（term.js） */
-  function dropStats(){ ST = null;  SD = null; statsCache = null; Term.drop(); }
+  var statsP = null;          /* 先に頼んである分析（既定の期間）。記録や設定が変わったら捨てる（dropStats） */
+  function dropStats(){ statsP = null; ST = null;  SD = null; statsCache = null; Term.drop(); }
   /* 最上部は4系統だけ。中の画面は2段目に出す（中が1つの系統は2段目を出さない）。
      [系統, アイコン, 名前, [[画面, 名前, 分析の見せ方]…]]。系統を押すと、その系統で最後に見ていた画面へ戻る */
   var GROUPS = [
@@ -169,10 +170,26 @@ var Teacher = (function(){
       }
     }).catch(function(){}).then(function(){ homeArm(); });
   }
-  function loadDay(d){
+  function loadDay(d, fresh){
     flushTaps();
+    /* 「今日と明日」で届いている日の表なら、待たずに出し、裏で確かめて違う所だけ直す */
+    if(!fresh && !Past.year && H1 && H1.today === Domain.jstDate(Date.now()) && H1.date === (d || H1.today)){
+      D = H1; date = D.date; keepPending(); show(); recheckDay();
+      return Promise.resolve();
+    }
     loading();
     return tcall("apiTeacherDay", d || "").then(function(r){ D = r; date = r.date; keepPending(); show(); });
+  }
+  /* 出してある表を、サーバの今の表に合わせる。確かめている間に印を押していたら使わない（保存の返事が新しい表を持ってくる） */
+  function recheckDay(){
+    var d = D.date, at = seq;
+    call("apiTeacherDay", d, false, D.rev || "").then(function(r){
+      if(!active || Past.year || !D || D.date !== d || !r || r.unchanged || seq !== at || tapBusy || tapPending.length) return;
+      var was = D, same = ["items", "slots", "roster", "absent", "ranges", "skip"].every(function(k){ return JSON.stringify(was[k]) === JSON.stringify(r[k]); });
+      D = r;
+      if(H1 && H1.date === d) H1 = r;
+      if(tab === "day"){ if(same) diffMatCells(was.cells); else show(); }
+    }).catch(function(){});   /* 届かなくても、出してある表は使える */
   }
   /* 今日と明日：土日はとばして、登校日どうしが続く（金曜→月曜）。
      週末に開いたときは「今日」欄に次の登校日が出る。 */
@@ -188,6 +205,7 @@ var Teacher = (function(){
       H1 = r.h1; H2 = r.h2; years = r.years || [];
       show();
       sendOpenLog();
+      setTimeout(function(){ if(active && !Past.year && !statsCache && !document.hidden) askStats().catch(function(){}); }, 3000);
     });
   }
   function loadSetup(raw){
@@ -213,9 +231,26 @@ var Teacher = (function(){
     var key = (item === undefined || item === null) ? ((base && base.availableItems[0]) || "") : String(item);
     return statsCache.byItem[key] || null;
   }
+  /* 既定の期間の分析を頼む。頼んである途中なら、それを待つ */
+  function askStats(){
+    if(statsP) return statsP;
+    var p = statsP = call("apiStats", "", "", null, true).then(function(r){
+      if(statsP === p){ storeStatsBundle(r, true); statsP = null; }
+      return r;
+    }, function(err){ if(statsP === p) statsP = null; throw err; });
+    return p;
+  }
+  /* 先に頼んだ分があれば、届いてから出す。使えなければ（失敗した・途中で記録が変わった）改めて読む */
+  function waitStats(again){
+    loading();
+    var mine = tab;
+    function go(){ if(active && tab === mine && !(mine === "stats" && statsView !== "table")) return again(); }
+    return statsP.then(go, go);
+  }
   function loadStats(from, to, item){
     var hit = statsCacheHit(from, to, item);
     if(hit){ ST = hit; show(); return Promise.resolve(hit); }
+    if(statsP && !from && !to) return waitStats(function(){ return loadStats(from, to, item); });
     loading();
     var isDef = !(from || "") && !(to || "");
     return tcall("apiStats", from || "", to || "", item === undefined ? null : item, true).then(function(r){
@@ -228,6 +263,7 @@ var Teacher = (function(){
   function loadStudents(from, to){
     var hit = statsCacheHit(from, to, "");
     if(hit){ SD = hit; show(); return Promise.resolve(hit); }
+    if(statsP && !from && !to) return waitStats(function(){ return loadStudents(from, to); });
     loading();
     var isDef = !(from || "") && !(to || "");
     return tcall("apiStats", from || "", to || "", "", true).then(function(r){
@@ -584,7 +620,7 @@ var Teacher = (function(){
       }
     }, function(err){
       if(/アカウント/.test(String(err && err.message || err))){   /* 拒否：送り直しても通らない */
-        tapFail = 0; tapPending = []; toast(errText(err), true); loadDay(D.date); return;
+        tapFail = 0; tapPending = []; toast(errText(err), true); loadDay(D.date, true); return;
       }
       /* 送れなかった印を未保存に戻す（送っている間に同じマスを押し直していたら、そちらが新しい） */
       tapPending = list.filter(function(x){ return !tapPending.some(function(y){ return sameCell(x, y); }); }).concat(tapPending);

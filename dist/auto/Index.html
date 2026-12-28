@@ -8,28 +8,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>宿題チェック</title>
 <style>
-/* ==================================================================
-   見た目の決まり
-   ・フラット：影・グラデーション・半透明を使わない。面は単色で塗る
-   ・強いコントラスト：文字と背景の比は 7:1 以上（WCAG AAA）
-   ・色だけで区別しない：状態は「アイコン＋文字（または形）＋色」で示す
-   ・赤と緑の組み合わせを使わない。濃い青・黄・黒・白で組む
-   ・文字は大きく。押せるものは高さ 56px 以上
-   ※ 先生の画面だけは別テーマ（すりガラス風・ピル型・背景切替）。
-     係の画面はこのファイル前半のフラットな見た目のまま。
-================================================================== */
 :root{
-  --ink:#000;          /* 文字・罫線 */
-  --paper:#fff;        /* 背景 */
-  --soft:#EDEDED;      /* 見出し・押す前の面（黒文字 17:1） */
-  --done:#0033A0;      /* 出した（白文字 11:1） */
+  --ink:#000;
+  --paper:#fff;
+  --soft:#EDEDED;
+  --done:#0033A0;
   --on-done:#fff;
-  --warn:#FFC20E;      /* 注意（黒文字 13:1） */
-  --sub:#333;          /* 補足の文字（白地 12.6:1） */
-  --rest:#BDBDBD;      /* 休んだ（黒文字 9.3:1。列の薄い色と明度比1.3以上） */
-  --tb:#CFE2F3;        /* 品目列の薄青（黒文字 12:1） */
-  --tr:#F4CCCC;        /* 品目列の薄赤（黒文字 12:1） */
-  --tg:#D9EAD3;        /* 品目列の薄緑（黒文字 12:1） */
+  --warn:#FFC20E;
+  --sub:#333;
+  --rest:#BDBDBD;
+  --tb:#CFE2F3;
+  --tr:#F4CCCC;
+  --tg:#D9EAD3;
   --line:3px solid var(--ink);
   --thin:2px solid var(--ink);
   --r:10px;
@@ -44,7 +34,6 @@ button{cursor:pointer;touch-action:manipulation}
 .hide{display:none!important}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 
-/* ── ボタン ── */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:56px;padding:8px 22px;
   border:var(--line);border-radius:var(--r);background:var(--paper);font-weight:700;font-size:22px;white-space:nowrap}
 .btn:focus-visible,.cell:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:5px solid var(--warn);outline-offset:2px}
@@ -59,7 +48,6 @@ button{cursor:pointer;touch-action:manipulation}
 @keyframes spin{to{transform:rotate(360deg)}}
 .btn.big{min-height:88px;font-size:32px;padding:12px 40px}
 
-/* ================= 係の画面 ================= */
 .helper{height:100vh;display:flex;flex-direction:column;user-select:none;-webkit-user-select:none;overflow:hidden}
 .hbar{display:flex;align-items:center;gap:16px;padding:8px 16px;border-bottom:var(--line);min-height:72px}
 .hbar .date{font-size:34px;font-weight:800;letter-spacing:.02em}
@@ -85,7 +73,6 @@ button{cursor:pointer;touch-action:manipulation}
 .chip.all{background:var(--done);color:var(--on-done);border-color:var(--done)}
 
 .panes{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:minmax(0,1fr);gap:12px;padding:6px 12px;min-height:0}
-/* 行の高さ（--rh）に合わせて字の大きさを決める。品目や人数が増えても字がはみ出さない */
 .pane{display:grid;min-height:0;border:var(--line);border-radius:var(--r);overflow:hidden;container-type:size;--rh:calc((100cqh - 48px) / (var(--rows, 11) - 1))}
 .pane .row{display:grid;grid-template-columns:var(--cols);border-top:var(--thin);min-height:0}
 .pane .row:first-child{border-top:0}
@@ -93,9 +80,6 @@ button{cursor:pointer;touch-action:manipulation}
 .pane .head > div{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0;font-weight:700;font-size:14px;padding:4px 2px;text-align:center;line-height:1.15;overflow-wrap:anywhere}
 .pane .head .ic{width:1.5em;height:1.5em}
 .pane .head > div:first-child{font-size:12px;white-space:nowrap}
-/* 品目の列の色。見出し・まだのマス・△のマス・集計チップを列の色で塗る
-   （列の場所と見出しのアイコン＋名前が品目を示し、色はそれを二重にするだけ）。
-   ○・休・忘は状態の色を優先する。休は列の薄い色と明るさで見分けられる灰（--rest） */
 .pane .head .t-blue{background:var(--tb);color:var(--ink)}
 .pane .head .t-red{background:var(--tr);color:var(--ink)}
 .pane .head .t-green{background:var(--tg);color:var(--ink)}
@@ -109,22 +93,17 @@ button{cursor:pointer;touch-action:manipulation}
 .pick.t-red{background:var(--tr)}
 .pick.t-green{background:var(--tg)}
 .pick.t-blue[aria-pressed="true"],.pick.t-red[aria-pressed="true"],.pick.t-green[aria-pressed="true"]{background:var(--ink);color:var(--paper)}
-/* 番号（左寄せ）と名前（中央）は別のセル。背景は行と同じ、間に線は引かない。
-   字の大きさは JS（fitWho）が枠に合わせて決める */
 .pane .who{display:flex;align-items:center;min-width:0;min-height:0;position:relative;font-size:14px}
 .pane .wno{justify-content:flex-start;padding:0 0 0 4px}
 .pane .wnm{justify-content:center;padding:0 3px}
-/* 名前のところはタップできるボタン（休み⇄出席の切替）。番号・名前どちらを押しても同じ */
 .pane button.who{border:0;background:transparent;font:inherit;color:var(--ink);text-align:left;cursor:pointer;width:100%;height:100%}
 .pane button.who:active{background:rgba(0,0,0,.06)}
 .pane .who .ab{position:absolute;right:1px;top:1px;background:var(--warn);color:var(--ink);border-radius:4px;padding:0 2px;font-weight:800;font-size:12px;line-height:1.2}
 .pane .row.abs .wnm{padding:0 18px}
-/* 休みの子：行を薄くし、マスは全部「休」と同じ色に */
 .pane .row.abs .who{color:var(--sub)}
 .pane .row.abs .cell{opacity:.65}
 .pane .no{font-size:.76em;font-weight:800;line-height:1;font-variant-numeric:tabular-nums;flex-shrink:0}
 .pane .nm{font-size:1em;font-weight:700;line-height:1.05;white-space:nowrap;overflow:hidden}
-/* マス。状態は「文字（○休忘△）＋色」で示す。色だけでは区別させない */
 .cell{display:flex;align-items:center;justify-content:center;border:0;border-left:var(--thin);background:var(--paper);
   padding:0;min-height:0;font-weight:800;color:var(--ink);font-size:clamp(14px,calc(var(--rh) * .72),40px);line-height:1;overflow:hidden}
 .cell .g{display:block}
@@ -140,7 +119,6 @@ button{cursor:pointer;touch-action:manipulation}
 @keyframes flash{0%{outline:6px solid var(--ink);outline-offset:-8px}100%{outline:0 solid var(--ink);outline-offset:-8px}}
 .row.empty .who,.row.empty .cell{background:var(--paper);cursor:default}
 
-/* 上部をコンパクトにして名簿の高さを確保する。 */
 .helper .hbar{min-height:36px;gap:8px;padding:4px 8px;flex-shrink:0}
 .helper .hbar .date{font-size:17px}
 .helper .hbar .title{font-size:11px;gap:4px}
@@ -164,13 +142,11 @@ button{cursor:pointer;touch-action:manipulation}
 .none .ic{width:96px;height:96px}
 .none .btn .ic{width:28px;height:28px}
 
-/* 係の画面の閉室中（8:00〜14:00 以外） */
 .closed{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;text-align:center}
 .closed .mark{font-size:64px;font-weight:800;letter-spacing:.1em;padding:20px 48px;border:6px solid var(--ink);border-radius:var(--r);background:var(--soft)}
 .closed .msg{font-size:28px;font-weight:700;margin:0}
 .closed .sub{font-size:20px;color:var(--sub);margin:0}
 
-/* ================= 先生の画面 ================= */
 .teacher{min-height:100vh;display:flex;flex-direction:column}
 .tbar{display:flex;align-items:center;gap:12px;padding:10px 16px;border-bottom:var(--line);flex-wrap:wrap;position:sticky;top:0;background:var(--paper);z-index:5}
 .tbar h1{margin:0;font-size:26px;display:flex;align-items:center;gap:10px}
@@ -224,7 +200,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .mat .c .ic{width:26px;height:26px}
 .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:14px 26px;border-radius:var(--r);font-size:22px;font-weight:700;z-index:80;display:flex;gap:10px;align-items:center}
 .toast.ng{background:var(--warn);color:var(--ink)}
-/* 画面・読み込み係が古い時の知らせ（core.js の topBar）。見逃せないので上端に張り付ける */
 .verwarn{position:fixed;top:0;left:0;right:0;z-index:99;background:var(--warn);color:var(--ink);
   display:flex;align-items:center;justify-content:center;gap:12px;padding:12px 20px;
   font-size:24px;font-weight:800;border-bottom:var(--line);text-align:center}
@@ -232,14 +207,7 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .verwarn .ic{width:32px;height:32px;flex:none}
 .empty-msg{border:3px dashed var(--ink);border-radius:var(--r);padding:20px;font-size:22px;font-weight:700}
 
-/* ================= 最初の画面（係） ================= */
 
-/* ================= 先生の画面のテーマ：ガラス × ピル =================
-   .teacher の中だけで上書きするので、係（児童）の画面は変わらない。
-   背景は .teacher の data-bg で切り替え：grad=やわらか（既定）、
-   geo=幾何学、white=白。文字色はどの背景でも濃い紺（7:1 以上）。
-   ガラス感は半透明の白で表し backdrop-filter は使わない
-   — 面積の大きい .sec に blur をかけると低スペック端末で描画が重い */
 .teacher{--ink:#16213D;--done:#1D4ED8;--warn:#F59E0B;--soft:rgba(255,255,255,.5);--r:999px;position:relative;z-index:0}
 .teacher[data-bg="grad"]{background:transparent}
 .teacher[data-bg="grad"]::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;background:linear-gradient(135deg,#FDEEDD 0%,#EEF6F0 55%,#E8EEFB 100%)}
@@ -258,15 +226,10 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .tab[aria-selected="true"] .ic{color:#fff}
 .teacher .tbody{gap:12px;padding:12px 14px}
 .teacher .sec{background:rgba(255,255,255,.82);border:1px solid rgba(255,255,255,.7);border-radius:24px;padding:14px 16px;gap:10px;box-shadow:0 10px 30px rgba(22,33,61,.10)}
-/* 「今日と明日」の2欄を横並びにしてスクロールなしで総覧できるようにする（狭い画面では縦積み）
-   ※ .panes は係画面が使っているので、先生側は .twins */
 .teacher .twins{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 @media (max-width:980px){.teacher .twins{grid-template-columns:1fr}}
-/* 欄の中の品目は3列にして縦幅を稼ぐ */
 .teacher .twins .slots{grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
 .teacher .twins .slots .slot input[type="text"]{min-width:0}
-/* 2欄並びの枠は幅が狭い（1366pxで約200px）。間・アイコン・内側の余白を詰めて、
-   名前の欄に「漢字ドリル」など5字が切れずに入る幅を残す（詰める前は72pxで切れていた） */
 .teacher .twins .slots .slot{gap:6px;padding:8px 4px}
 .teacher .twins .slots .slot .ic{width:26px;height:26px;flex:none}
 .teacher .twins .slots .slot input[type="text"]{padding:6px 4px}
@@ -289,14 +252,12 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .tbl tbody tr:last-child td,.teacher .tbl tbody tr:last-child th{border-bottom:0}
 .teacher .empty-msg{border-style:dashed;background:rgba(255,255,255,.5);border-radius:16px}
 .teacher .slot .box{border-radius:10px}
-/* きょう=青系、つぎの登校日=緑系（ガラス感の中で色だけ変える） */
 .teacher .sec[data-pane="today"]{background:rgba(191,219,254,.5);border-color:rgba(29,78,216,.45)}
 .teacher .sec[data-pane="tomorrow"]{background:rgba(187,247,208,.5);border-color:rgba(21,128,61,.4)}
 .teacher .sec[data-pane="today"] .slot.on{border-color:#1D4ED8;background:rgba(29,78,216,.14)}
 .teacher .sec[data-pane="tomorrow"] .slot.on{border-color:#15803D;background:rgba(21,128,61,.12)}
 .teacher .sec[data-pane="tomorrow"] .btn.primary{background:#15803D;border-color:#15803D}
 .teacher .sec[data-pane="tomorrow"] .slot input[type="checkbox"]{accent-color:#15803D}
-/* 6〜9枠は「＋」（6枠目の位置）で開閉。既定は非表示 */
 .teacher .slots .xmore{display:none}
 .teacher .slots.xopen .xmore{display:flex}
 .teacher table .xmore{display:none}
@@ -308,9 +269,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .slots{gap:10px}
 .teacher .slot{padding:8px}
 
-/* ================= 児童の詳細カード（先生の画面・印刷で共通） =================
-   768px 級の画面でもスクロールせず収めるため、操作行は1行・比較は横並びの帯・
-   表は行高を詰める */
 .linklike{border:0;background:transparent;font:inherit;font-weight:700;text-decoration:underline;
   text-underline-offset:3px;padding:0;cursor:pointer;color:inherit}
 .linklike:hover{color:var(--done)}
@@ -340,9 +298,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .sdtbl .sd-total td{font-weight:800;border-top:2px solid var(--ink)}
 .sd-sel{min-width:8em;padding:4px 8px;font-size:15px;min-height:0}
 
-/* ================= 印刷（児童の詳細。1人1ページ） =================
-   画面では #hs-print を隠し、印刷時は #hs-print だけを出す。
-   .pp が1人分のページ。薄い色は印刷で消えるので黒・白だけで組む */
 #hs-print{display:none}
 @media print{
   body{background:#fff}
@@ -361,17 +316,12 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
   #hs-print .sdtbl th,#hs-print .sdtbl td{border:1.5px solid #000}
   .pp-note{font-size:12px;margin-top:8px}
 }
-/* 待ちの表示：点を0〜3個で回す（正本は - の skills/ui-layout/SKILL.md「待ちの表示」） */
 .ldots{display:inline-block;width:1.6em;text-align:left}
 .ldots::after{content:'';animation:ldots 1.2s steps(1,end) infinite}
 @keyframes ldots{0%{content:''}25%{content:'.'}50%{content:'..'}75%{content:'...'}}
 @media (prefers-reduced-motion:reduce){.ldots::after{animation:none;content:'...'}}
-/* 係の端末が閉じたときの IP の一覧：IP・回数・最後は折り返さない（説明の列だけ折り返す） */
 .tbl.netseen th:nth-child(-n+3),.tbl.netseen td:nth-child(-n+3){white-space:nowrap}
 
-/* ================= 品目の色（先生の画面） =================
-   「品目の枠と色」で決めた列の色を、同じ品目が出る所すべてに付ける。面は係の画面と同じ薄い色、
-   左の線と棒は同系の濃い色（term.js の COLOR と同じ値）。品目名は必ず一緒に出す */
 .teacher .t-red{--ib:var(--tr);--ic:#A3262E}
 .teacher .t-blue{--ib:var(--tb);--ic:#1F6FC4}
 .teacher .t-green{--ib:var(--tg);--ic:#5FA052}
@@ -386,7 +336,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .bar[class*=" t-"] i{background:var(--ic)}
 @media print{.itag{border-left:0;background:none!important;padding:0}}
 
-/* 最上部：1段目は4系統（スクロールしても残る）、2段目は系統の中の画面 */
 .tgroups{flex:1 1 320px;max-width:640px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .tgroups button{min-height:56px;border:0;border-radius:12px;background:none;font-size:20px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;padding:0 4px;white-space:nowrap}
 .tgroups .ic{width:24px;height:24px}
@@ -400,8 +349,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 @media (max-width:600px){.tgroups{flex-basis:100%}.tgroups button{font-size:15px;gap:4px;min-height:48px}.tgroups .ic{width:18px;height:18px}
   .teacher .tbar .btn{min-height:48px;font-size:16px;margin-left:auto}.teacher .tab{width:112px;font-size:15px}}
 
-/* 係の画面が開く日と時刻（設定） */
-/* 名簿：転入・転出 */
 .mvbox{border:1.5px solid rgba(22,33,61,.3);border-radius:12px;padding:0 16px}
 .mvbox[open]{padding-bottom:16px}
 .mvbox summary{min-height:48px;display:flex;align-items:center;font-size:20px;font-weight:700;cursor:pointer}
@@ -415,8 +362,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .mvbox ul{margin:0 0 12px;padding-left:1.4em;line-height:1.7}
 .mv{display:inline-flex;align-items:center;gap:10px;margin-right:16px;white-space:nowrap}
 .mvbox .field :is(input,select){height:56px;box-sizing:border-box}
-/* 表の画面（今日の表・一回切り）。上は帯1段（48px の操作だけ）、残りは全部、表。
-   900px より広い画面ではページは動かず、表と右の欄がそれぞれの中で動く */
 .teacher.wide .tbar{padding:4px 8px;gap:4px 12px;flex-wrap:wrap;justify-content:flex-start}
 .wide .tgroups{flex:none;max-width:none;display:flex;gap:0}
 .wide .tgroups button{min-height:48px;font-size:16px;padding:0 10px}.wide .tgroups .ic{display:none}
@@ -453,12 +398,10 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher.wide .mat .num{width:36px;text-align:right}.teacher.wide .mat .mname{width:140px;text-align:left}
 .teacher.wide .mat .mname{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .teacher.wide .mat .c{min-width:0;height:48px;gap:0;font-size:22px}.teacher.wide .mat .c small{font-size:12px}
-/* 年度を選ぶ欄と、過年度を見ている間の印（帯に色を付け、今年度の画面と取り違えないようにする） */
 .yr select{min-height:48px;border:2px solid rgba(22,33,61,.45);border-radius:12px;background:#fff;padding:0 8px;font-size:15px;font-weight:700}
 .teacher.past .tbar,.neu .teacher.past .tbar{background:#FFE9A8;border-bottom:4px dashed #16213D}
 .pastnote{font-size:16px;white-space:nowrap}.teacher.wide .pastnote{margin-left:auto}.teacher.wide .yr~.btn{margin-left:0}
 .past :is(.mat .c,.fv-c){cursor:default}
-/* 立体の座席の帯：見る向きと、キーの並び順 */
 .isobar{display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;margin:0 0 4px;font-size:15px;font-weight:700}
 .isobar .isoform{display:flex;gap:8px}.isobar .pick{min-height:48px;width:104px;justify-content:center;font-size:16px;padding:0 8px}
 @media (min-width:901px){
@@ -470,10 +413,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
   .wide #isowrap{flex:1;min-height:0;display:flex;flex-direction:column}.wide #isowrap>.iso{min-height:0}.dayside{overflow-y:auto}
 }
 @media (max-width:900px){:is(.dayside,#fv-panel){scroll-margin-top:120px}.dayv.open{grid-template-columns:minmax(0,1fr)}.tslot{justify-content:flex-start}}
-/* ================= 記録の整理・分析の図（term.js） =================
-   教師用・指とマウス・CZ1104 と Dynabook。押せるものは 48px（9mm × 5.3px/mm）、余白の単位 8px。
-   品目の棒の色は「品目の枠」の列の色から決まる。薄い色のままでは棒が背景に沈むので濃い同系色にする
-   （check-palette で 1型・2型・3型とも可。位置と品目名を必ず併用する） */
 .tv{--red:#A3262E;--blue:#1F6FC4;--green:#5FA052;--none:#16213D;--sus:#FFC20E;--pale:#E3E8F1;--mid:#8FA3C8;
   display:grid;grid-template-columns:minmax(0,1fr) 312px;gap:12px 24px;font-size:16px;line-height:1.4;
   background:rgba(255,255,255,.92);border-radius:24px;padding:16px;box-shadow:0 10px 30px rgba(22,33,61,.10)}
@@ -498,7 +437,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .tv-btn:active:not(:disabled),.tv-day:active{transform:scale(.97)}
 .tv-two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .tv button:focus-visible,.tv input:focus-visible,.tv-seg button:focus-visible{outline:4px solid var(--sus);outline-offset:-2px}
-/* カレンダー */
 .tv-cal{display:grid;grid-template-columns:repeat(auto-fit,minmax(232px,1fr));gap:16px 12px}
 .tv-mon{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-content:start}
 .tv-mon h3{grid-column:1/-1}.tv-mon>span{font-size:13px;text-align:center;color:var(--sub)}
@@ -515,7 +453,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .tv-item input{height:48px;width:100%;border:1.5px solid rgba(22,33,61,.45);border-left:8px solid var(--c);border-radius:8px;padding:0 8px;font-size:16px;font-weight:700;background:#fff}
 .tv-item p,.tv-item .tv-btn{grid-column:1/-1}
 .tv-save{border:2px solid rgba(22,33,61,.45);border-radius:12px;padding:12px;display:grid;gap:8px;background:#fff}
-/* 図 */
 .tv svg{display:block;width:100%}.tv svg text{font-family:inherit;fill:var(--ink)}
 .tv svg.pickable{cursor:pointer}
 .tv-facts{margin:8px 0 0;display:grid;grid-template-columns:1fr auto;gap:4px 8px;font-size:14px}
@@ -530,16 +467,11 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
   .tv-heat,.tv-wk{grid-template-columns:72px minmax(0,1fr)}.tv-heat{grid-template-columns:72px repeat(5,minmax(0,1fr))}
   .tv-heat .c{height:56px;font-size:16px}.tv-heat .r,.tv-wk{font-size:13px}
 }
-/* ================= 一回の提出物（forms.js） =================
-   .tv（term.css）の寸法と色をそのまま使う。行48px・列120px。
-   📍の行だけは 28px（表を多く見せるため、利用者の指定で基準の48pxより低くしている）。
-   提出済みは薄い青に○、まだは白、締切を過ぎてまだは黄。探すのは「まだ」なので、そちらを目立たせる */
 .fv-tags{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .fv-tag{min-height:48px;padding:0 16px;border:2px solid rgba(22,33,61,.45);border-radius:12px;background:#fff;font-size:16px;font-weight:700}
 .fv-tag[aria-pressed="true"]{background:#16213D;color:#fff;border-color:#16213D}
 .fv-note{background:var(--sus);border-radius:12px;padding:4px 8px;margin-bottom:8px;display:flex;flex-wrap:wrap;align-items:center;gap:4px 16px;font-weight:700}
 .fv-note .tv-btn{width:112px}
-/* 表が幅いっぱい。右の欄は押した時だけ出る（.fv-open）。ページは動かず、表と右の欄がそれぞれの中で動く */
 .tv.fv{grid-template-columns:minmax(0,1fr);gap:8px 16px;padding:0;background:none;box-shadow:none;border-radius:0}
 .tv.fv.fv-open{grid-template-columns:minmax(0,1fr) 312px}
 .fv .tv-side{gap:12px;overflow-y:auto;background:rgba(255,255,255,.92);border-radius:12px;padding:12px}
@@ -584,15 +516,8 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .fv-main{display:flex;flex-direction:column;min-height:0}.fv-main>*{flex:none}.fv-main>.fv-box{flex:0 1 auto;min-height:0}
 @media (min-width:901px){#fv{min-height:0;display:grid}.tv.fv{grid-template-rows:minmax(0,1fr);min-height:0}.fv .tv-side{min-height:0}}
 @media (max-width:900px){.tv.fv.fv-open{grid-template-columns:minmax(0,1fr)}.fv-tbl .nm{width:144px;font-size:14px;text-overflow:ellipsis}.fv-box{max-height:max(400px,calc(100vh - 128px))}.fv .tv-side{max-height:none;overflow:visible}}
-/* 表の形の選択（右の「表示」の中） */
 .fv-shape .pick,.fv .tv-side .pick{min-width:0;flex:1 1 40%;justify-content:center;white-space:nowrap}
 .fv .field{display:grid;gap:4px;font-size:14px}.fv .chips{gap:8px}
-/* ================= ニューモ（浮き彫り）の見た目 =================
-   <html class="neu"> の時だけ効く（js/look.js が付け外しする）。面は1色で、影だけで部品を分ける。
-     浮く＝まだ・押せる／へこむ＝押した・選んだ・書き込む所
-   影だけに意味を持たせず、状態は ○・休・忘・△ の字と色でも必ず示す。
-   縦横をたどれるように、行は1行おきに灰色、列は品目の色（data-tc）を上から下まで敷く。
-   --lo/--hi は地の上の影、--lo2/--hi2 は色の付いた面でも使える半透明の影 */
 :root{--g:#e6e3dc;--hi:#fff;--lo:#b9b3a6;--b:#0033a0;--lo2:#3c321e59;--hi2:#ffffffd9}
 [data-tc=red]{--c1:#f5d8d4;--c2:#dfbfbb}[data-tc=blue]{--c1:#d3e3f4;--c2:#b8cbe0}[data-tc=green]{--c1:#dcebd2;--c2:#c2d3b7}
 .saywin{display:none}
@@ -601,7 +526,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .spark i:nth-child(even){background:#c0330a}
 .neu,.neu body{background:var(--g);--paper:var(--g);--soft:var(--g);--ink:#1f2328}
 
-/* 係の画面 */
 .neu .saywin{display:flex;align-items:center;flex:1;min-width:200px;height:48px;padding:0 16px;border-radius:14px;font-size:20px;font-weight:700;white-space:nowrap;overflow:hidden;box-shadow:inset 4px 4px 8px var(--lo),inset -4px -4px 8px var(--hi)}
 .neu .saywin i{width:3px;height:24px;background:var(--b);margin-left:3px;flex:none}
 .neu .helper .hbar{border:0;min-height:64px;padding:8px 16px 0;gap:12px}
@@ -653,7 +577,7 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .neu .pane button.who{border-radius:10px}
 .neu .pane .row.abs .wnm{padding:0 3px;color:var(--sub)}
 .neu .pane button.who:active,.neu .pane:not(.numonly) .row.abs .wnm,.neu .pane.numonly .row.abs .wno{background:none;box-shadow:inset 3px 3px 6px var(--lo2),inset -3px -3px 6px var(--hi2)}
-@media(max-width:600px){   /* 電話の幅：3列を縦に積み、表示窓は下に固定する */
+@media(max-width:600px){
   .neu .helper{height:auto;overflow:visible;padding-bottom:80px}
   .neu .helper .hbar{flex-wrap:wrap}.neu .helper .tbtn{margin-left:auto}
   .neu .helper .legend{order:3;font-size:12px;gap:2px}.neu .helper .legend .lg{width:24px;height:24px}.neu .helper .net{order:4}
@@ -662,15 +586,12 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
   .neu .saywin{position:fixed;left:12px;right:12px;bottom:12px;z-index:50;font-size:17px;background:var(--g);box-shadow:inset 4px 4px 8px var(--lo),inset -4px -4px 8px var(--hi),0 0 0 6px var(--g),0 -6px 16px 6px #0003}
 }
 
-/* ===== 先生の画面。係の画面と同じ約束：浮く＝押せる、へこむ＝選んだ・書き込む所 =====
-   入力の枠だけは細い線も引く（影だけでは、どこに書けるかが弱いため） */
 .neu .teacher{--ink:#1f2328;--sub:#3f444b;--done:#0033a0;--warn:#ffc20e;--soft:var(--g);--paper:var(--g);
 --up:3px 3px 6px var(--lo2),-3px -3px 6px var(--hi2);--dn:inset 3px 3px 6px var(--lo2),inset -3px -3px 6px var(--hi2);--edge:1px solid #827c70;--row2:#d0cec9;--tb:#d3e3f4;--tr:#f5d8d4;--tg:#dcebd2;color:var(--ink)}
 .neu .teacher[data-bg]{background:var(--g)}.neu .teacher[data-bg]::before{display:none}
 .neu .teacher .tbar{background:var(--g);border:0;box-shadow:0 4px 8px #3c321e2b;gap:16px}
 .neu .teacher .tabs{background:none;padding:12px 16px 4px;gap:12px;overflow:visible;flex-wrap:wrap}
 .neu .teacher .tbody{padding:12px 16px 32px;gap:20px}
-/* 押せるもの */
 .neu .teacher :is(.tgroups button,.tab,.btn,.pick,.fold>summary,.slotmore,.tv-btn,.fv-tag){border:0;border-radius:12px;background:var(--g);color:var(--ink);box-shadow:var(--up)}
 .neu .teacher .tgroups{gap:12px}.neu .teacher .tgroups button{min-height:48px}
 .neu .teacher :is(.tgroups button,.tab,.btn,.pick,.fold>summary,.slotmore,.tv-btn,.fv-tag):active:not(:disabled){transform:none;box-shadow:var(--dn)}
@@ -681,26 +602,21 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .neu .teacher .sec[data-pane=tomorrow] .btn.primary{background:#0f5f2c}
 .neu .teacher :is(.btn,.tv-btn):disabled{background:none;box-shadow:none;border:1px dashed #827c70;color:#55514a}
 .neu .teacher span.pick{box-shadow:none}
-/* 面 */
 .neu .teacher :is(.sec,.tv){background:var(--g);border:0;border-radius:20px;box-shadow:6px 6px 14px var(--lo2),-6px -6px 14px var(--hi2)}
 .neu .teacher .sec .sd-card{box-shadow:none;padding:0;background:none}
 .neu .teacher .sec[data-pane=today]{background:#dce3e9}.neu .teacher .sec[data-pane=tomorrow]{background:#e0e6d8}
 .neu .teacher .sec[data-pane] :is(.btn:not(.primary),.slotmore,.slot:not(.on)){background:none}
 .neu .teacher .empty-msg{border:0;background:none;box-shadow:var(--dn)}
 .neu .teacher .tv-save{border:0;background:none;box-shadow:var(--dn)}
-/* 提出物の枠。選ぶとへこみ、列の色が付く */
 .neu .teacher .slot{border:0;border-radius:12px;background:var(--g);box-shadow:var(--up)}
 .neu .teacher .slot[class*=" t-"]:not(.on){box-shadow:var(--up)}
 .neu .teacher .sec .slot.on{box-shadow:var(--dn)}
 .neu .teacher .slotmore{border:0}
-/* 書き込む所 */
 .neu .teacher :is(.field input,.field select,.tbl input:not([type=checkbox]),.tbl select,.slot input[type=text],.daynav input,.tv-range input,.tv-item input,.fv-form input,textarea,.sd-ctl input,.sd-sel){border:var(--edge);border-radius:8px;background-color:#f4f2ed;box-shadow:inset 2px 2px 4px #3c321e33}
 .neu .teacher .tv-item input{border-left:8px solid var(--c)}
-/* 切り替えの並び：溝の中で、選んだ所が浮く代わりに青い字で沈む */
 .neu .teacher .tv-seg{border:0;border-radius:12px;background:var(--g);box-shadow:var(--up)}
 .neu .teacher .tv-seg button+button{border-left:1px solid #b9b3a6}
 .neu .teacher .tv-seg [aria-pressed=true]{background:#d3d0c8;color:var(--b);box-shadow:var(--dn)}
-/* 表：係の画面と同じ1行おきの灰色 */
 .neu .teacher .tbl{border:0;border-radius:12px;background:none;box-shadow:0 0 0 1px #b9b3a6}
 .neu .teacher .tbl :is(th,td){border:0}
 .neu .teacher .tbl thead th{background:#bfbbb1;color:var(--ink)}
@@ -710,14 +626,12 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .neu .teacher .tbl.sdtbl{box-shadow:0 0 0 1px #b9b3a6}
 .neu .teacher .sd-cmpItem{border:0;background:none;box-shadow:var(--dn);border-radius:10px;padding:4px 12px}
 .neu .teacher .bar{border:0;border-radius:9px;background:#c9c5bb;box-shadow:inset 2px 2px 4px var(--lo2)}.neu .teacher .bar i{border-radius:9px}
-/* 今日の表のマス */
 .neu .teacher .mat td.cellw{padding:5px}
 .neu .teacher .mat .c{height:48px;border:0;border-radius:12px;background:none;box-shadow:var(--up);color:var(--ink)}
 .neu .teacher .mat .c:is(.s-on,.s-rest,.s-forgot,.s-doing,.ex){box-shadow:var(--dn)}
 .neu .teacher .mat .c.s-on{color:var(--b)}.neu .teacher .mat .c.s-rest{background:#aaa69d}.neu .teacher .mat .c.s-forgot{background:var(--warn)}
 .neu .teacher .mat .c.ex{outline:1px dashed #827c70;outline-offset:-5px}
 .neu .teacher .mat .c:active{box-shadow:var(--dn)}
-/* 一回の提出物の表 */
 .neu .teacher .fv-box{border:0;border-radius:12px;background:var(--g);box-shadow:0 0 0 1px #b9b3a6}
 .neu .teacher .fv-tbl :is(th,td){background:var(--g);border-color:#0000}
 .neu .teacher .fv-tbl tbody tr:nth-child(even)>:is(th,td){background:var(--row2)}
@@ -735,7 +649,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .neu .teacher .fv-col [data-fsel][aria-pressed=true]{box-shadow:inset 0 0 0 3px var(--b)}
 .neu .teacher .fv-panel{border-color:#b9b3a6}
 .neu .teacher .fv .tv-side{padding:6px 8px 8px;margin:-6px -8px -8px}
-/* 図と暦。図の地だけは明るい1色にして、棒と点の読み取りを守る */
 .neu .teacher .tv-cal{gap:12px}
 .neu .teacher .tv-mon{gap:6px}
 .neu .teacher .tv-day{height:64px;margin:0;border:0;border-radius:8px;background:#f4f2ed;box-shadow:2px 2px 4px var(--lo2),-2px -2px 4px var(--hi2)}
@@ -751,7 +664,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .neu body>.toast.ng{background:var(--warn);color:#1f2328}
 @media(max-width:900px){.neu .teacher .tgroups{gap:8px}.neu .teacher .tbar{gap:8px}}
 .neu .teacher .tv-wk svg{box-shadow:none;border-radius:0;background:none}
-/* 表の画面：帯1段と表だけ。面の飾りと余白を外す */
 .neu .teacher.wide .tbody{padding:8px;gap:0}
 .neu .teacher.wide .tv.fv{padding:0;background:none;box-shadow:none;border-radius:0}
 .neu .teacher.wide .tbar{padding:4px 8px;gap:4px 12px}.neu .teacher.wide .tgroups{gap:4px}
@@ -764,20 +676,12 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .neu .teacher.wide :is(.dayside,.fv .tv-side){background:var(--g);box-shadow:var(--up)}
 .neu .teacher td:has(>.bar){white-space:nowrap}
 .neu .teacher .tbar .btn{width:168px;min-height:48px;height:48px;padding:0 8px}.neu .teacher.wide .tbar .btn{width:auto}
-/* 今日の表の列の色（係の画面と同じ） */
 .neu .teacher .tbl.mat thead th.th-item[data-tc]{background:var(--c2);box-shadow:none}
 .neu .teacher .tbl.mat tbody td[data-tc]{background-color:var(--c1)}
 .neu .teacher .tbl.mat tbody tr:nth-child(even) td[data-tc]{background-color:var(--c2)}
-/* 立体の名簿（ぴったりの設計）。描くのは js/iso.js。
-   このファイルと js/iso.js の2つだけで動き、ほかの css・js を使わない（別のアプリへそのまま写せる）。
-   名前はすべて iso- で始め、色の変数は .iso の中だけで決める。
-
-   高さ --z だけで全部を決める：1＝浮いている（まだ）、0＝ぴったり（済んだ）、-1＝沈みすぎ（やり直し）。
-   影・側面・色・孔が同じ数から計算されるので、途中で飛ばない。
-   入れ子は 台（iso-board）＞ 板（iso-strip）＞ キー（iso-key）。収まった段の数だけ、すぐ外側の色に溶ける。 */
 .iso{--qs:0;--qb:0;--keep:1;background:var(--g);color:var(--tx);border-radius:20px;overflow:auto;font-weight:700;padding:8px}
 .iso-svg{display:block;margin:0 auto;overflow:visible}
-.iso .iso-svg{min-width:0;max-width:none;max-height:none}   /* 置いた先の図への指定を打ち消す。幅と高さは iso.js が style に書く */
+.iso .iso-svg{min-width:0;max-width:none;max-height:none}
 .iso-z{--u:max(0,var(--z));--n:max(0,0 - var(--z));--a:min(1,var(--u) + var(--n))}
 .iso-board{--h:20;--c:var(--bc);--d:var(--bd);--l:var(--bl);--sl:var(--bs);--in:color-mix(in srgb,var(--c) calc(100%*var(--a)),var(--g));--qb:calc(1 - var(--a))}
 .iso-strip{--h:9;--c:var(--rc);--d:var(--rd);--l:var(--bl);--sl:var(--bs);--in2:color-mix(in srgb,var(--c) calc(100%*var(--a)),var(--in));--qs:calc(1 - var(--a))}
@@ -796,7 +700,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .iso-key[data-st="-1"]>.iso-edge{opacity:1}
 .iso-strip>.iso-edge{opacity:calc((1 - var(--u))*(.5 - .16*var(--qb))*var(--keep))}
 .iso-board>.iso-edge{opacity:calc((1 - var(--u))*.5*var(--keep))}
-/* 台まで沈みきったら、輪郭は奥から消え、手前の線だけが残る */
 .iso-out .iso-edge{stroke:var(--fade)}
 .iso-far,.iso-near{stop-color:var(--e)}
 .iso-key:focus-visible>.iso-edge{stroke:var(--tx);stroke-width:4;opacity:1}
@@ -804,13 +707,11 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .iso-lit,.iso-shd{fill:none;stroke-linejoin:round}
 .iso-lit{stroke:var(--hs);opacity:var(--ho);transform:translate(var(--hx),var(--hy))}
 .iso-shd{stroke:#000;opacity:var(--so);transform:translate(6px,7px)}
-/* 収まった物は、側面・孔・影・切り抜きを描かない（動きを軽くする要） */
 .iso-drop.iso-flat,.iso-flat>.iso-pit,.iso-flat>.iso-base,.iso-flat>g>.iso-mv>.iso-side,.iso-flat>g>.iso-mv>.iso-shade{display:none}
 .iso-flat>g{clip-path:none}
-/* 面の上の印と字。面と平行に寝かせ、名簿全体が収まったら細い輪郭線だけになる */
 .iso-mk{display:none;fill:none;stroke-width:4.5;stroke-linejoin:round}
 .iso-key[data-mark="o"] .iso-o,.iso-key[data-mark="t"] .iso-t,.iso-key[data-mark="x"] .iso-x{display:inline}
-.iso-key .iso-thin{display:none!important}.iso-out .iso-key[data-mark="o"] .iso-thin{display:inline!important}   /* 台が沈む時だけ描く（軽くするため） */
+.iso-key .iso-thin{display:none!important}.iso-out .iso-key[data-mark="o"] .iso-thin{display:inline!important}
 .iso-o{stroke:color-mix(in srgb,var(--ok) calc(100% - 45%*var(--qs) - 55%*var(--qb)),var(--gy))}
 .iso-t{stroke:var(--ng)}
 .iso .iso-svg text{fill:var(--tx);stroke:var(--gy);stroke-width:.22;fill-opacity:calc(1 - var(--qb));stroke-opacity:var(--qb);text-anchor:middle;dominant-baseline:central;pointer-events:none}
@@ -821,19 +722,16 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .iso-key[data-st="0"] .iso-x{opacity:min(1,var(--left)*1.5*(1 - var(--qb)) + .4*var(--qb))}
 .iso-strip>g>.iso-mv>text{opacity:calc(1 - var(--qs)*(1 - (.48 - .02*var(--qb))*var(--keep)))}
 .iso-board>g>.iso-mv>text{opacity:calc(1 - var(--qb)*(1 - .46*var(--keep)))}
-/* 確かめたい時は、指す・選ぶとその人だけ元の濃さに戻る */
 .iso-strip:is(:hover,:has(:focus-visible))>g>.iso-mv>text{opacity:1}
 .iso-strip:is(:hover,:has(:focus-visible)){--qb:0}
 .iso-strip:is(:hover,:has(:focus-visible)) .iso-key[data-st="0"] .iso-mk:not(.iso-thin){opacity:.8}
 
-/* 縦に送る形。見出しは台をまたぐ橋の上に残り、台は橋の下の隙間を滑る */
 .iso-tall{overflow:hidden auto;scrollbar-gutter:stable}.iso-tall.iso-wide{overflow-x:auto}
 .iso-slide{position:relative;overflow:clip;margin:0 auto}
 .iso-slide>.iso-svg{position:absolute;left:0;top:0;margin:0;will-change:transform}
 .iso-off>*{display:none}
 .iso-stick{position:sticky;top:-8px;height:0;z-index:1;pointer-events:none}
 .iso-top-svg{margin:0;overflow:hidden}
-/* 橋と、橋の向こうは押せない（下に隠れたキーを押してしまわないように） */
 .iso-cover,.iso-plate,.iso-wall{pointer-events:auto}
 .iso-cover{fill:var(--g)}
 .iso-plate{fill:var(--rc);stroke:var(--e);stroke-opacity:.5}
@@ -846,7 +744,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .iso-head:focus-visible rect{stroke:var(--tx);stroke-width:3}
 .iso-all{--qb:1}.iso-all :is(.iso-plate,.iso-wall){fill:var(--g);stroke-opacity:.3}.iso-all .iso-under{opacity:0}
 
-/* 着せ替え。g＝地、b＝台、r＝板、その下がキーの色（面・側面・線） */
 .iso[data-look="clay"]{--g:#e6e3dc;--tx:#1f2328;--ok:#0033a0;--ng:#9a4a00;--e:#8f887a;--pit:#958c7c;--gy:#6a6a6a;--hs:#fff;--ho:.2;--hx:-4px;--hy:-3px;--so:.1;
   --bc:#f1ede5;--bd:#bdb6a7;--rc:#fdfcf9;--rd:#cdc6b8;--bl:#ffffff80;--bs:none}
 .iso[data-look="clay"] [data-c="red"]{--c:#f0c8c2;--d:#dcaaa2}
@@ -860,15 +757,10 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .iso[data-look="neon"] [data-c="blue"]{--c:#0fa0d0;--d:#063e55;--l:#9beeff}
 .iso[data-look="neon"] [data-c="green"]{--c:#22a862;--d:#0b4526;--l:#a4f5c6}
 .iso[data-look="neon"] [data-c="yellow"]{--c:#dcb414;--d:#574605;--l:#fff09a}
-/* ふつうの表の「済むほど薄くなる」（ぴったりの設計を平らな表に当てはめた物）。
-   .settle の中だけに効く（先生の画面の「済んだ所」で外せる）。色が付いているのは、まだの所だけにする。
-   収まった段の数だけ退く：1段＝マス、2段＝1人分（一回切りは提出物の列）、3段＝表全体。
-   まだ・忘・△ が1つでもあれば、その行と表は濃いまま残る。どの段かは :has() で決まり、js は印を付けない */
 .settle{--ln:#16213d24;--thin:#6a6a6a;--todo:#f4e3a6}
 .settle [data-tc=red]{--todo:#f6cfca}.settle [data-tc=blue]{--todo:#c6dcf4}.settle [data-tc=green]{--todo:#cfe5c0}
 .settle :is(.mat .c,.fv-c,td,th,.c span,.c small,.c .gm){transition:background-color .3s,color .3s,opacity .3s,border-color .3s,-webkit-text-stroke-color .3s}
 
-/* 1段：済んだマスは地と同じ色にし、印だけ残す */
 .teacher .settle .mat.tbl tbody tr:nth-child(n)>td,.neu .teacher .settle .mat.tbl tbody tr:nth-child(n)>td:nth-child(n){background-color:transparent}
 .teacher .settle .mat .c.s-none{background:var(--todo)}
 .teacher .settle .mat .c:is(.s-on,.s-rest,.ex){background:none;border:0;outline:0;box-shadow:none;color:var(--done)}
@@ -884,16 +776,13 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .settle .fv-c:is(.ok,.na){background:none;box-shadow:none;color:#1d4ed899}
 .teacher .settle .fv-c.na{color:#16213d99}
 
-/* 2段：1人分がそろったら、名前も退く */
 .teacher .settle .mat tbody tr:not(:has(.c:is(.s-none,.s-forgot,.s-doing)))>td:not(.cellw){color:#16213d73}
 .teacher .settle .mat tbody tr:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) .c{color:#4a5a80}
 .teacher .settle .mat tbody tr:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) .c>*{opacity:.32}
-/* 一回切りは、提出物の列がそろったら退く */
 .teacher .settle td.sunk .fv-c:is(.ok,.na){color:#4a5a8052}
 .teacher .settle th.sunk [data-fsel]{background:none}
 .teacher .settle th.sunk [data-fsel]>*{opacity:.45}
 
-/* 3段：全員そろったら、字も印も細い輪郭線だけ。罫線は手前（下と右）だけ残す */
 .teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))){background:none;border-color:transparent #16213d2e #16213d2e transparent}
 .neu .teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))){box-shadow:1px 1px 0 #b9b3a6}
 .teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) :is(th,td):nth-child(n){border-color:#16213d0d}
@@ -910,12 +799,10 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c.s-on span::after{content:"";position:absolute;border:.6px solid var(--thin);border-radius:50%;width:22px;height:22px}
 .teacher .settle .mat:not(:has(.c:is(.s-none,.s-forgot,.s-doing))) tr:not(.hot) .c.s-on span::after{width:15px;height:15px}
 
-/* 確かめる時：指した・選んだ児童だけ元の濃さに戻る（.hot。押してそろえた直後は、離れるまで戻さない） */
 .teacher .settle .mat tbody tr.hot:nth-child(n)>td:not(.cellw){color:var(--ink)}
 .teacher .settle .mat tbody tr.hot:nth-child(n) .c.s-on{color:var(--done)}
 .teacher .settle .mat tbody tr.hot:nth-child(n) .c>*{opacity:1}
 @media(prefers-reduced-motion:reduce){.settle *{transition:none!important}}
-/* 宿題の範囲。品目の枠の2段目（.rgchip）、残りの見通し（.rgleft）、決める窓（.rg） */
 .teacher .twins .slot:has(.rgchip){flex-wrap:wrap}
 .teacher .rgchip{flex:1 0 100%;min-height:44px;border:1.5px solid rgba(22,33,61,.3);border-radius:12px;background:rgba(255,255,255,.7);color:var(--ink);font-family:inherit;font-weight:700;font-size:20px;line-height:1.2;cursor:pointer}
 .teacher .rgchip.none{font-size:16px;font-weight:400;border-style:dashed;background:none}
@@ -969,7 +856,6 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 .rg .go{background:#1D4ED8;border-color:#1D4ED8;color:#fff;justify-self:end;min-width:240px;min-height:56px;font-size:20px}
 .rg .go:active{background:#153a9f}
 @media (max-width:900px){.rg{height:calc(100dvh - 32px)}.rgbody{grid-template-columns:1fr;overflow:auto}.rgbody section:first-child{border-right:0;grid-template-rows:auto auto auto}.rglist{max-height:240px}}
-/* カレンダー。1366×768 で、1か月（5週）が1画面に収まる高さにする */
 .cal{display:grid;grid-template-columns:1fr 304px;gap:16px;align-items:start}
 .cal h2{margin:0;font-size:22px}
 .cal button{min-height:44px;border:1.5px solid rgba(22,33,61,.35);border-radius:12px;background:#fff;color:#16213D;font-family:inherit;font-weight:700;font-size:16px;line-height:1.25;padding:0 12px;cursor:pointer}
@@ -1001,51 +887,25 @@ textarea{border:var(--thin);border-radius:6px;padding:10px;font-size:18px;width:
 var BOOT = <?!= boot ?>;
 </script>
 <script>
-/* ==================================================================
-   Domain.gs — 宿題チェックの決まりごと。副作用なし。
-
-   シートも Apps Script の API も触らない。だから同じファイルを
-     ・Apps Script（Api.gs から呼ぶ）
-     ・デモ版（dist/demo.html に差し込む）
-     ・手元の検査（node tests/server.test.js）
-   の3か所で使う。決まりを変えるときはここだけを直す。
-
-   ■ 日付と時刻
-       日付は "2026-09-23"、時刻は "2026-09-23 08:12:05"（日本時間）の文字列で持つ。
-       日本は夏時間が無いので、UTC に 9 時間足すだけで日本時間になる。
-
-   ■ 1マスの状態（係がタップするたびに次へ進む）
-       空白 → ○提出(on) → 休(rest) → 忘(forgot) → △やっている(doing) → 空白
-       「記録」シートに1日×児童ごとの1行があり、マスのセルは
-       **最後の操作**で書きかわる（消えてから足すのではなく上書き）。
-       集計では ○ と 休 を「提出」、忘・△・空白を「未提出」として数える。
-================================================================== */
 
 var Domain = (function(){
 
   var JST = 9 * 3600 * 1000;
-  var SLOTS = 9;   /* 枠は 1〜9。0 は「休み（提出物なし）」の印 */
+  var SLOTS = 9;
   var STATES = ["", "on", "rest", "forgot", "doing"];
   var NEXT = {"":"on", on:"rest", rest:"forgot", forgot:"doing", doing:""};
-  var COUNTS = {on:true, rest:true};   /* 提出として数える状態 */
+  var COUNTS = {on:true, rest:true};
   function isState(s){ return STATES.indexOf(s) >= 0; }
   function nextState(s){ return NEXT[s || ""] == null ? "on" : NEXT[s || ""]; }
   function counts(s){ return !!COUNTS[s]; }
 
-  /* ── 語彙の正本 ─────────────────────────────
-     記録のセルの字・マスの状態の呼び名・品目のアイコンと色・表の列構成は、
-     サーバと両画面が共有する決まりなのでここにだけ置く。画面側の表記は
-     ここから派生させる（片方だけ直してずれる、を防ぐ） */
-  var MARKS = {   /* マスの状態：「記録」の字 / 操作の名まえ / 画面の呼び名 */
+  var MARKS = {
     on:     {glyph:"○", op:"提出",       label:"出した"},
     rest:   {glyph:"休", op:"休み",       label:"休み"},
     forgot: {glyph:"忘", op:"忘れた",     label:"わすれた"},
     doing:  {glyph:"△", op:"やっている", label:"やっている"},
-    /* 「消」は空白に戻した印（欠席の「休」より強い）。集計では空白にたたまれる
-       ので画面に出ることはない —— サーバ側だけが使う */
     off:    {glyph:"消", op:"空白",       label:"空白"}
   };
-  /* MARKS から派生する表（直すのは MARKS だけでよい） */
   var GLYPH = {}, GLYPH_R = {}, OP = {};
   Object.keys(MARKS).forEach(function(k){
     GLYPH[k] = MARKS[k].glyph;
@@ -1056,31 +916,27 @@ var Domain = (function(){
   var ITEM_ICONS = ["book", "calc", "note", "pencil", "paper", "star", "music", "bag", "abc"];
   var ICON_LABEL = {book:"本", calc:"計算", note:"連絡帳", pencil:"鉛筆", paper:"プリント",
                     star:"星", music:"音楽", bag:"かばん", abc:"英語"};
-  var ITEM_COLORS = ["blue", "red", "green"];   /* 品目の色。係の画面の細い帯の t-… に対応 */
+  var ITEM_COLORS = ["blue", "red", "green"];
   var COLOR_LABEL = {blue:"薄い青", red:"薄い赤", green:"薄い緑"};
 
-  /* 表の列構成。名簿は算数タイムアタックと同じ並び（先生がシートに直接貼る） */
-  var FORM_TAGS = ["学習", "書類", "休み明け"];   /* 一回の提出物のタグ。増減はここだけ直す */
+  var FORM_TAGS = ["学習", "書類", "休み明け"];
   var SCHEMA = {
     "名簿":     ["メールアドレス", "学年", "組", "番号", "氏名"],
-    /* 名簿の行は消さず、日付だけをここに持つ（記録は番号でつながるので、行を消すと過去の表から名前が消える） */
     "転入転出": ["番号", "最初に登校した日", "最後に登校する日"],
     "品目":     ["枠", "名前", "アイコン", "いつも出す", "色"],
     "日の品目": ["日付", "枠", "名前"],
-    /* 宿題の範囲。1日・1冊で1行（日付は、集める日＝「日の品目」と同じ）。計画を決めた時に、先の日の分までまとめて作る */
     "範囲":     ["日付", "名前", "始め", "終わり", "単位", "ページ", "枚目"],
-    "未チェック": ["日付"],   /* 忙しくてチェックできなかった日。宿題は出したままで、未提出・集計には数えない */
+    "未チェック": ["日付"],
     "範囲の計画": ["名前", "単位", "1日の量", "テストの日", "くり返す日数", "問題の数"],
     "記録":     (function(){ var h = ["日付", "番号"]; for(var i = 1; i <= SLOTS; i++) h.push("枠" + i); return h; })(),
     "欠席":     ["日付", "番号"],
     "免除":     ["開始日", "終了日", "番号", "枠", "メモ"],
-    "座席":     ["番号", "横", "縦"],   /* 立体の座席の並び。横と縦は机の中心で、縦が大きいほど後ろ */
+    "座席":     ["番号", "横", "縦"],
     "操作記録": ["時刻", "種類", "内容", "利用者"],
     "設定":     ["項目", "値"],
     "係":       ["メールアドレス", "いつまで", "メモ"],
     "一回の提出物": ["ID", "名前", "締切", "タグ", "作成日", "完了日", "通知の確認", "提出済みの番号", "対象外の番号"]
   };
-  /* 年度替わりの写し（名簿_2026 など）は、元の表と同じ列。写すのは年度で中身が入れ替わる表だけ */
   var YEARLY = ["名簿", "転入転出", "免除", "座席", "品目"];
   function schemaOf(name){
     var m = /^(.+)_(\d{4})$/.exec(name);
@@ -1103,10 +959,6 @@ var Domain = (function(){
     ]
   };
 
-  /* 貼られた文字から席を読む。受けるのは2通り。
-       ソシオメトリ分析の「席」シート … 回・テンプレート・児童番号・班・x・y の行。一番新しい回だけ使う
-       席の表 … 前から行・左から列。マスは出席番号か氏名で、空のマスは通路・空席
-     roster＝[{no, name}]。返すのは {seats:[[番号, 横, 縦]], unknown:[読めなかったマス]}。班やほかの列は捨てる */
   function parseSeats(text, roster){
     var rows = String(text || "").replace(/\r/g, "").split("\n").map(function(l){ return l.split("\t").map(function(c){ return c.trim(); }); });
     function key(s){ return String(s).normalize("NFKC").replace(/\s+/g, ""); }
@@ -1144,7 +996,6 @@ var Domain = (function(){
     var p = jstParts(ms);
     return jstDate(ms) + " " + pad(p.h) + ":" + pad(p.mi) + ":" + pad(p.s);
   }
-  /* "2026-09-23 08:12:05" → その日の 0 時からの分（8*60+12）。読めなければ null */
   function stampMinutes(stamp){
     var m = /(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(String(stamp || ""));
     return m ? Number(m[1]) * 60 + Number(m[2]) : null;
@@ -1155,7 +1006,6 @@ var Domain = (function(){
     return Math.floor(min / 60) + ":" + pad(min % 60);
   }
   function isDate(s){ return /^\d{4}-\d{2}-\d{2}$/.test(String(s || "")); }
-  /* シートから読むと Date になっていることがある。日本時間の文字列に寄せる */
   function asDate(v){
     if(v instanceof Date) return jstDate(v.getTime());
     var s = String(v == null ? "" : v).trim();
@@ -1176,36 +1026,24 @@ var Domain = (function(){
     var p = date.split("-").map(Number);
     return "日月火水木金土".charAt(new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay());
   }
-  /* 土日は宿題の対象外。date の翌日以降で最初の平日を返す（金→月、土→月、日→月） */
   function nextSchoolDay(date){
     var d = addDays(date, 1);
     while(weekday(d) === "土" || weekday(d) === "日") d = addDays(d, 1);
     return d;
   }
-  /* date が平日ならそのまま、土日なら次の平日（月曜）に読み替える */
   function schoolDay(date){
     return (weekday(date) === "土" || weekday(date) === "日") ? nextSchoolDay(date) : date;
   }
 
-  /* 係の画面を使える時間（日本時間）。登校日の OPEN.from から OPEN.to まで。
-     土日・祝日・長期休業・先生が決めた日は終日「閉室中」。係の児童はこの間だけ見られる・書ける。
-     先生（教職員）はいつでも。
-     rule は先生の設定 {from, to（0時からの分）, breaks:[[名前,"12/26","1/7"],…], days:"11/4, 3/25〜4/7"}。
-     長期休業は毎年くり返す月日。はじまりは 12/26・7/28、おわりは仮の値。
-     on・off は、その日だけの例外 ["2026-10-17",…]（on＝休みだが登校する日、off＝平日だが休みの日）。ほかの決まりより先に見る。
-     休みの日を決めるのは校務盤の「時間割」（「設定」シートへ書く）。ここは読むだけ */
   var OPEN = {from:8 * 60, to:14 * 60,
               breaks:[["冬休み", "12/26", "1/7"], ["夏休み", "7/28", "8/31"], ["春休み", "", ""]], days:""};
-  /* "7/28" → "07-28"。読めない・無い月日は "" */
   function asMD(v){
     var m = /^\s*(\d{1,2})\s*[\/月]\s*(\d{1,2})日?\s*$/.exec(String(v == null ? "" : v));
     if(!m) return "";
-    var d = new Date(Date.UTC(2028, m[1] - 1, m[2]));   /* うるう年で確かめる（2/29 を通す） */
+    var d = new Date(Date.UTC(2028, m[1] - 1, m[2]));
     return d.getUTCMonth() + 1 === Number(m[1]) && d.getUTCDate() === Number(m[2]) ? pad(Number(m[1])) + "-" + pad(Number(m[2])) : "";
   }
-  /* 年をまたぐ期間（12/26〜1/7）も含むか見る */
   function inMD(md, from, to){ return from <= to ? md >= from && md <= to : md >= from || md <= to; }
-  /* "11/4, 3/25〜4/7" → [["11-04","11-04"],["03-25","04-07"]]。1つでも読めなければ null */
   function parseDays(text){
     var out = [], bad = false;
     String(text || "").split(/[,、\n]+/).forEach(function(t){
@@ -1215,7 +1053,6 @@ var Domain = (function(){
     });
     return bad ? null : out;
   }
-  /* 国民の祝日か（2022年からの法律の形。春分・秋分は 2099 年までの計算式） */
   function baseHoliday(date){
     var y = Number(date.slice(0, 4)), md = date.slice(5), m = Number(date.slice(5, 7)), d = Number(date.slice(8));
     if(["01-01", "02-11", "02-23", "04-29", "05-03", "05-04", "05-05", "08-11", "11-03", "11-23"].indexOf(md) >= 0) return true;
@@ -1228,11 +1065,9 @@ var Domain = (function(){
   function isHoliday(date){
     if(baseHoliday(date)) return true;
     if(weekday(date) === "日") return false;
-    /* 振替休日：直前まで祝日が続き、その中に日曜がある */
     for(var p = addDays(date, -1); baseHoliday(p); p = addDays(p, -1)) if(weekday(p) === "日") return true;
-    return baseHoliday(addDays(date, -1)) && baseHoliday(addDays(date, 1));   /* 祝日に挟まれた日 */
+    return baseHoliday(addDays(date, -1)) && baseHoliday(addDays(date, 1));
   }
-  /* その日が終日閉室なら理由 {k, name}、登校日なら null */
   function dayShut(date, rule){
     rule = rule || OPEN;
     var w = weekday(date), md = date.slice(5), i, r;
@@ -1247,15 +1082,11 @@ var Domain = (function(){
     for(i = 0; i < r.length; i++) if(inMD(md, r[i][0], r[i][1])) return {k:"day"};
     return isHoliday(date) ? {k:"holiday"} : null;
   }
-  /* ── 宿題の範囲 ── rows は [{date, a, b, unit, seq, page}]、days は、その冊子を集める日（古い順）。どれも新しい配列を返す。
-     計算ドリルは毎日先へ進む。漢字ドリルは、練習のページの問題を分け（1〜10番・11〜20番）、同じ所を何日かくり返してから次へ行く。
-     seq＝練習の何枚目か。page＝そのページ番号（後から入れる。まだなら 0） */
   var RANGED = ["漢字ドリル", "計算ドリル"], RANGE_UNITS = ["ページ", "番", "回"];
   function rangeRep(name){ return name === "漢字ドリル"; }
   function rangeText(r){ return r ? (r.page ? r.page + "ページ　" : "") + (r.a === r.b ? r.a : r.a + "〜" + r.b) + r.unit : ""; }
   function rangeSame(x, y){ return !!x && !!y && (x.seq || 0) === (y.seq || 0) && x.a === y.a && x.b === y.b && x.unit === y.unit; }
   function rangeOn(r, date){ return {date:date, a:r.a, b:r.b, unit:r.unit, seq:r.seq || 0, page:r.page || 0}; }
-  /* x = {a, b, per, unit, rep＝同じ所をくり返す日数（無ければ1）, sheets＝練習のページが何ページ分か, seq＝その最初が何枚目か（漢字ドリルだけ）}。日が足りなければ rest に残りの日数 */
   function rangeFill(days, x){
     var all = [], rows;
     for(var n = 0; n < (x.sheets || 1); n++)
@@ -1264,7 +1095,6 @@ var Domain = (function(){
     rows = all.slice(0, days.length).map(function(r, i){ return rangeOn(r, days[i]); });
     return {rows:rows, rest:all.length - rows.length, blocks:all.length / (x.rep || 1)};
   }
-  /* 同じ所がつづく日ごとにまとめる：[{r＝最初の行, dates}] */
   function rangeSpans(rows){
     var out = [];
     rows.slice().sort(function(x, y){ return x.date < y.date ? -1 : 1; }).forEach(function(r){
@@ -1273,7 +1103,6 @@ var Domain = (function(){
     });
     return out;
   }
-  /* その日の範囲を次の日へ送る。送られた先の分も、空いた日に当たるまで1日ずつ送る */
   function rangePush(rows, days, date){
     var by = {}, carry;
     rows.forEach(function(r){ by[r.date] = r; });
@@ -1289,7 +1118,6 @@ var Domain = (function(){
     if(carry) throw new Error("今年度の登校日が足りないので、ずらせません。");
     return Object.keys(by).sort().map(function(d){ return by[d]; });
   }
-  /* 範囲の無い日へ、後の分を1つずつ早める（rangePush の逆） */
   function rangePull(rows, date){
     if(rows.some(function(r){ return r.date === date; })) return rows;
     var to = date;
@@ -1300,7 +1128,6 @@ var Domain = (function(){
       return n;
     });
   }
-  /* 同じ所をくり返す日数を1日ふやす（by＝1）・へらす（by＝-1）。date はその所の最後の日。後の分は1日ずつ動く */
   function rangeStretch(rows, days, date, by){
     var span = rangeSpans(rows).filter(function(s){ return s.dates.indexOf(date) >= 0; })[0];
     if(!span) return rows;
@@ -1310,7 +1137,6 @@ var Domain = (function(){
     if(!next) throw new Error("今年度の登校日が足りないので、のばせません。");
     return rangePush(rows, days, next).concat([rangeOn(span.r, next)]).sort(function(x, y){ return x.date < y.date ? -1 : 1; });
   }
-  /* いま閉じている理由。開いていれば null。graceMin は「閉まってからも少しの間は受ける」幅（分） */
   function shutWhy(ms, rule, graceMin){
     rule = rule || OPEN;
     var p = jstParts(ms), m = p.h * 60 + p.mi, d = dayShut(jstDate(ms), rule);
@@ -1318,8 +1144,6 @@ var Domain = (function(){
     return m < rule.from ? {k:"before"} : m >= rule.to + (graceMin || 0) ? {k:"after"} : null;
   }
   function openAt(ms, graceMin, rule){ return !shutWhy(ms, rule, graceMin); }
-  /* 次に開閉が切りかわる時刻（ms）。係の画面が境目に予約を掛けるために使う。
-     窓の境界はここだけの決まりなので、同じ計算を画面側に写させないように本体を置く */
   function nextOpenChange(now, rule){
     rule = rule || OPEN;
     var p = jstParts(now), date = jstDate(now);
@@ -1334,7 +1158,6 @@ var Domain = (function(){
     return today0 + 86400000;
   }
 
-  /* IPv4 を数値に。読めなければ null（IPv6 はあつかわない） */
   function ip4num(s){
     var m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s || "").trim());
     if(!m) return null;
@@ -1342,8 +1165,6 @@ var Domain = (function(){
     for(var i = 1; i <= 4; i++){ var o = Number(m[i]); if(o > 255) return null; n = n * 256 + o; }
     return n;
   }
-  /* "203.0.113.5, 210.1.2.0/24" みたいな許可リスト（カンマ・空白区切り、
-     単体IPとCIDR）に ip が合うか。空のリストは「制限なし」＝ true */
   function ipAllowed(ip, spec){
     spec = String(spec || "").trim();
     if(!spec) return true;
@@ -1363,8 +1184,6 @@ var Domain = (function(){
     return ok;
   }
 
-  /* 係の期限の上限。学期の終わり（3月末・8月末・12月末）のうち、
-     date 以上でいちばん近いものを返す。date は "YYYY-MM-DD" */
   function termEnd(date){
     var y = Number(date.slice(0, 4));
     var ends = [y + "-03-31", y + "-08-31", y + "-12-31", (y + 1) + "-03-31"];
@@ -1372,20 +1191,15 @@ var Domain = (function(){
     return (y + 1) + "-03-31";
   }
 
-  /* その日を含む学期の初日。2学期は8月下旬に始まるので 8/20 からとみなす
-     （8/20〜始業の間に提出物の日は無いので、早めに取っても集計は変わらない） */
   function termStart(date){
     var y = date.slice(0, 4), md = date.slice(5);
     return y + (md >= "08-20" ? "-08-20" : md >= "04-01" ? "-04-01" : "-01-01");
   }
 
-  /* その日に学級にいるか。st.in＝最初に登校した日、st.out＝最後に登校する日（どちらも、その日はいる）。
-     日付が無ければずっといる */
   function enrolled(st, date){
     return !(st.in && date < st.in) && !(st.out && date > st.out);
   }
 
-  /* その日を含む年度（4/1起点）の初日 */
   function yearStart(date){
     var y = Number(date.slice(0, 4)), m = Number(date.slice(5, 7));
     return (m >= 4 ? y : y - 1) + "-04-01";
@@ -1398,7 +1212,6 @@ var Domain = (function(){
     return /^\d+$/.test(s) ? Number(s) : null;
   }
 
-  /* ── 免除・欠席 ─────────────────────────── */
   function isExempt(exemptions, date, no, slot){
     for(var i = 0; i < exemptions.length; i++){
       var x = exemptions[i];
@@ -1416,10 +1229,6 @@ var Domain = (function(){
     return s;
   }
 
-  /* ── 1日の表 ───────────────────────────────
-     events: [{id,date,no,slot,op:"on"|"rest"|"forgot"|"doing"|"off",at:"stamp",via,seq}]
-     戻り値 marks["番号:枠"] = {state, at, via}（記録があるマスだけ。空白に戻したマスは state:""）
-     at・via は、いまの状態にした記録のもの */
   function finalMarks(events, date){
     var list = events.filter(function(e){ return e.date === date; });
     list.sort(function(a, b){
@@ -1434,17 +1243,12 @@ var Domain = (function(){
     });
     return marks;
   }
-  /* 記録が無いマスは、先生が欠席にした子なら「休」。空白なら null */
   function cellState(marks, abs, no, slot){
     var k = no + ":" + slot;
     if(marks[k]) return marks[k].state ? marks[k] : null;
     return abs[no] ? {state:"rest", at:"", via:"absent"} : null;
   }
 
-  /* 係の画面に渡す形。
-     cells["番号:枠"] = "on"|"rest"|"forgot"|"doing"（空白は入れない）
-     excused は免除のマス。係の画面では ○ と同じ見た目にし、押しても変えない。
-     免除の理由（メモ）は渡さない。 */
   function dayView(opts){
     var date = opts.date, items = opts.items, roster = opts.roster;
     var marks = finalMarks(opts.events, date);
@@ -1461,7 +1265,6 @@ var Domain = (function(){
     return {cells:cells, excused:excused};
   }
 
-  /* 先生の画面に渡す形。理由（欠席・免除）と入力の方法まで持つ */
   function dayDetail(opts){
     var date = opts.date;
     var marks = finalMarks(opts.events, date);
@@ -1480,24 +1283,6 @@ var Domain = (function(){
     return cells;
   }
 
-  /* ── 集計 ─────────────────────────────────
-     days: {"2026-09-23":[{slot,name}], …}  提出物が1つ以上ある日だけが数える日
-     返すのは児童ごとの
-       required  出すべき数（免除と、先生が欠席にした日を除く。
-                 係が「休」を付けたマスは数え、提出として扱う）
-       submitted 提出として数えた数（○と休）
-       rest / forgot / doing  休・忘・△ の数
-       rate      submitted / required（required が 0 なら null）
-       avgMin / medMin  出した時刻の平均・中央値（先生が後から付けた印は除く）
-       streak    いちばん新しい日から数えて、続けて出し忘れた日の数
-       flag      rate が目安より低い、または streak が目安以上
-       rank / rankForgot / rankTime  クラス内の順位（高い率・少ない忘・早い時刻が先頭。
-                 同率は同じ番号。出すべき数が 0 の子・時刻の無い子は対象外）
-       perItem[品目名]  その品目だけの絶対値（req/sub/rest/forgot/doing）と
-                 平均（rate/avgMin/medMin）と順位（rank）
-     転入の前・転出の後の日は、欠席と同じく出すべき数に入れない。
-     today より前に転出した子は left:true を付けて本人の数だけ返し、順位・印・クラスの値には入れない
-     あわせてクラス全体の代表値（classAgg）と品目ごとのクラス平均（itemClass）を返す */
   function mean(a){ return a.length ? a.reduce(function(x, y){ return x + y; }, 0) / a.length : null; }
   function median(a){
     if(!a.length) return null;
@@ -1561,7 +1346,7 @@ var Domain = (function(){
           if(!selected(it)) return;
           if(stEx && isExempt(stEx, d, st.no, it.slot)) return;
           var m = cellState(dMarks, dAbs, st.no, it.slot);
-          if(m && m.via === "absent") return;   /* 欠席の日は出すべき数に入れない */
+          if(m && m.via === "absent") return;
           var s = m ? m.state : "";
           dayReq++; req++;
           if(!perItem[it.name]){ perItem[it.name] = {req:0, sub:0, rest:0, forgot:0, doing:0, mins:[]};
@@ -1598,7 +1383,6 @@ var Domain = (function(){
               streak:streak, perItem:perItem,
               lowRate:lowRate, longStreak:longStreak, flag: lowRate || longStreak};
     });
-    /* クラスとの比較・クラス内の順位。出すべき数 0 の子は順位を付けない */
     var here = students.filter(function(s){ return !s.left; });
     var ranked = here.filter(function(s){ return s.rate != null; });
     var timed = here.filter(function(s){ return s.avgMin != null; });
@@ -1632,11 +1416,6 @@ var Domain = (function(){
             rateMin:rateMin, streakMin:streakMin, classAgg:classAgg, itemClass:itemClass};
   }
 
-  /* ── 学期の一覧（「記録の整理」と分析の図） ─────────────
-     1日×枠ごとに、名簿の順に1人1文字を並べた文字列で返す（学期分を軽く渡すため）。
-       o ○ / r 休 / f 忘 / d △ / - 空白 / a 先生が欠席にした / x 免除・転入前・転出後
-     出すべき数は a と x を除いた数、提出は o と r。stats と同じ決まり。
-     その日の品目から外した枠も、記録が残っていれば返す（戻すときに中身が見える） */
   var TERM_CH = {on:"o", rest:"r", forgot:"f", doing:"d", "":"-"};
   function termView(opts){
     var byDate = {};
@@ -1661,8 +1440,6 @@ var Domain = (function(){
     });
   }
 
-  /* （名簿の貼り付け読み込みは、名簿の正本がスプレッドシートの「名簿」シートに
-     確定したので消えた。先生がシートに直接貼るので、サイト内の貼り付けUIは無い） */
 
   return {
     SLOTS:SLOTS, STATES:STATES, isState:isState, nextState:nextState, counts:counts,
@@ -1684,8 +1461,6 @@ var Domain = (function(){
 })();
 </script>
 <script>
-/* アイコン。24×24 の線画を1ファイルに持つ（外部の配信には頼らない）。
-   線は太く（2.4）、角は丸く。色は currentColor なので、置いた場所の文字色になる。 */
 var ICON_PATHS = {
   book:   '<path d="M4 4.5h6a2 2 0 0 1 2 2V20a1.8 1.8 0 0 0-1.8-1.8H4z"/><path d="M20 4.5h-6a2 2 0 0 0-2 2V20a1.8 1.8 0 0 1 1.8-1.8H20z"/>',
   calc:   '<rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7h7M8.5 12h1M12 12h0M15.5 12h0M8.5 16h1M12 16h0M15.5 16h0"/>',
@@ -1720,7 +1495,6 @@ var ICON_PATHS = {
   bed:    '<path d="M3 18V6M3 14h18v4M21 14v-2a3 3 0 0 0-3-3h-7v5"/><circle cx="7" cy="11" r="2"/>',
   clock:  '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'
 };
-/* 品目の語彙は Domain が正本（画面側の複製を防ぐ） */
 var ICON_LABEL = Domain.ICON_LABEL, COLOR_LABEL = Domain.COLOR_LABEL;
 function icon(name, cls){
   var p = ICON_PATHS[name] || ICON_PATHS.paper;
@@ -1728,9 +1502,7 @@ function icon(name, cls){
        + 'fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'
        + p + '</svg>';
 }
-/* 共通の道具：サーバ呼び出し・文字の逃がし・音・トースト */
 
-/* 上の帯。text＝文、url＝あれば「開き直す」を付ける */
 function topBar(text, url){
   if($(".verwarn")) return;
   var d = document.createElement("div");
@@ -1739,24 +1511,18 @@ function topBar(text, url){
   d.innerHTML = icon("alert") + "<span>" + esc(text) + "</span>" + (url ? '<a class="btn" target="_top" href="' + esc(url) + '">開き直す</a>' : "");
   document.body.appendChild(d);
 }
-/* 画面が古すぎて、同じ版のサーバ側が用意できない時（gas/Loader.gs の HW_AGAIN）。自動では開き直さない（書きかけが消える）。係の未送信の印は端末に残っていて、開き直すと送られる */
 function newCheck(err){
   if(!/新しくなりました/.test(String(err && err.message || err))) return;
   var staff = BOOT.role === "staff";
   topBar(staff ? "宿題チェックが新しくなりました。" : "あたらしく なりました。ひらきなおしてください。", BOOT.url ? BOOT.url + (BOOT.view === "teacher" ? "?view=teacher" : "") : "");
 }
 
-/* 読み込めなかった時に「読み込み中」の代わりに出す。わけを添え、そのまま伝えてもらえるようにする */
 function troubleHtml(err, btn){
   var raw = String(err && err.message || err || "").replace(/^Error:\s*/, "").slice(0, 200), t = errText(err);
   return '<div class="empty-msg" role="alert">読み込めませんでした。' + (t === raw || /^うまくいきません/.test(t) ? "" : esc(t)) + ' ' + btn
     + (raw ? '<p class="note">わけ：' + esc(raw) + '</p>' : '') + '</div>';
 }
 
-/* 本番は、読み込み係の hwCall に画面の版を付けて頼む。デモは版が無く、関数をそのまま呼ぶ */
-/* （デモ版ではサーバ側と同じ場所で動くので、Api.gs の PAST と名前を分ける）
-   過年度を見ている間は、読む口だけを、その年度の控えから読む（Api.gs の apiPast）。書く口は送らない。
-   年度を切り替えた後に、前の年度の返事が遅れて届いても、画面には出さない */
 var Past = {year:0, read:{apiTeacherDay:1, apiTerm:1, apiStats:1, apiForms:1, apiSeats:1}};
 function call(name){
   var args = Array.prototype.slice.call(arguments, 1), y = Past.year, reads = Past.read[name];
@@ -1774,7 +1540,6 @@ function errText(err){
   var m = String(err && err.message || err || "");
   if(/network|NetworkError|Failed to fetch|通信/i.test(m)) return "つながりませんでした。少しして、もう一度ためしてください。";
   var t = m.replace(/^Error:\s*/, "").slice(0, 120);
-  /* 日本語の入っていないメッセージ（GAS内部エラー等）は読み手に伝わらないので畳む */
   if(t && !/[ぁ-んァ-ヶ一-龥]/.test(t)) t = "";
   return t || "うまくいきませんでした。もう一度ためしてください。";
 }
@@ -1792,7 +1557,6 @@ function dateLabel(date, wd){
   return Number(p[1]) + "月" + Number(p[2]) + "日（" + (wd || Domain.weekday(date)) + "）";
 }
 
-/* 短い音。出した＝高い音1回、とりけし＝低い音、押せない＝低い音2回 */
 var Sound = (function(){
   var ctx = null;
   function beep(freq, ms, when){
@@ -1820,21 +1584,15 @@ function toast(msg, ng){
   t.setAttribute("role", "status");
   t.innerHTML = icon(ng ? "alert" : "check") + "<span>" + esc(msg) + "</span>";
   document.body.appendChild(t);
-  if(!ng) Look.typeToast(t);   /* できなかった知らせは、すぐ全文を出す */
+  if(!ng) Look.typeToast(t);
   setTimeout(function(){ t.remove(); }, ng ? 5000 : 2200);
 }
-/* ニューモ（浮き彫り）の見た目。<html class="neu"> の時だけ css/neumo.css と下の動きが効く。
-     係の画面   … 先生が「設定 → 全般」で選び、サーバの設定から全部の係の端末に届く（helper.js）
-     先生の画面 … その端末だけの設定（teacher.js の bgTheme）
-   動きは2つ。say＝表示窓に1文字ずつ、spark＝部品のまわりに短い線。どちらも 0.5 秒以内で、
-   入力を止めない。動きを減らす設定の端末では、線は出さず文字は一度に出す。 */
 var Look = (function(){
   var text = "", timer = null, KEY = "hs-look";
   function on(){ return document.documentElement.classList.contains("neu"); }
   function set(v){ document.documentElement.classList.toggle("neu", !!v); }
   function calm(){ return window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches; }
 
-  /* 前に開いた時の係の見た目。サーバの返事が来る前に、違う見た目がちらつくのを防ぐ */
   function remembered(){ try{ return localStorage.getItem(KEY) === "neumo"; }catch(e){ return false; } }
   function remember(v){ try{ localStorage.setItem(KEY, v ? "neumo" : "flat"); }catch(e){} }
 
@@ -1849,7 +1607,6 @@ var Look = (function(){
     }, 16);
     return iv;
   }
-  /* 係の画面の表示窓。表を建て直しても、最後の文を出したままにする */
   function windowHtml(){
     return '<div class="saywin"><span class="say" aria-hidden="true">' + esc(text) + '</span><i></i><span class="sr" role="status"></span></div>';
   }
@@ -1860,7 +1617,6 @@ var Look = (function(){
     var live = $(".saywin [role=status]"); if(live) live.textContent = s;
     timer = reveal(s, function(shown){ var el = $(".saywin .say"); if(el) el.textContent = shown; });
   }
-  /* 知らせ（toast）を1文字ずつ出す。先に全文の幅を取るので、出ている間に箱が動かない */
   function typeToast(t){
     if(!on() || calm()) return;
     var el = t.querySelector("span:last-child"), s = el.textContent, a = document.createElement("span"), b = document.createElement("span");
@@ -1868,7 +1624,6 @@ var Look = (function(){
     reveal(s, function(shown, rest){ a.textContent = shown; b.textContent = rest; });
     spark(t, true);
   }
-  /* 部品の縁を1周する等間隔の点から、短い線が外へ飛び出す */
   function spark(el, big){
     if(!el || !el.animate || !on() || calm()) return;
     var r = el.getBoundingClientRect(), box = document.createElement("span"), n = big ? 20 : 12, far = big ? 26 : 14, last;
@@ -1892,7 +1647,6 @@ var Look = (function(){
     return b.animate([{transform:at(-4, .2), opacity:1}, {transform:at(far * .6, 1), opacity:1, offset:.55}, {transform:at(far, 0), opacity:0}],
                      {duration:ms, easing:"ease-out", fill:"both"});
   }
-  /* 先生の表で ○ が付いた時の線。押すと表が描き直されるので、同じ場所に今ある部品を見る */
   function marked(x){ return x.matches(".s-on,.ok"); }
   document.addEventListener("click", function(e){
     var c = on() && e.target.closest(".mat .c, .fv-c");
@@ -1906,22 +1660,6 @@ var Look = (function(){
 
   return {on:on, set:set, remembered:remembered, remember:remember, windowHtml:windowHtml, say:say, typeToast:typeToast, spark:spark};
 })();
-/* ==================================================================
-   係の画面。当日の「だれが・何を出したか」の表だけを出す。
-
-   ■ 番号順に3列。1列の人数は児童数に応じて自動で増える（36人まで崩れない）
-   ■ 名前の枠は「番号 苗字」の1段表示。同じ苗字がいる子は苗字＋名前の一文字目
-   ■ マスをタップするたびに  空白 → ○ → 休 → 忘 → △ → 空白
-   ■ 免除のマスは ○ と同じ見た目（理由は係に見せない）。タップしても変わらない
-   ■ タップした記録は、まずこの端末に貯めてからサーバへ送る。
-     つながらなくても印は消えず、つながったときにまとめて送る。
-   ■ 係の画面が使えるのは登校日の決まった時間（初期値 8:00〜14:00）。その外は「閉室中」。
-     端末の時計で決めるので、オフラインでも時刻になれば閉じる。閉じたら名簿を手放す。
-   ■ 氏名は、校内と分かった端末にだけサーバが送る。それまでは番号だけで使える
-     （端末が自分の外向きの IP を調べてサーバに伝える。判定はサーバの forHelper）
-================================================================== */
-/* マスの状態の字と呼び名は Domain.MARKS が正本。
-   「まだ」（空白）は画面だけの表示なのでここで足す */
 var MARK = (function(){
   var m = {"":{ch:"", label:"まだ"}};
   ["on", "rest", "forgot", "doing"].forEach(function(k){
@@ -1929,7 +1667,6 @@ var MARK = (function(){
   });
   return m;
 })();
-/* ○ と △ は字だと線が細いので、太い線の図形で描く */
 var MARK_SVG = {
   on:    '<svg class="gm" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.6" fill="none" stroke="currentColor" stroke-width="3.4"/></svg>',
   doing: '<svg class="gm" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6L21 19.6H3z" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linejoin="round"/></svg>'
@@ -1939,25 +1676,20 @@ function markGlyph(s){ return MARK_SVG[s] || esc(MARK[s || ""].ch); }
 var Helper = (function(){
   var QKEY = "homework-scan/queue-v1", DKEY = "homework-scan/device", SKEY = "homework-scan/state-v1",
       OKEY = "homework-scan/open-v1";
-  var S = null;          /* サーバから来た当日の状態 */
-  var failed = null;     /* 表を1度も出せないまま失敗した時の、そのわけ */
+  var S = null;
+  var failed = null;
   var queue = loadQueue();
   var online = true, busy = false, reqNo = 0, applied = 0, timer = null, backoff = 0, kickT = null;
   var root = null, active = false, n = 0, opts = {};
   var gateT = null, closedServer = false;
   var netT = null;
   var cellEls = {}, whoEls = {};
-  /* 外向きの IP を調べる窓口。どちらも IPv4 だけを返す
-     （icanhazip.com は IPv6 を返すことがあり、IPv4 の許可リストと合わずに閉じていた） */
   var NET_PROBE = ["https://api.ipify.org?format=json", "https://ipv4.icanhazip.com/"];
-  /* netIp: 調べた IP（null は まだ、"" は調べられない）。sentIp: 直前の通信で伝えた IP。netSent: 先生へ知らせた結果 */
   var netIp = null, sentIp = "", netSent = {}, netAt = 0, netMiss = 0;
   var TAP_DEBOUNCE = 450;
 
-  /* 名簿（児童の氏名）は端末のどこにも保存しない。前の版が残した分も消す。
-     保存するのは、まだ送っていない印（番号だけ）と、開閉の決まり（時刻と日付だけ） */
   try{ localStorage.removeItem(SKEY); }catch(e){}
-  var rule = null, why = null;   /* rule: 開閉の決まり。why: サーバが閉じた理由 */
+  var rule = null, why = null;
   try{ rule = JSON.parse(localStorage.getItem(OKEY) || "null"); }catch(e){}
   function takeRule(o){
     if(!o || JSON.stringify(o) === JSON.stringify(rule)) return;
@@ -1965,11 +1697,8 @@ var Helper = (function(){
     try{ localStorage.setItem(OKEY, JSON.stringify(o)); }catch(e){}
     gate();
   }
-  /* 開いているか＝係の役でなければ常に開放。係なら端末の時計（日本時間）で判断 */
   function openNow(){ return !!opts.staff || Domain.openAt(Date.now(), 0, rule); }
   function closedNow(){ return !openNow() || closedServer; }
-  /* 境目で閉じる・開ける。14:00 では、たまっている分を先に送ってから閉室中にする。
-     境目の計算は Domain.nextOpenChange が正本（8:00/14:00/休日の決まりと同じ式） */
   function gate(){
     clearTimeout(gateT);
     if(!active || opts.staff) return;
@@ -1977,7 +1706,7 @@ var Helper = (function(){
     gateT = setTimeout(function(){
       closedServer = false;
       if(openNow()){ kick(); netCheck(); }
-      else { sync().then(render, render); }   /* 14:00 → 残りを送ってから閉じる */
+      else { sync().then(render, render); }
       render();
       gate();
     }, Math.min(wait, 86400000));
@@ -1993,7 +1722,6 @@ var Helper = (function(){
   function loadQueue(){ try{ return JSON.parse(localStorage.getItem(QKEY) || "[]"); }catch(e){ return []; } }
   function saveQueue(){ try{ localStorage.setItem(QKEY, JSON.stringify(queue)); }catch(e){} }
 
-  /* サーバの状態に、まだ送っていない分を重ねたもの */
   function view(){
     var cells = {};
     Object.keys(S.cells).forEach(function(k){ cells[k] = S.cells[k]; });
@@ -2004,7 +1732,6 @@ var Helper = (function(){
     });
     return cells;
   }
-  /* 休みの子。サーバの absent に、まだ送っていない切替を重ねる（あとの入力が優先） */
   function absView(){
     var m = {};
     (S.absent || []).forEach(function(no){ m[no] = true; });
@@ -2015,7 +1742,6 @@ var Helper = (function(){
     return m;
   }
 
-  /* 返ってきた順ではなく、頼んだ順で新しいものだけを使う */
   function request(name, args){
     var my = ++reqNo;
     return call.apply(null, [name].concat(args || [])).then(function(r){
@@ -2046,7 +1772,6 @@ var Helper = (function(){
     });
   }
 
-  /* 先生が選んだ係の画面の見た目。変わったら、次に届いた状態から切り替わる */
   function takeLook(v){
     if(!active) return;
     var neu = v === "neumo";
@@ -2071,20 +1796,16 @@ var Helper = (function(){
     return p.then(function(){
       busy = false; failed = null;
       if(closedServer) return;
-      /* 送っている間に IP が分かった（変わった）ら、続けて取り直す */
       if(queue.length || (!opts.staff && (netIp || "") !== sentIp)) return sync();
     }, function(err){
       busy = false;
-      if(last || !active || closedNow()) return;   /* 表が出ている時は、上の「つながっていません」で知らせる */
+      if(last || !active || closedNow()) return;
       failed = err; root.innerHTML = failedHtml();
     });
   }
   function schedule(){
     clearTimeout(timer);
-    /* 閉室中・校外・画面が見えていない間はサーバを呼ばない。
-       見えている画面に戻ったとき visibilitychange → kick で再開する（貯めた分もそこで送る） */
     if(!active || document.hidden) return;
-    /* 欠席扱いで閉じたときだけ、1分ごとに確かめる（まちがいを直したら自分で開く） */
     if(openNow() && why && why.k === "absent"){ timer = setTimeout(kick, 60000); return; }
     if(closedNow()) return;
     timer = setTimeout(function(){ sync().then(schedule, schedule); }, backoff || (queue.length ? 1500 : 15000));
@@ -2096,7 +1817,6 @@ var Helper = (function(){
     kickT = setTimeout(kick, TAP_DEBOUNCE);
   }
 
-  /* ── 端末の外向きの IP（係のみ。サーバが校内かどうかを決める材料） ── */
   function probeIp(i){
     return fetch(NET_PROBE[i], {cache:"no-store"}).then(function(r){ return r.text(); }).then(function(t){
       var m = /\d{1,3}(?:\.\d{1,3}){3}/.exec(t);
@@ -2111,7 +1831,6 @@ var Helper = (function(){
     return probeIp(0).catch(function(){ return probeIp(1); }).then(function(ip){
       netMiss = 0; setIp(ip); netNext(600000);
     }, function(){
-      /* 1回の失敗では氏名を消さない。2回続いたら校内と確かめられないものとして扱う */
       if(++netMiss >= 2 || netIp === null) setIp("");
       netNext(45000);
     });
@@ -2123,7 +1842,6 @@ var Helper = (function(){
   }
   function netNext(ms){ clearTimeout(netT); if(active) netT = setTimeout(netCheck, ms); }
 
-  /* 番号だけになったときの IP を先生の設定に出すため、サーバの操作記録に残す（同じ結果は1ページで1回） */
   function netReport(ip){
     if(netSent[ip]) return;
     netSent[ip] = true;
@@ -2133,7 +1851,6 @@ var Helper = (function(){
   function mark(no, slot, state){
     var ev = {id: device() + "-" + Date.now().toString(36) + "-" + (++n), date:S.date, no:no, slot:slot,
               op: state || "off", at:Date.now(), via:"tap", dev:device()};
-    /* 同じマスへの未送信操作は最新で上書き圧縮し、連打時の無駄な送信を省く */
     queue = queue.filter(function(x){ return !(x.date === ev.date && x.no === ev.no && x.slot === ev.slot && typeof x.abs !== "boolean"); });
     queue.push(ev);
     saveQueue();
@@ -2147,7 +1864,6 @@ var Helper = (function(){
     debounceKick();
   }
 
-  /* 表示窓に出すことば（ニューモの見た目の時だけ見える） */
   var SAY = {"":"まだ", on:"だした", rest:"やすみ", forgot:"わすれた", doing:"やっている"};
   function whoName(no){ return dispMap()[no] || no + "ばん"; }
   function allDone(slot){
@@ -2155,8 +1871,6 @@ var Helper = (function(){
     return !!c && c.classList.contains("all");
   }
 
-  /* 名前（番号）のところをタップすると、その子の 休み⇄出席 を切り替える。
-     休みにすると提出物は全部「休」判定。出席に戻すと、押されていた印が元どおり見える */
   function tapWho(e){
     var w = e.target.closest(".who[data-abs]");
     if(!w) return;
@@ -2178,7 +1892,7 @@ var Helper = (function(){
     if(!c) return;
     var k = c.getAttribute("data-k"), p = k.split(":");
     if(S.excused[k]){ Sound.no(); flash(c); return; }
-    if(absView()[Number(p[0])]){ flash(c); Look.say(whoName(Number(p[0])) + "　やすみの日です"); return; }   /* 休みの子のマスは押せない */
+    if(absView()[Number(p[0])]){ flash(c); Look.say(whoName(Number(p[0])) + "　やすみの日です"); return; }
     var next = Domain.nextState(view()[k] || "");
     if(next === "on") Sound.ok(); else if(next === "") Sound.undo(); else Sound.tick();
     mark(Number(p[0]), Number(p[1]), next);
@@ -2187,9 +1901,7 @@ var Helper = (function(){
   function cellInner(state){
     return '<span class="g" aria-hidden="true">' + markGlyph(state) + '</span>';
   }
-  /* 品目の列の色。空白と △ のマスは列の色のまま、○・休・忘 は状態の色を優先する */
   function tintCls(it, s){ return it && it.color && (s === "" || s === "doing") ? " t-" + it.color : ""; }
-  /* 列の色の名前。押しても外れない（ニューモの見た目は、○のマスにも列の色を敷く） */
   function colAttr(it){ return it.color ? ' data-tc="' + it.color + '"' : ""; }
   function cellHtml(no, it, state, excused){
     var s = excused ? "on" : (state || "");
@@ -2224,7 +1936,7 @@ var Helper = (function(){
     return S.items.map(function(it){
       var left = 0, forgot = 0, doing = 0;
       S.roster.forEach(function(r){
-        if(abs[r.no]) return;   /* 休みの子は全部「休」判定なので残数に入れない */
+        if(abs[r.no]) return;
         var k = r.no + ":" + it.slot;
         if(S.excused[k]) return;
         if(!cells[k]) left++;
@@ -2246,7 +1958,6 @@ var Helper = (function(){
     if(s) s.innerHTML = sum;
   }
 
-  /* 表示する名前＝苗字。同じ苗字がいる子は「苗字＋名前の一文字目」にする */
   function dispMap(){
     var seen = {}, disp = {};
     S.roster.forEach(function(r){
@@ -2261,7 +1972,6 @@ var Helper = (function(){
     return disp;
   }
 
-  /* 氏名が無いわけ。校内の Wi-Fi につなげば出るときだけ知らせる */
   function numOnlyHtml(){
     return S.names === "net" ? '<div class="net numonly">がっこうの Wi-Fi に つなぐと なまえが でます</div>' : '';
   }
@@ -2285,7 +1995,6 @@ var Helper = (function(){
         continue;
       }
       var ab = !!abs[st.no], lab = st.no + 'ばん 休みの切り替え';
-      /* 番号と名前は別のセル。背景は行と同じ・間に線は引かない。どちらを押しても休み切替 */
       h += '<div class="row' + (ab ? ' abs' : '') + '">'
          + '<button type="button" class="who wno" data-abs="' + st.no + '"'
          + ' aria-pressed="' + ab + '" aria-label="' + lab + '"><span class="no">' + st.no + '</span></button>'
@@ -2321,18 +2030,13 @@ var Helper = (function(){
       + '<p class="sub">' + (w.k === "absent" ? 'がっこうに きている人は、先生に いってください'
           : 'つかえるのは 平日 ' + Domain.hhmm(o.from) + '〜' + Domain.hhmm(o.to)) + '</p></div></div>';
   }
-  /* ── 差分描画 ─────────────────────────────────
-     15秒ごとの状態確認では表の構造（日・品目・名簿・免除）がほぼ変わらない。
-     構造の印（fp）が同じなら DOM を建て直さず、変わったマス・休み行・
-     集計・接続表示だけを書き直す（字の大きさの自動調整 fitWho も走らせない）。 */
-  var last = null;   /* {fp, cells, abs, sum, net}：いま画面に出ている状態 */
+  var last = null;
   function fingerprint(){
     return (Look.on() ? "n|" : "") + S.date + "|" + (opts.staff ? "t" : "h") + (S.names || "")
       + "|" + S.items.map(function(i){ return i.slot + "," + i.name + "," + i.icon + "," + (i.color || ""); }).join(";")
       + "|" + S.roster.map(function(r){ return r.no + "," + (r.name || ""); }).join(";")
       + "|" + Object.keys(S.excused || {}).sort().join(";");
   }
-  /* 描いた時点の状態を覚える */
   function rememberLast(fp, cells, abs){
     var m = {}, a = {};
     S.roster.forEach(function(st){
@@ -2402,7 +2106,6 @@ var Helper = (function(){
     for(var di = 0; di < dirtyPanes.length; di++) fitWho(dirtyPanes[di]);
   }
 
-  /* 表を出せない時。「よみこみ中」のまま待たせない。読み直しは schedule が続ける */
   function failedHtml(){
     var raw = String(failed && failed.message || failed || "").replace(/^Error:\s*/, "").slice(0, 200);
     return '<div class="helper"><div class="none" role="alert">' + icon("alert") + 'よみこめませんでした'
@@ -2412,7 +2115,7 @@ var Helper = (function(){
 
   function render(){
     if(!root || !active) return;
-    if(closedNow()){ S = null; root.innerHTML = closedHtml(); last = null; return; }   /* 閉じたら名簿を手放す */
+    if(closedNow()){ S = null; root.innerHTML = closedHtml(); last = null; return; }
     if(!S && failed){ root.innerHTML = failedHtml(); last = null; return; }
     if(!S){ root.innerHTML = '<div class="helper"><div class="none">' + icon("sync") + 'よみこみ中<span class="ldots" aria-hidden="true"></span></div></div>'; last = null; return; }
     var cells = view(), abs = absView();
@@ -2434,14 +2137,8 @@ var Helper = (function(){
       var panes = [];
       var named = S.roster.some(function(r){ return r.name; });
       var disp = dispMap();
-      /* 名前列の決まり（確定済み。変えない）:
-         ・児童を ⌈人数÷3⌉ 行の3列に均等に分ける（rows×3列 ≥ 児童数）
-         ・行は「番号＋名前」の2セル（境目の線なし）。番号・名前どちらを押しても休み切替
-         ・名前は苗字のみ（同姓は苗字＋名前の頭文字）。fitWho が列ごとに字の大きさを合わせる
-         デモ版の #selfcheck が3列・行容量・集計チップを機械で確かめる（src/js/selfcheck.js）
-         元の名前列（1.8fr）の幅を半分にし、空いた幅を提出物へ配分する */
       var nameFr = .9 * S.items.length / (S.items.length + .9);
-      var nameCol = "minmax(" + (Look.on() ? 60 : 36) + "px," + nameFr + "fr)";   /* 番号だけの時は、名前の幅を番号に回して大きく見せる（品目の列は動かない） */
+      var nameCol = "minmax(" + (Look.on() ? 60 : 36) + "px," + nameFr + "fr)";
       var noCol = Look.on() ? "28px" : "22px";
       var cols = (named ? noCol + " " + nameCol : nameCol + " " + noCol) + " repeat(" + S.items.length + ",minmax(0,1fr))";
       var rows = Math.ceil(roster.length / 3);
@@ -2457,9 +2154,6 @@ var Helper = (function(){
     rememberLast(fp, cells, abs);
   }
 
-  /* 番号と名前のセルの字を、枠からはみ出さない一番大きな字にする。
-     列の幅は固定なので、一番長い行に合わせて列ごとの大きさを決める。
-     pane を渡すとその1列だけ再計算する（欠席切替時のリフローを 1/3 に抑える） */
   function fitWho(onlyPane){
     var scope = onlyPane || root;
     var ws = scope.querySelectorAll(".who[data-abs]");
@@ -2498,7 +2192,6 @@ var Helper = (function(){
     render();
     sendOpenLog();
     gate();
-    /* IP が分かってから1回で氏名つきの表を取る。遅ければ待たずに番号だけで始める */
     if(opts.staff) kick();
     else Promise.race([netCheck(), new Promise(function(done){ setTimeout(done, 1200); })]).then(function(){ if(active) kick(); });
   }
@@ -2516,41 +2209,28 @@ var Helper = (function(){
   document.addEventListener("visibilitychange", function(){
     if(!active) return;
     if(document.hidden){ if(queue.length) kick(); }
-    else{ if(closedNow()) render(); if(Date.now() - netAt > 60000) netCheck(); kick(); }   /* 眠っている間に閉室になっていたら、通信を待たずに消す */
+    else{ if(closedNow()) render(); if(Date.now() - netAt > 60000) netCheck(); kick(); }
   });
   window.addEventListener("pagehide", function(){ if(queue.length) kick(); });
   window.addEventListener("online", function(){ if(active){ kick(); netCheck(); } });
 
   return {mount:mount, unmount:unmount, refresh:kick, pending:function(){ return queue.length; }};
 })();
-/* ==================================================================
-   学期の一覧を使う先生の画面。
-     tidy 記録の整理 … 宿題が無かったのに全員未提出になっている日を見つけて外す・品目を直す
-     band 学期の帯   … 児童×日。誰が、いつから出ていないか
-     turn 前半と後半 … 児童ごとの提出率の変化
-     task 曜日と品目 … 宿題の出し方を変えるか、個別の手立てか
-
-   apiTerm の返り（TV）に、まだ保存していない直し（edits）を重ねて描く。
-   だから整理の途中でも、保存する前に図で効き目を見られる。
-   集計の決まりは Domain.stats と同じ（a=欠席・x=免除を除き、o=○ と r=休 が提出）。
-================================================================== */
 var Term = (function(){
   var TV = null, edits = {}, el = null, kind = "tidy", hooks = {}, busy = false, req = 0;
   var range = {from:"", to:""}, focus = "", mode = "cal", sel = "", kid = 0, order = "late", rows = [];
-  var BLANK = 0.8;        /* 空白がこの割合以上なら「宿題が無かった疑い」 */
-  var TURN = 0.1;         /* 前半と後半でこれ以上動いたら目立たせる */
-  var KEY = "hs-term-kept", kept = {};   /* 「全員未提出で正しい」と確かめたマス。この端末だけで覚える */
+  var BLANK = 0.8;
+  var TURN = 0.1;
+  var KEY = "hs-term-kept", kept = {};
   try{ kept = JSON.parse(localStorage.getItem(KEY)) || {}; }catch(ignored){}
   var COLOR = {red:"#A3262E", blue:"#1F6FC4", green:"#5FA052", "":"#16213D"};
   var NAVY = "#16213D", MID = "#8FA3C8", PALE = "#E3E8F1", SUS = "#FFC20E";
 
-  /* ── 日と品目 ── */
   function slotOf(s){ return TV.slots[s - 1] || {name:"", color:""}; }
   function colorOf(s){ return COLOR[slotOf(s).color || ""] || NAVY; }
   function dayOf(date){
     return TV.byDate[date] || {date:date, items:null, marks:{}};
   }
-  /* その日のその枠の今の扱い（未保存の直しを重ねたもの） */
   function cell(d, s){
     var e = edits[d.date] && edits[d.date][s];
     if(e) return e;
@@ -2571,7 +2251,6 @@ var Term = (function(){
   function changes(){
     return Object.keys(edits).reduce(function(n, d){ return n + Object.keys(edits[d]).length; }, 0);
   }
-  /* 数える日と品目の一覧。only に品目名を渡すとその品目だけ */
   function used(only){
     var out = [];
     TV.days.forEach(function(d){
@@ -2611,7 +2290,6 @@ var Term = (function(){
     }); });
     return out;
   }
-  /* i 番目の児童の、出すべき数と提出した数。skip(d, slot) が真のマスは数えない */
   function score(i, us, skip){
     var r = {req:0, sub:0};
     us.forEach(function(u){ u.items.forEach(function(it){
@@ -2635,7 +2313,6 @@ var Term = (function(){
     var h = Math.floor(us.length / 2);
     return {a:score(i, us.slice(0, h)), b:score(i, us.slice(h))};
   }
-  /* 品目名の一覧（枠の順。名前が同じなら同じ品目） */
   function names(){
     var m = {};
     used("").forEach(function(u){ u.items.forEach(function(it){ if(!(it.name in m) || it.slot < m[it.name]) m[it.name] = it.slot; }); });
@@ -2662,8 +2339,7 @@ var Term = (function(){
     return '<line x1="' + x1 + '" x2="' + x2 + '" y1="' + y + '" y2="' + y + '" stroke="' + c + '"' + (dash ? ' stroke-dasharray="4 4"' : '') + '/>';
   }
 
-  /* ── 記録の整理 ── */
-  function weekdays(){   /* 期間の平日。提出物の行が無い日も、直せるように出す */
+  function weekdays(){
     var out = [], first = TV.days.length ? TV.days[0].date : TV.from;
     for(var d = first; d <= TV.to && out.length < 300; d = Domain.addDays(d, 1)) if(wd(d) > 0 && wd(d) < 6 || TV.byDate[d]) out.push(d);
     return out;
@@ -2671,7 +2347,7 @@ var Term = (function(){
   function calHtml(cols){
     var by = {}, keys = [];
     weekdays().forEach(function(d){
-      if(wd(d) === 0 || wd(d) === 6) return;   /* 土日の記録は「横一列」に出る */
+      if(wd(d) === 0 || wd(d) === 6) return;
       var m = d.slice(0, 7); if(!by[m]){ by[m] = []; keys.push(m); } by[m].push(d);
     });
     return '<div class="tv-cal">' + keys.map(function(m){
@@ -2693,7 +2369,6 @@ var Term = (function(){
         }).join("") + '</div>';
     }).join("") + '</div>';
   }
-  /* 横一列：1日1本の棒をすき間なく並べる。棒の上端が折れ線のように読める */
   function rowSvg(W){
     var list = names().filter(function(n){ return !focus || n.name === focus; });
     var days = TV.days.filter(function(d){ return d.items || edits[d.date]; });
@@ -2760,7 +2435,6 @@ var Term = (function(){
     };
   }
 
-  /* ── 分析の図 ── */
   function warn(){
     var n = suspects().length;
     if(Past.year) return n ? 'ほぼ全員が空白の品目が ' + n + '件あります。宿題が無かった日なら、提出率は実際より低く出ています。' : '';
@@ -2834,7 +2508,7 @@ var Term = (function(){
     var ns = names().filter(function(n){ return !focus || n.name === focus; }), best = null;
     var grid = ns.map(function(n){ var us = used(n.name); return [1, 2, 3, 4, 5].map(function(w){
       var part = us.filter(function(u){ return wd(u.d.date) === w; }), k = klass(part), v = k.rate == null ? null : 1 - k.rate;
-      if(v != null && part.length >= 3 && (!best || v > best.v)) best = {v:v, n:n, w:w, us:part};   /* 3回未満の組は偶然が大きいので見出しにしない */
+      if(v != null && part.length >= 3 && (!best || v > best.v)) best = {v:v, n:n, w:w, us:part};
       return v; }); });
     var top = Math.max(0.2, best ? best.v : 0);
     var heat = '<div class="tv-heat"><span></span>' + "月火水木金".split("").map(function(w){ return '<span>' + w + '</span>'; }).join("") + grid.map(function(l, i){
@@ -2863,7 +2537,6 @@ var Term = (function(){
       main:heat + '<p class="tv-note" style="margin:8px 0 24px">数字＝未提出の割合　濃いほど出ていない</p><h3>週ごとの提出率（上の線100%、下の線0%）</h3>' + lines, side:side};
   }
 
-  /* ── 描く・読む ── */
   function draw(){
     if(!el || !el.isConnected) return;
     if(!TV){ el.innerHTML = '<div class="empty-msg">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'; return; }
@@ -2912,12 +2585,12 @@ var Term = (function(){
     busy = true; draw();
     call("apiSaveDays", list, range.from, range.to).then(function(r){
       busy = false; edits = {};
-      hooks.saved(n);           /* 分析の控えを捨てる（Term.drop も呼ばれる）。そのあと新しい控えを入れる */
+      hooks.saved(n);
       if(my === req - 1 || my === req) take(r);
       draw();
     }).catch(function(err){ busy = false; hooks.fail(err); draw(); });
   }
-  function near(){   /* 縦に並ぶ幅では、直す欄が図の下に隠れるので見える所まで送る */
+  function near(){
     if(window.innerWidth <= 900) $(".tv-side", el).scrollIntoView({block:"start"});
   }
   function pickKid(i){ kid = i; draw(); }
@@ -2973,25 +2646,15 @@ var Term = (function(){
       el.addEventListener("click", onClick); el.addEventListener("change", onChange);
       if(TV) draw(); else load();
     },
-    /* 年度を切り替えた時：期間と選んだ児童・日も、はじめに戻す */
     reset:function(){ TV = null; req++; busy = false; edits = {}; range = {from:"", to:""}; sel = ""; kid = 0; focus = ""; },
     changes:function(){ return TV ? changes() : 0; },
-    /* ほかの画面で記録・品目・免除を直したら読み直す。未保存の直しは残す */
     drop:function(){ TV = null; req++; }
   };
 })();
-/* ==================================================================
-   一回の提出物（懇談の希望票・調査票など、出したら終わりのもの）。
-   行＝児童、列＝提出物。タグで列を絞る。全員分そろうとサーバが裏方へ回し、
-   右の欄の上に知らせが残る（「確認した」を押すまで消えない）。
-
-   印は押した所だけを先に描き、最後の操作から1.5秒でまとめて送る。
-   そろったかどうかはサーバが決めるので、最後の1人を押し間違えても、送る前なら戻せる。
-================================================================== */
 var Forms = (function(){
   var F = null, el = null, bar = null, view = false, fail = function(){}, where = "front", tag = "", brush = "ok", only = false, sel = "", adding = false, armed = false;
-  var sortBy = "due", order = [];   /* 列の並べ方（due=締切が近い順 / left=残りが多い順）と、決めた並び */
-  var pin = "", pinAt = 0, aim = null;   /* 📍を立てた列（id と、前にいた順番）。aim は送っている途中の行き先 */
+  var sortBy = "due", order = [];
+  var pin = "", pinAt = 0, aim = null;
   var pend = {}, sending = false, timer = null, bad = false, busy = false, req = 0;
   var WAIT = 1500, RETRY = 6000;
 
@@ -3009,8 +2672,6 @@ var Forms = (function(){
   function inPlace(f){ return where === "back" ? !!f.done : !f.done; }
   function dueKey(f){ return f.due || "9999"; }
   function byDue(a, b){ return dueKey(a) < dueKey(b) ? -1 : dueKey(a) > dueKey(b) ? 1 : 0; }
-  /* 並び順は、並べ方を押した時・開いた時・提出物を足した時にだけ決め直す。
-     印を付けるたびに残りの人数で並べ直すと、押している列が動いて押し間違えるため */
   function reorder(){
     order = F.list.filter(function(f){ return !f.done; }).sort(function(a, b){
       return (sortBy === "left" ? left(b).length - left(a).length : 0) || byDue(a, b);
@@ -3019,7 +2680,7 @@ var Forms = (function(){
   function cols(){
     function at(f){ var i = order.indexOf(f.id); return i < 0 ? 9999 : i; }
     return F.list.filter(function(f){ return inPlace(f) && (!tag || f.tags.indexOf(tag) >= 0); }).sort(function(a, b){
-      if(where === "back") return a.done < b.done ? 1 : a.done > b.done ? -1 : 0;   /* 裏方は新しく済んだ順 */
+      if(where === "back") return a.done < b.done ? 1 : a.done > b.done ? -1 : 0;
       return at(a) - at(b) || byDue(a, b);
     });
   }
@@ -3038,8 +2699,6 @@ var Forms = (function(){
     return '<button data-fsel="' + f.id + '" aria-pressed="' + (sel === f.id) + '"><b>' + esc(f.name) + '</b><span>'
       + (f.done ? md(f.done) + ' 済' : '残' + n + '人' + (f.due ? ' ' + (late ? '超過' : '締切') + md(f.due) : '')) + '</span></button>';
   }
-  /* 📍 … 立てた列が、いつも名前のすぐ右に来る。◀📍▶ は動かない名前欄の上に置き、続けて押せるようにする。
-     手で横に送っても📍は動かない。まん中を押すと📍の列へ戻る */
   var PIN = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 13v9" stroke="#16213D" stroke-width="2.5" stroke-linecap="round"/><circle cx="12" cy="8" r="6" fill="#C62828"/><circle cx="10" cy="6" r="1.6" fill="#fff"/></svg>';
   function tri(d){ return '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="' + d + '"/></svg>'; }
   function pinIndex(list){ for(var i = 0; i < list.length; i++) if(list[i].id === pin) return i; return -1; }
@@ -3052,7 +2711,6 @@ var Forms = (function(){
     $$("[data-fpin]", el).forEach(function(b){ var on = b.getAttribute("data-fpin") === pin; b.setAttribute("aria-pressed", on); b.innerHTML = on ? PIN : ""; });
     $$("[data-fstep]", el).forEach(function(b){ var d = Number(b.getAttribute("data-fstep")); b.disabled = d < 0 && i <= 0 || d > 0 && i >= list.length - 1; });
   }
-  /* 最後の列も名前のすぐ右まで送れるよう、右に足りない分の余白を置く */
   function pinRoom(){
     var box = el && $(".fv-box", el), end = box && $(".fv-end", box), col = box && $(".fv-col", box);
     if(end && col) end.style.width = Math.max(0, box.clientWidth - $(".nm", box).offsetWidth - col.offsetWidth) + "px";
@@ -3066,7 +2724,6 @@ var Forms = (function(){
     box.scrollTo({left:x, behavior:smooth && !matchMedia("(prefers-reduced-motion: reduce)").matches ? "smooth" : "auto"});
   }
   function rowsOf(list){ return F.roster.filter(function(r){ return !only || where === "back" || list.some(function(f){ return !stateOf(f, r.no); }); }); }
-  /* ── 立体 ── 提出物1つ＝縦の板1枚。全員分そろった提出物から沈む */
   function near(f){ return !f.due ? "blue" : f.due < F.today ? "red" : f.due <= Domain.addDays(F.today, 3) ? "yellow" : "blue"; }
   function isoState(f, no){
     var s = stateOf(f, no);
@@ -3086,7 +2743,6 @@ var Forms = (function(){
         tap:function(key){ return isoPress(key, brush); }, hold:function(key){ return isoPress(key, "na"); }, head:pick}));
   }
   function isoPress(key, st){ mark(key, st); var p = key.split(":"); return isoState(byId(p[0]), Number(p[1])); }
-  /* 保存の返事で、変わった所だけを直す。列や行が変わった時は false（描き直す） */
   function isoSync(){
     var list = cols();
     if(!isoView || !$("#fv-iso", el) || sigOf(list) !== isoSig) return false;
@@ -3122,7 +2778,6 @@ var Forms = (function(){
     return '<h3>未提出 ' + l.length + '人</h3><p class="fv-left">' + l.map(function(r){ return '<span>' + r.no + ' ' + esc(r.name) + '</span>'; }).join("") + '</p>';
   }
   var CLOSE = '<button class="tv-btn" data-fclose="1">閉じる</button>';
-  /* 右の欄は、押した時だけ出す：選んだ提出物の中身・足すための欄・「表示」のどれか1つ。空なら欄ごと出さない */
   function panelHtml(nFront){
     var f = sel && byId(sel);
     if(view) return viewHtml(nFront);
@@ -3140,8 +2795,6 @@ var Forms = (function(){
     return F.list.filter(function(f){ return f.done && !f.seen; }).map(function(f){
         return '<div class="fv-note" role="status"><span>「' + esc(f.name) + '」がそろい、裏方へ回しました</span><div class="tv-two"><button class="tv-btn" data-fmove="front" data-id="' + f.id + '">表に戻す</button><button class="tv-btn" data-fmove="seen" data-id="' + f.id + '">確認した</button></div></div>'; }).join("");
   }
-  /* 最上部の帯の中。いつも要る物だけ：締切と保存の状態・押した時の印・「表示」・足す。
-     絞り込みや並べ方を変えている間は、「表示」の横にそれを出す（隠れた絞り込みで見落とさないため） */
   function barHtml(list, shown){
     var front = where === "front", now = [tag, front && sortBy === "left" ? "残りが多い順" : "", front && only ? "未提出のある児童" : ""].filter(Boolean);
     if(Past.year) return '<p class="tst"><b>' + (front ? '残っていたもの ' : 'そろったもの ') + list.length + '件</b></p>'
@@ -3181,7 +2834,6 @@ var Forms = (function(){
     var list = cols(), old = $(".fv-box", el), x = old ? old.scrollLeft : 0, y = old ? old.scrollTop : 0;
     if(sel && list.indexOf(byId(sel)) < 0) sel = "";
     var a = document.activeElement, typing = a && a.id && /^fv-/.test(a.id) && el.contains(a) ? a.id : "";
-    /* 書きかけの入力は、裏で届いた描き直しで消さない */
     var form = $("[data-fform]", el), draft = form ? {id:form.getAttribute("data-fform"), v:["fv-name", "fv-due", "fv-tags"].map(function(i){ return $("#" + i, el).value; }), dirty:form.dirty} : null;
     var ib = $("#fv-iso", el), iy = ib ? ib.scrollTop : 0, ix = ib ? ib.scrollLeft : 0, iw = ib ? ib.clientWidth : 0;
     var side = $(".tv-side", el), sy = side ? side.scrollTop : 0;
@@ -3198,7 +2850,7 @@ var Forms = (function(){
     if(box && $(".fv-col", box)){
       pinRoom();
       box.scrollTop = y;
-      if(pinIndex(list) < 0) pinTo(list[Math.min(pinAt, list.length - 1)].id);   /* 📍の列が裏方へ移った・絞られたら、その場所に来た列へ */
+      if(pinIndex(list) < 0) pinTo(list[Math.min(pinAt, list.length - 1)].id);
       else{ pinAt = pinIndex(list); pinPaint(list); box.scrollLeft = aim && aim.until > Date.now() ? aim.x : x; }
     }
     form = $("[data-fform]", el);
@@ -3222,7 +2874,6 @@ var Forms = (function(){
       if(!F && el && el.isConnected){ el.innerHTML = troubleHtml(err, '<button class="btn" data-freload="1">もう一度読む</button>'); }
     });
   }
-  /* 溜めた印を送る。1本ずつ。失敗した印は未保存に戻して送り直す */
   function flush(){
     clearTimeout(timer); timer = null;
     if(sending || !nPend()) return Promise.resolve();
@@ -3254,7 +2905,6 @@ var Forms = (function(){
     b = $('[data-fc="' + key + '"]', el); b.focus({preventScroll:true});
     $('[data-fn="' + no + '"]', el).textContent = rowLeft(cols(), no);
   }
-  /* 印を1つ変えて、見出しと未提出の一覧を直し、送る用意をする。もう一度同じ印なら消す */
   function mark(key, want){
     var p = key.split(":"), f = byId(p[0]), no = Number(p[1]);
     if(!f || f.done) return;
@@ -3268,7 +2918,6 @@ var Forms = (function(){
     stUpdate();
     clearTimeout(timer); timer = setTimeout(flush, bad ? RETRY : WAIT);
   }
-  /* 作る・直す・移すは、先に溜めた印を送ってから。応答の順が入れかわらないように1本ずつ */
   function send(){
     if(busy) return;
     var args = arguments;
@@ -3311,7 +2960,7 @@ var Forms = (function(){
     if(b.type === "submit" && b.closest("form")) return;
     armed = false;
     if((v = g("where")) != null){ where = v; tag = ""; sel = ""; adding = false; view = false; pin = ""; pinAt = 0; flush(); }
-    else if((v = g("sort")) != null){ sortBy = v; reorder(); pin = ""; pinAt = 0; }   /* 並べ替えたら先頭から見せる */
+    else if((v = g("sort")) != null){ sortBy = v; reorder(); pin = ""; pinAt = 0; }
     else if((v = g("brush")) != null) brush = v;
     else if((v = g("tag")) != null){ tag = v; if(pinIndex(cols()) < 0) pinAt = 0; }
     else if((v = g("sel")) != null){ pick(v); return; }
@@ -3324,7 +2973,6 @@ var Forms = (function(){
     if(g("add") || g("view")) toPanel();
     if(g("add") && $("#fv-name", el)) $("#fv-name", el).focus({preventScroll:true});
   }
-  /* 狭い画面では欄が表の下に来るので、そこまで送る */
   function toPanel(){ var p = $("#fv-panel", el); if(p && window.innerWidth <= 900) p.scrollIntoView({block:"start"}); }
   function pick(id){ sel = sel === id ? "" : id; adding = false; view = false; armed = false; draw(); toPanel(); }
   function onSubmit(e){
@@ -3342,59 +2990,31 @@ var Forms = (function(){
   window.addEventListener("resize", pinRoom);
 
   return {
-    /* box＝表を置く所、top＝最上部の帯の中の、この画面の操作を置く所 */
     mount:function(box, top, onFail){
       el = box; bar = top; fail = onFail; armed = false; view = false;
       bar.addEventListener("click", onClick);
       el.addEventListener("click", onClick); el.addEventListener("submit", onSubmit); el.addEventListener("input", onInput);
-      load();   /* もう1台で付けた印も出るよう、開くたびに読む（控えがあれば先に描く） */
+      load();
     },
     flush:flush,
     unsaved:function(){ return nPend() > 0 || sending || busy; },
-    /* 年度を切り替えた時：前の年度の表を残さない */
     reset:function(){ F = null; ++req; order = []; sel = ""; adding = false; view = false; tag = ""; only = false; where = "front"; pin = ""; pinAt = 0; bad = false; },
     redraw:draw,
     relook:function(){ if(solid() && F){ var ib = $("#fv-iso", el), y = ib ? ib.scrollTop : 0; isoMount(cols()); if(ib) ib.scrollTop = y; } }
   };
 })();
-/* 立体の名簿（ぴったりの設計）を描いて動かす部品。見た目は css/iso.css。
-   ほかの js を使わず、何の表かも知らない。別のアプリへは、この2つのファイルを写せば使える。
-
-   Iso.mount(box, plan, {look, turn, tilt, still, tap, hold})
-     plan(size, keySize, turn) … 置き方を返す関数。size＝{w, h}（使える広さ px）。
-       keySize(台の並び) は、その並びにした時のキー1辺の px（大きくなる並びを選ぶのに使う）。返す形は
-       {boards:[{x, y, w, d, texts:[{x, y, z, t}], strips:[
-         {x, y, w, d, texts:[…], keys:[{id, x, y, c, label, state}]}]}]}
-       板に group を付けると、同じ group の板は、全部の中身がそろった時に一緒に沈む（1つの列を台ごとに分けて置く時）
-       c＝色（red blue green yellow）。x y w d は面の上の長さで、キーは1辺 Iso.KEY。
-       head:{h, items:[{group, x, w, label, texts:[{x, y, z, t}], note:{x, y, z, t}}]} を付けると、台1枚を縦に送る形になる。見出しは台をまたぐ橋の上に
-       載って動かず、台は橋の下の隙間を、自分の列に沿って滑る（斜めでも、どの行も同じ場所に来る）。
-       h＝橋の奥行き。note＝後から書き替えられる1行（残りの数など）。group の板が沈むと、その見出しも薄くなる。size.face は、横に送らずに収まる台の幅。
-       横には送らせない：入りきらない時は、回す角度を浅くし、それでも足りなければキーを縮める
-     state … {st, mark, say, fixed}
-       st    1＝まだ（浮く）／0＝済んだ（ぴったり）／-1＝やり直し（沈みすぎ）
-       mark  "o"＝丸／"t"＝三角／それ以外の1字＝その字／""＝なし
-       say   読み上げに足す状態の名。fixed＝押せない
-     look  "clay"（素焼き）か "neon"。turn＝回す角度、tilt＝見下ろす角度、still＝動かさない
-     head(group) … 橋の上の見出しを押した（渡すと見出しがボタンになる）
-     tap(id)・hold(id) … 押した・長く押した。state を返すと、そこへ動く
-   戻り値の set(id, state) で、外から1つだけ変えられる。head(group, 字) は見出しの note を書き替える。 */
 var Iso = (function(){
   var KEY = 47, Q = Math.PI / 180, HOLD = 450, DWELL = 110, uid = 0;
-  /* ばね [強さ, 止める力]。いったん深く沈み、戻ってぴったり止まる（利用者が触って選んだ動き） */
   var DOWN = [620, 46], UP = [330, 23], DIP = -.62;
-  /* LEAST＝縦に送る形で、横に入れるために縮めてよいキーの下限 px。橋。LOW＝下の面の高さ（浮いたキーの上の面は 40 なので、当たらずにくぐる）、TOP＝上の面、OUT＝台の外へ張り出す長さ、LEG＝脚の幅 */
   var LOW = 58, TOP = 72, OUT = 30, LEG = 16, LEAST = 32;
   var live = new Set(), raf = 0, last = 0;
   function calm(){ return window.matchMedia && matchMedia("(prefers-reduced-motion:reduce)").matches; }
   function safe(s){ return String(s == null ? "" : s).replace(/[&<>"]/g, function(c){ return "&#" + c.charCodeAt(0) + ";"; }); }
 
-  /* ── 動き ── 1つの物は高さ z を1つだけ持つ */
   function paint(o){
     var flat = o.z === 0;
     o.els.forEach(function(e){ e.style.setProperty("--z", o.z.toFixed(3)); if(flat !== o.flat) e.classList.toggle("iso-flat", flat); });
     o.flat = flat;
-    /* 台が沈むにつれて、奥の線だけを消していく（台の中の線は、みな同じ薄れ方を使う） */
     if(o.fade){ var a = Math.min(1, Math.abs(o.z)); o.fade.setAttribute("stop-opacity", a.toFixed(3)); o.els[0].classList.toggle("iso-out", a < 1); }
   }
   function go(o, to, k){
@@ -3415,14 +3035,12 @@ var Iso = (function(){
   }
   function body(els, st, still){ var o = {els:els, z:st, v:0, to:st, st:st, k:UP, still:still}; paint(o); return o; }
 
-  /* ── 見る向き ── 面の上の点を画面の点に移す */
   function view(turn, tilt){
     var k = 1.2247, ca = Math.cos(turn * Q) * k, sa = Math.sin(turn * Q) * k, sf = Math.sin(tilt * Q);
     return {turn:turn, kh:Math.cos(tilt * Q) / .8165, side:KEY * k * Math.sqrt(sf),
       m:"matrix(" + [ca, sa * sf, -sa, ca * sf, 0, 0].join(" ") + ")",
       p:function(x, y){ return [x * ca - y * sa, (x * sa + y * ca) * sf]; }};
   }
-  /* 置いた台ぜんぶが入る画面の範囲 */
   function bounds(V, boards){
     var c = [];
     boards.forEach(function(b){ [[0, 0], [b.w, 0], [0, b.d], [b.w, b.d]].forEach(function(q){ c.push(V.p(b.x + q[0], b.y + q[1])); }); });
@@ -3440,13 +3058,10 @@ var Iso = (function(){
       P = plan(size, function(boards){ var b = bounds(V, boards); return Math.min(size.w / b.w, size.h / b.h) * V.side; }, turn);
     }
     box.className = "iso"; lay(opt.turn);
-    /* 縦に送る形は横に送らせない。縦のバーの幅を先に空けて（iso-tall）測り直し、
-       キーが44pxで横に入りきらない角度なら、入る所まで回す角度を浅くする */
     if(P.head){
       box.className = "iso iso-tall"; lay(opt.turn);
       for(var turn = opt.turn; turn > 0 && need(44 / V.side) > size.w;) lay(--turn);
     }
-    /* 縦に送る形を k 倍で描くのに要る横幅。lean＝画面の高さの分だけ台が斜めに張り出す長さ */
     function lean(k){ return Math.min(roomH() * slope, -V.p(0, P.boards[0].d)[0] * k); }
     function need(k){ return V.p(P.boards[0].w + OUT * 2, 0)[0] * k + lean(k) + 30; }
 
@@ -3478,7 +3093,6 @@ var Iso = (function(){
         + '<path class="iso-side" d="' + s.side + '"/><path class="iso-shade" d="' + s.side + '" fill="url(#g' + s.id + ')"/><path class="iso-top" d="' + s.top + '"/>' + face
         + '</g></g><path class="iso-base" d="' + s.base + '"/><path class="iso-edge" d="' + s.top + '"/></g>';
     }
-    /* 影は、載っている面の外へはみ出さない */
     function within(s, h){ return '<g clip-path="url(#t' + s.id + ')">' + h + '</g>'; }
     function texts(list){
       return (list || []).map(function(t){ return '<text transform="' + V.m + '" x="' + t.x + '" y="' + t.y + '" font-size="' + t.z + '">' + safe(t.t) + '</text>'; }).join("");
@@ -3506,18 +3120,15 @@ var Iso = (function(){
     html = '<svg class="iso-svg" style="--kh:' + V.kh + '" viewBox="' + [B.x, B.y, B.w, B.h].join(" ") + '"><defs>' + defs + '</defs>' + html + '</svg>';
     box.innerHTML = P.head ? '<div class="iso-slide"><div class="iso-stick">' + bridge + '</div>' + html + '</div>' : html;
     var svg = box.querySelector(".iso-svg:not(.iso-top-svg)"), refO = {}, refD = {};
-    /* 大きさ：入るだけ大きく。ただしキーが44pxより小さくなるなら、縮めずに横へ送る */
     function fit(){
       if(!box.isConnected){ window.removeEventListener("resize", fit); return; }
       if(P.head){ slideFit(); return; }
       var k = Math.max(44 / V.side, Math.min((box.clientWidth - 16) / B.w, roomH() / B.h));
       svg.style.width = Math.floor(B.w * k) + "px"; svg.style.height = Math.floor(B.h * k) + "px";
     }
-    /* 縦に送る形。1px 送るごとに横へ slope px ずらすと、台は自分の列に沿って滑る */
     function headHtml(h, w){
       var far = 4000, a = V.p(-far, h.h / 2), b = V.p(far, h.h / 2), up = TOP * V.kh;
       function lift(z){ return ' transform="translate(0 ' + (-z * V.kh).toFixed(1) + ')"'; }
-      /* 上の面から下へ厚み t の側面。角の丸みに沿う */
       function block(s, t){
         var d = "M" + pts(s.front.concat(s.front.slice().reverse().map(function(p){ return [p[0], p[1] + t]; }))) + "Z";
         return '<path class="iso-wall" d="' + d + '"/><path d="' + d + '" fill="url(#g' + s.id + ')"/>';
@@ -3526,7 +3137,6 @@ var Iso = (function(){
         var s = shape(LEG, h.h - 8, 6), p = V.p(x, 4);
         return '<g transform="translate(' + p[0].toFixed(1) + " " + (p[1] - LOW * V.kh).toFixed(1) + ')">' + block(s, LOW * V.kh) + '</g>';
       }
-      /* 台に落ちる影。濃さの違う2枚を重ねて、端をやわらげる */
       function shade(y){ return '<path class="iso-under" d="M' + pts([V.p(0, 0), V.p(w, 0), V.p(w, h.h + y), V.p(0, h.h + y)]) + 'Z"' + lift(20) + '/>'; }
       var deck = shape(w + OUT * 2, h.h, 10), at0 = V.p(-OUT, 0);
       return '<svg class="iso-svg iso-top-svg"><path class="iso-cover" d="M' + pts([[a[0], Math.min(a[1], -far) - up], [b[0], -far - up], [b[0], b[1] - up], [a[0], a[1] - up]]) + 'Z"/>'
@@ -3536,7 +3146,6 @@ var Iso = (function(){
             return '<g class="iso-head" data-g="' + safe(m.group) + '" transform="' + V.m + '"' + (opt.head ? ' role="button" tabindex="0" aria-label="' + safe(m.label) + '"' : "") + '><rect x="' + m.x + '" y="2" width="' + m.w + '" height="' + (h.h - 4) + '" rx="8"/>'
               + m.texts.concat(m.note || []).map(function(t){ return '<text' + (t === m.note ? ' class="iso-note"' : "") + ' x="' + t.x + '" y="' + t.y + '" font-size="' + t.z + '">' + safe(t.t) + '</text>'; }).join("") + '</g>'; }).join("") + '</g></svg>';
     }
-    /* 見えていない段のキーは描かない（全部描くと、押した時の動きが重い）。押せる物としては残す */
     function cull(){
       var y = box.scrollTop - 160, z = box.scrollTop + box.clientHeight + 160;
       rows.forEach(function(r){
@@ -3549,19 +3158,15 @@ var Iso = (function(){
     }
     function shift(y){ return "translateX(" + (left0 + y * slope).toFixed(2) + "px)"; }
     function slide(){ cull(); if(!glide) svg.style.transform = shift(box.scrollTop); }
-    /* 縦の送りはブラウザが先に描くので、横のずらしを js で追うと1拍遅れて横に揺れる。
-       横も送りの量に直接つなぎ、同じコマで動かす。つなげないブラウザだけ、js で追う */
     function link(){
       var most = box.scrollHeight - box.clientHeight;
       if(glide) glide.cancel();
       glide = null;
       if(window.ScrollTimeline && slope && most > 0) glide = svg.animate({transform:[shift(0), shift(most)]}, {timeline:new ScrollTimeline({source:box, axis:"block"}), fill:"both"});
     }
-    /* 置いた所から画面の下までの高さ */
     function roomH(){ return Math.max(420, window.innerHeight - (box.getBoundingClientRect().top + window.scrollY) - 16); }
     function slideFit(){
       var cw = box.clientWidth - 16, b = P.boards[0], H = roomH(), k = 46 / V.side;
-      /* 横に入る大きさまで縮める。押せない小ささ（LEAST）になる時だけ、横に送る */
       while(k * V.side > LEAST && need(k) > cw) k -= .25 / V.side;
       var full = need(k), wide = Math.max(cw, full);
       box.classList.toggle("iso-wide", full > cw);
@@ -3580,12 +3185,11 @@ var Iso = (function(){
     function pair(ref){ return [refO[ref], refD[ref]]; }
     if(P.head) P.boards[0].strips.forEach(function(s, j){ s.keys.forEach(function(q, n){
       rows.push({els:pair("0_" + j + "_" + n), p:V.p(s.x + q.x, s.y + q.y)[1], off:false}); }); });
-    fit(); if(P.head) box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;   /* 縮めても横に入りきらない数の時は、まん中から見せる */
+    fit(); if(P.head) box.scrollLeft = (box.scrollWidth - box.clientWidth) / 2;
     window.addEventListener("resize", fit);
     box.onscroll = P.head ? slide : null;
     if(P.head) svg.addEventListener("focusin", reveal); else box.style.height = "";
 
-    /* ── 状態 ── 板と台は、中がそろうと自分で沈む */
     var byId = {};
     function done(list){ return list.every(function(o){ return o.st === 0; }) ? 0 : 1; }
     function follow(ref, kids){ var o = body(pair(ref), done(kids), opt.still); o.kids = kids; return o; }
@@ -3596,7 +3200,6 @@ var Iso = (function(){
     });
     boards.forEach(function(b, i){ b.fade = svg.querySelector('[data-f="' + i + '"]'); });
     P.boards.forEach(function(b, i){ b.strips.forEach(function(s, j){ boards[i].kids[j].group = s.group; }); });
-    /* 同じ group の板は、全部の中身を合わせて見る */
     function stripDone(s){
       if(s.group == null) return done(s.kids);
       return boards.some(function(b){ return b.kids.some(function(x){ return x.group === s.group && done(x.kids); }); }) ? 1 : 0;
@@ -3675,7 +3278,6 @@ var Iso = (function(){
   }
   return {mount:mount, KEY:KEY};
 })();
-/* 立体の見た目の設定。この端末だけに残す（hs-iso）。「この日の表」と「一回切り」で共用し、形だけ別に持つ */
 var IsoLook = (function(){
   var LISTS = {
     form:["表の形", [["table", "表"], ["list", "立体の名簿"], ["room", "立体の座席"]]],
@@ -3685,7 +3287,7 @@ var IsoLook = (function(){
     tilt:["見下ろす高さ", [[35.26, "低め"], [50, "高め"]]],
     still:["動き", [[0, "動く"], [1, "動かない"]]],
     fade:["済んだ所", [[1, "薄くする"], [0, "そのまま"]]],
-    flip:["見る向き", [[0, "児童視点"], [1, "教師視点"]]]   /* 児童＝黒板が奥／教師＝黒板が手前。よく切り替えるので、座席の上の帯に出す */
+    flip:["見る向き", [[0, "児童視点"], [1, "教師視点"]]]
   };
   var now = {form:"table", once:"table", look:"clay", turn:15, tilt:50, still:0, fade:1, flip:0};
   function load(){
@@ -3702,7 +3304,6 @@ var IsoLook = (function(){
     return '<div class="chips">' + LISTS[key][1].map(function(x){
       return '<button class="pick" data-iso="' + key + '" data-v="' + x[0] + '" aria-pressed="' + (now[key] === x[0]) + '">' + x[1] + '</button>'; }).join("") + '</div>';
   }
-  /* 立体の見た目を選ぶ欄。右の「表示」の中に置く。座席の見る向きは、座席の上の帯に置く */
   function html(){
     return ["look", "turn", "tilt", "still"].map(function(k){
       return '<div class="field" role="group" aria-label="' + LISTS[k][0] + '">' + LISTS[k][0] + picks(k) + '</div>'; }).join("");
@@ -3711,18 +3312,13 @@ var IsoLook = (function(){
   return {now:now, load:load, set:set, picks:picks, html:html, opt:opt};
 })();
 
-/* 「この日の表」を立体で並べる置き方。描くのは iso.js、どの印にするかは teacher.js。
-   list＝番号順に台を1〜4枚／room＝教室の席の形に1枚。
-   once は「一回切り」の置き方：板が児童ごとでなく提出物ごと（縦の列）になり、台は1枚のまま縦に送る */
 var IsoDay = (function(){
   var GAP = 54, HEAD = 56, ROW = 62;
   function fitSize(s, room, most){ return Math.min(most, Math.floor(room / Math.max(1, Array.from(s).length) * 10) / 10); }
-  /* 苗字だけで区別がつく児童は苗字だけにする（字を大きくするため） */
   function shortNames(roster){
     var fam = roster.map(function(r){ return String(r.name).trim().split(/[ \u3000]+/)[0]; });
     return roster.map(function(r, i){ return fam.filter(function(f){ return f === fam[i]; }).length > 1 ? String(r.name).replace(/[ \u3000]+/g, "") : fam[i]; });
   }
-  /* 品目の見出し。4字からは2行に分けて字を大きくする（漢字とかなの切れ目があれば、そこで） */
   function headTexts(name, x){
     var a = Array.from(name), n = a.length;
     if(n < 4) return [{x:x, y:30, z:fitSize(name, 51, 17), t:name}];
@@ -3730,14 +3326,11 @@ var IsoDay = (function(){
     if(cut < 1 || cut > n - 2) cut = Math.ceil(n / 2);
     return [a.slice(0, cut).join(""), a.slice(cut).join("")].map(function(t, i){ return {x:x, y:21 + i * 17, z:fitSize(t, 51, 15), t:t}; });
   }
-  /* 橋の上の題名。語の切れ目で3行までに分け、一番長い行が短くなる分け方を選ぶ（同じなら行の少ない方）。
-     3行に入らない長さは「…」で止める（全部の名は上の一覧に出ている） */
   function width(s){ return Array.from(s).reduce(function(n, c){ return n + (/[\u0020-\u007e\uff61-\uff9f]/.test(c) ? .6 : 1); }, 0); }
   function wrap(name, most){
     var a = Array.from(String(name).trim()), out = null, top = 1e9;
     if(width(a.join("")) > most * 3){ while(width(a.join("")) > most * 3 - 1) a.pop(); a.push("…"); }
     var s = a.join(""), words = window.Intl && Intl.Segmenter ? Array.from(new Intl.Segmenter("ja", {granularity:"word"}).segment(s), function(x){ return x.segment; }) : a;
-    /* 1行に入らない語は字で切る。閉じかっこ・長音・助詞の「の」などは行の頭に置かない */
     words = [].concat.apply([], words.map(function(w){ return width(w) > most ? Array.from(w) : [w]; })).reduce(function(o, w){
       if(o.length && /^[)\]）」』】、。・ー…ぁぃぅぇぉっゃゅょァィゥェォッャュョのはがをにへとでも]$/.test(w) && width(o[o.length - 1] + w) <= most) o[o.length - 1] += w; else o.push(w);
       return o;
@@ -3749,8 +3342,6 @@ var IsoDay = (function(){
     })(0, []);
     return out || [s];
   }
-  /* m＝{roster:[{no,name}], items:[{slot,name,color}], state(no, slot)} */
-  /* cols を渡すと折る。段の間は ROW（前の段のキーの立ち上がりが、後ろのキーにかぶらない幅） */
   function keys(m, r, x, y, gap, cols){
     return m.items.map(function(it, i){
       return {id:r.no + ":" + it.slot, x:x + (cols ? i % cols : i) * gap, y:y + (cols ? Math.floor(i / cols) : 0) * ROW, c:it.color || "yellow", label:r.no + "番 " + r.name + " " + it.name, state:m.state(r.no, it.slot)};
@@ -3774,7 +3365,6 @@ var IsoDay = (function(){
     }
     return biggest(boards);
   }
-  /* キーが一番大きくなる枚数と、2枚目からを奥へずらす量（0＝段差のまま、1＝画面で上がそろう）を選ぶ */
   function biggest(boards){
     return function(size, keySize, turn){
       var best = null, top = 0;
@@ -3785,14 +3375,11 @@ var IsoDay = (function(){
       return {boards:best};
     };
   }
-  /* m＝{roster, items:[{id, name, color, note}], state(id, no)}。note＝橋の題名の下に出す残りの人数。児童を分けずに台1枚。長いので iso.js の slide で縦に送る */
   function once(m){
     var names = shortNames(m.roster), RH = 54, X = 104, k0 = 18, LH = 18;
     var CW0 = 58, CW1 = 76, heads = m.items.map(function(it){ return wrap(it.name, 5); });
-    /* 板の頭は橋の下に入れ、1人目のキーは橋のすぐ手前から始める */
     var HEAD = Math.max.apply(0, heads.map(function(h){ return h.length; })) * LH + 28, y0 = HEAD - 10;
     return function(size){
-      /* 横に余りがあれば列を広げ、題名の字を大きくする */
       var CW = Math.max(CW0, Math.min(CW1, Math.floor((size.face - X - 4) / m.items.length))), W = X + m.items.length * CW + 4;
       return {head:{h:HEAD, items:m.items.map(function(it, i){
           var h = heads[i], z = Math.min(16, Math.floor((CW - 6) / Math.max.apply(0, h.map(width)) * 10) / 10), x = X + i * CW, c = x + (CW - 4) / 2, y = (HEAD - h.length * LH - 14) / 2;
@@ -3809,20 +3396,15 @@ var IsoDay = (function(){
           })}]};
     };
   }
-  /* seats＝[[番号, 横, 縦], …]（縦は大きいほど後ろ）。flip＝教卓から見た向き。席の無い児童は一番後ろの列に並べる */
   function room(m, seats, flip){
     var names = shortNames(m.roster), R = 50, G = 4, pos = {}, best = null, c;
     seats.forEach(function(s){ pos[s[0]] = [s[1], s[2]]; });
     var sat = m.roster.filter(function(r){ return pos[r.no]; }), rest = m.roster.filter(function(r){ return !pos[r.no]; });
     function each(f){ sat.forEach(function(a, i){ sat.slice(i + 1).forEach(function(b){ var p = pos[a.no], q = pos[b.no]; f(Math.abs(p[0] - q[0]), Math.abs(p[1] - q[1])); }); }); }
-    /* キーを1段に c 個ずつ並べた時の置き方。
-       席替えで決めた間隔のまま描く。横と縦は同じ縮尺で、通路も詰めない（間隔は、席替えで決めた教室の形そのもの）。
-       縮尺は、机どうしが重ならない一番小さい物。席替えの机は横80・奥行き60。机どうしが重なった記録では、机半分より詰まった分は重ねて描く */
     function plan(c){
       var W = Math.max(112, 9 + c * R), D = 90 + (Math.ceil(m.items.length / c) - 1) * ROW, s = 0, deep = 1e9;
       each(function(dx, dy){ s = Math.max(s, Math.min((W + G) / Math.max(40, dx), (D + G) / Math.max(30, dy))); });
       s = s || (W + G) / 80;
-      /* 板の奥行きも机に合わせて伸ばす（伸ばさないと、前後の間だけが広く見える）。後ろの机には重ねない */
       each(function(dx, dy){ if(dx * s < W + G - .1) deep = Math.min(deep, dy * s - G); });
       D = Math.max(D, Math.min(60 * s - G, deep));
       var put = sat.map(function(r){ return {r:r, x:pos[r.no][0] * s, y:pos[r.no][1] * s}; });
@@ -3833,7 +3415,6 @@ var IsoDay = (function(){
       y1 = Math.max.apply(0, put.map(function(p){ return p.y; }));
       return {c:c, W:W, D:D, put:put, x0:x0, y0:y0, w:w, h:y1 - y0 + D + HEAD + 12};
     }
-    /* 横長の画面にいちばん大きく入る段の分け方を選ぶ。キーを折ると板が机の形に近づき、間隔を保ったまま全体が縮む */
     for(c = m.items.length || 1; c >= Math.min(2, m.items.length || 1); c--){ var t = plan(c); if(!best || Math.max(t.w, t.h * 1.5) < Math.max(best.w, best.h * 1.5) - 1) best = t; }
     var W = best.W, D = best.D, put = best.put, x0 = best.x0, y0 = best.y0, w = best.w, h = best.h;
     return function(){
@@ -3848,9 +3429,6 @@ var IsoDay = (function(){
   }
   return {list:list, room:room, once:once};
 })();
-/* ================= 宿題の範囲（漢字ドリル・計算ドリル） =================
-   先生の画面だけで使う。計算ドリルは「1日の量」ずつ先へ進み、漢字ドリルは同じ所を何日かくり返してから次へ行く。
-   割り振りの計算は Domain（サーバと同じ物）で、日の決まり（休み・品目を外した日）はサーバが days で渡す */
 var Ranges = (function(){
   var box = null, R = null, at = "", run = null, done = null, form = null, sure = false, busy = "";
 
@@ -3859,14 +3437,12 @@ var Ranges = (function(){
   function book(){ return R.books.filter(function(b){ return b.name === at; })[0]; }
   function lastOf(b){ return b.rows.length ? b.rows[b.rows.length - 1] : null; }
 
-  /* 「今日と明日」の品目の枠に出す1行 */
   function chip(Dx, name){
     if(Domain.RANGED.indexOf(name) < 0) return "";
     var r = (Dx.ranges || {})[name];
     return '<button type="button" class="rgchip' + (r && r.text ? '' : ' none') + '" data-range="' + esc(name) + '" aria-label="' + esc(name + "の範囲　" + (r && r.text || "まだ決めていない")) + '">'
       + esc(r && r.text || "範囲を決める") + (r && r.of > 1 ? '<small>' + r.of + '日のうち' + r.nth + '日目</small>' : '') + '</button>';
   }
-  /* 残りの見通し。間に合わない時だけ、印と語で強く出す */
   function leftHtml(Dx){
     var h = Domain.RANGED.map(function(name){
       var r = (Dx.ranges || {})[name];
@@ -3955,7 +3531,6 @@ var Ranges = (function(){
     if("save" in d) return send("save", "apiRangeSave", {name:at, start:form.start, from:Domain.toInt(form.from), to:Domain.toInt(form.to), per:Domain.toInt(form.per), rep:Domain.toInt(form.rep), sheets:Domain.toInt(form.sheets), unit:form.unit, goal:form.goal});
   }
   function say(){ var p = plan(book()); $(".rgsay", box).innerHTML = sayHtml(book()); $("[data-save]", box).disabled = !p || !!p.rest || !!busy; }
-  /* tcall＝サーバを呼ぶ関数、after＝変えた後に閉じた時に呼ぶ */
   function open(name, tcall, after){
     run = tcall; done = after; at = name; dirty = false; busy = ""; sure = false;
     if(!box){
@@ -3974,10 +3549,6 @@ var Ranges = (function(){
   }
   return {chip:chip, left:leftHtml, open:open};
 })();
-/* ================= カレンダー（先生の画面） =================
-   1か月を1画面に出し、日を押して宿題を決める。押すとすぐ保存する（保存のボタンは無い）。
-   曜日の見出しを押すと、その月のこれからの同じ曜日をまとめて選べる。
-   範囲のある冊子は「1日後ろへ」で、その冊子だけを送れる（その日の品目から外す＝サーバが後の分を順に送る） */
 var Cal = (function(){
   var el = null, C = null, call = null, hooks = {}, sel = [], busy = false, q = 0;
   function md(d){ var p = d.split("-"); return Number(p[1]) + "/" + Number(p[2]); }
@@ -4000,7 +3571,7 @@ var Cal = (function(){
     var wds = ["月", "火", "水", "木", "金"], h = '<div class="cw">' + wds.map(function(w){ return '<button type="button" data-wd="' + w + '" aria-label="これからの' + w + '曜日をまとめて選ぶ">' + w + '</button>'; }).join("") + '</div><div class="cg">';
     C.days.forEach(function(x, i){
       var c = wds.indexOf(x.wd);
-      if(c < 0) return;   /* 土日に宿題がある日は、下に別に出す */
+      if(c < 0) return;
       if(!i || h.slice(-16) === '<div class="cg">') for(var n = 0; n < c; n++) h += '<span></span>';
       h += cellHtml(x);
     });
@@ -4034,7 +3605,6 @@ var Cal = (function(){
     if(!C) el.innerHTML = '<p class="mute">読み込み中<span class="ldots" aria-hidden="true"></span></p>';
     return call("apiCal", ym || "").then(function(r){ if(my === q) take(r); }, function(){ if(my === q){ busy = false; if(C) draw(); } });
   }
-  /* 選んだ日を、変えた後の品目で保存する。画面は先に変える */
   function save(change){
     if(busy) return;
     var my = ++q, list = picked().map(function(x){ return {date:x.date, items:change(x)}; });
@@ -4048,7 +3618,6 @@ var Cal = (function(){
     var d = b.dataset;
     if(d.go){ sel = []; b.disabled = true; return load(d.go === "0" ? "" : plusYm(C.ym, Number(d.go))); }
     if(d.day){
-      /* Shift を押しながらだと、続けて何日か選べる */
       if(e.shiftKey && sel.length){ var lo = sel[0] < d.day ? sel[0] : d.day, hi = sel[0] < d.day ? d.day : sel[0]; sel = C.days.filter(function(x){ return x.date >= lo && x.date <= hi && !x.shut; }).map(function(x){ return x.date; }); }
       else sel = sel.length === 1 && sel[0] === d.day ? [] : [d.day];
       return draw();
@@ -4072,40 +3641,23 @@ var Cal = (function(){
   }
   return {mount:mount, drop:function(){ C = null; sel = []; }};
 })();
-/* ==================================================================
-   先生の画面。教職員のアカウントで開いたときだけ出す（サーバも teacher() で確かめる）。
-   先生しか見ないので、文言は児童向け（ひらがな多め）ではなく通常表記にする。
-   最上部は 毎日・一回切り・分析・設定 の4系統（GROUPS）。中の画面は次のとおり。
-     今日と明日 … 最初に開く画面。今日／明日（次の登校日）の宿題を決定＋今日の未提出者
-     今日の表   … その日の提出物を決める・欠席・マスを直す（今年度の日ならいつでも）
-     記録の整理 … 学期の日を並べて、宿題が無かった日を見つけて直す（term.js）
-     一回の提出物 … 懇談の希望票など。表で総覧し、そろったら裏方へ回す（forms.js）
-     分析       … 表と3つの図（図は term.js）。提出率・平均提出時刻・連続未提出の日数
-     児童       … 1人ずつの提出状況。クラス平均との比較・クラス内順位・印刷
-     免除       … 特別な事情のある児童を、期間・品目ごとに外す
-     名簿と品目 … 名簿の貼り付け、品目の枠（名前・アイコン・いつも出す）
-     設定       … 画面のデザイン、分析の目安、係の画面の氏名、操作記録
-================================================================== */
 var Teacher = (function(){
   var root = null, opts = {}, tab = "home", active = false;
   var D = null, SU = null, ST = null, SD = null, sdNo = null, date = "", sortBy = "no", logs = null;
-  var H1 = null, H2 = null;   /* きょうとあした：H1=きょう（休日なら次の登校日）、H2=その次の登校日 */
-  var statsCache = null;      /* {from, to, byItem:{itemName: statsObj}} 分析・児童タブ共有キャッシュ */
-  var bgTheme = "grad";       /* 先生の画面の見た目（この端末だけに効く）。neumo は look.js と neumo.css */
-  var statsView = "table";     /* 分析の見せ方：table=表、band / turn / task=図（term.js） */
-  function dropStats(){ ST = null;  SD = null; statsCache = null; Term.drop(); }
-  /* 最上部は4系統だけ。中の画面は2段目に出す（中が1つの系統は2段目を出さない）。
-     [系統, アイコン, 名前, [[画面, 名前, 分析の見せ方]…]]。系統を押すと、その系統で最後に見ていた画面へ戻る */
+  var H1 = null, H2 = null;
+  var statsCache = null;
+  var bgTheme = "grad";
+  var statsView = "table";
+  var statsP = null;
+  function dropStats(){ statsP = null; ST = null;  SD = null; statsCache = null; Term.drop(); }
   var GROUPS = [
     ["daily", "calendar", "毎日", [["home", "今日と明日"], ["day", "今日の表"], ["cal", "カレンダー"], ["tidy", "記録の整理"]]],
     ["once", "note", "一回切り", [["forms", "一回の提出物"]]],
     ["look", "chart", "分析", [["stats", "学級の表", "table"], ["stats", "学期の帯", "band"], ["stats", "前半と後半", "turn"], ["stats", "曜日と品目", "task"], ["student", "児童ごと"]]],
     ["conf", "gear", "設定", [["roster", "名簿と品目"], ["exempt", "免除"], ["settings", "全般"]]]];
-  /* 過年度は見るだけ：決める・直す・設定の画面は出さない */
   var PAST_GROUPS = [["daily", "calendar", "毎日", [["day", "日ごとの表"]]], GROUPS[1], GROUPS[2]];
   function groups(){ return Past.year ? PAST_GROUPS : GROUPS; }
-  var lastTab = {}, years = [];   /* years＝前の年度の名簿の控えがある年度（新しい順） */
-  /* 年度を選ぶ欄。控えが1つも無いうちは出さない。今年度の表の画面では、表を広く取るために出さない（ほかの画面で替える） */
+  var lastTab = {}, years = [];
   function yearHtml(){
     if(!years.length) return "";
     var now = Number(Domain.yearStart(Domain.jstDate(Date.now())).slice(0, 4));
@@ -4119,7 +3671,6 @@ var Teacher = (function(){
     if(!groups().some(function(g){ return g[3].some(function(x){ return x[0] === tab; }); })){ tab = "stats"; statsView = "table"; }
     lastTab = {}; show(); $("#yr", root).focus({preventScroll:true});
   }
-  /* 送っていない印・保存していない直しを残したまま、年度を替えない */
   function setYear(y){
     if(y === Past.year) return;
     flushTaps(); Forms.flush();
@@ -4135,13 +3686,10 @@ var Teacher = (function(){
   }
   function groupOf(t){ return groups().filter(function(g){ return g[3].some(function(x){ return x[0] === t; }); })[0]; }
 
-  /* 品目の色。「品目の枠」で決めた列の色を、先生の画面のどこでも同じ品目に付ける。
-     色は場所と品目名の上に重ねるだけで、色が無くても読める */
   function tint(c){ return c ? " t-" + c : ""; }
   function colAttr(slot){ var c = D.slots[slot - 1].color; return c ? ' data-tc="' + c + '"' : ""; }
   function itemTag(name, c, more){ return '<span class="itag' + tint(c) + '">' + esc(name) + (more || "") + '</span>'; }
 
-  /* サーバを呼び、失敗したら知らせる。押したボタンがあれば処理中の見た目にする */
   var busyBtn = null, busyHtml = "";
   function tcall(name){
     var b = busyBtn, keep = b ? b.innerHTML : "";
@@ -4155,13 +3703,6 @@ var Teacher = (function(){
 
   function back(){ if(opts.back) opts.back(); }
 
-  /* 先生の画面の決まり（確定済み。変えない）:
-     ・768p級の画面では「今日と明日」がスクロール不要の一画面（文書高 ≤ innerHeight。
-       デモ版の #selfcheck が src/js/selfcheck.js で機械計測する。
-       表が長いタブは sticky の操作バー越しにスクロールする設計）
-     ・児童の詳細カードは印刷が常用（1人/全員分。帯と表は app.css の print 用） */
-  /* 表の画面（今日の表・一回切り）は .wide：上は帯1段だけにし、残りを全部、表に使う。
-     bar＝その帯に入れる、画面ごとの操作。ほかの設定・編集は、押した時だけ右の欄に出す */
   function frame(body, bar){
     var g = groupOf(tab), wide = tab === "day" || tab === "forms";
     lastTab[g[0]] = tab;
@@ -4176,19 +3717,18 @@ var Teacher = (function(){
       + (wide ? '' : sub)
       + '<div class="tbody">' + body + '</div></div>';
   }
-  /* 「読み込み中」のまま失敗したら、わけと「もう一度読む」に替える */
   function trouble(err){
     var box = active && root && $(".empty-msg.loading", root);
     if(!box) return false;
     box.outerHTML = troubleHtml(err, '<button class="btn" data-t="retry">' + icon("sync") + 'もう一度読む</button>');
     return true;
   }
-  window.addEventListener("unhandledrejection", function(e){ trouble(e.reason); });   /* 届いた後、描く時の失敗 */
+  window.addEventListener("unhandledrejection", function(e){ trouble(e.reason); });
   function loading(){ frame('<div class="empty-msg loading">' + icon("sync") + ' 読み込み中<span class="ldots" aria-hidden="true"></span></div>'); }
 
   function show(){
     if(!active) return;
-    paneStale = false;   /* 全面描き直しで品目欄の陳腐化も解消される */
+    paneStale = false;
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
     if(tab === "day"){ if(!D) return loadDay(date); frame(dayHtml(), dayBarHtml()); return isoShow(); }
     if(tab === "tidy") return showTerm("tidy");
@@ -4206,15 +3746,12 @@ var Teacher = (function(){
     if(tab === "settings") return frame(settingsHtml());
   }
 
-  /* 学期の一覧を使う画面（記録の整理・分析の図）。中身は term.js が持つ */
   function showTerm(kind){
     frame('<div id="tv"></div>');
     Term.mount($("#tv", root), kind, {fail:function(err){ toast(errText(err), true); },
       saved:function(n){ D = null; dropStats(); toast(n + "件の変更を保存しました"); }});
   }
 
-  /* ホームの「今日の未提出」は25秒ごとに静かに取り直す。
-     home タブを開いていて、今日の欄があるときだけ動く（他タブの編集を邪魔しない） */
   var homeT = null, paneStale = false;
   function homeArm(){
     clearTimeout(homeT);
@@ -4229,10 +3766,6 @@ var Teacher = (function(){
       H1 = r;
       var el = $("#missing", root);
       if(el) el.innerHTML = missingHtml();
-      /* 別端末が今日の品目を変えていたら品目欄も静かに描き直す。
-         古い品目のまま「決定」を押すと向こうの変更を消してしまう。
-         名前欄にフォーカスがある（=書いている途中）は今回は見送り、
-         paneStale に覚えてフォーカスが外れた後の tick で改めて試す */
       if(itemsChanged || paneStale){
         var pane = $('[data-pane="today"]', root), ae = document.activeElement;
         var editing = ae && ae.tagName === "INPUT" && pane && pane.contains(ae);
@@ -4243,13 +3776,25 @@ var Teacher = (function(){
       }
     }).catch(function(){}).then(function(){ homeArm(); });
   }
-  function loadDay(d){
+  function loadDay(d, fresh){
     flushTaps();
+    if(!fresh && !Past.year && H1 && H1.today === Domain.jstDate(Date.now()) && H1.date === (d || H1.today)){
+      D = H1; date = D.date; keepPending(); show(); recheckDay();
+      return Promise.resolve();
+    }
     loading();
     return tcall("apiTeacherDay", d || "").then(function(r){ D = r; date = r.date; keepPending(); show(); });
   }
-  /* 今日と明日：土日はとばして、登校日どうしが続く（金曜→月曜）。
-     週末に開いたときは「今日」欄に次の登校日が出る。 */
+  function recheckDay(){
+    var d = D.date, at = seq;
+    call("apiTeacherDay", d, false, D.rev || "").then(function(r){
+      if(!active || Past.year || !D || D.date !== d || !r || r.unchanged || seq !== at || tapBusy || tapPending.length) return;
+      var was = D, same = ["items", "slots", "roster", "absent", "ranges", "skip"].every(function(k){ return JSON.stringify(was[k]) === JSON.stringify(r[k]); });
+      D = r;
+      if(H1 && H1.date === d) H1 = r;
+      if(tab === "day"){ if(same) diffMatCells(was.cells); else show(); }
+    }).catch(function(){});
+  }
   var homeOpened = false;
   function sendOpenLog(){
     if(homeOpened) return;
@@ -4262,6 +3807,7 @@ var Teacher = (function(){
       H1 = r.h1; H2 = r.h2; years = r.years || [];
       show();
       sendOpenLog();
+      setTimeout(function(){ if(active && !Past.year && !statsCache && !document.hidden) askStats().catch(function(){}); }, 3000);
     });
   }
   function loadSetup(raw){
@@ -4287,9 +3833,24 @@ var Teacher = (function(){
     var key = (item === undefined || item === null) ? ((base && base.availableItems[0]) || "") : String(item);
     return statsCache.byItem[key] || null;
   }
+  function askStats(){
+    if(statsP) return statsP;
+    var p = statsP = call("apiStats", "", "", null, true).then(function(r){
+      if(statsP === p){ storeStatsBundle(r, true); statsP = null; }
+      return r;
+    }, function(err){ if(statsP === p) statsP = null; throw err; });
+    return p;
+  }
+  function waitStats(again){
+    loading();
+    var mine = tab;
+    function go(){ if(active && tab === mine && !(mine === "stats" && statsView !== "table")) return again(); }
+    return statsP.then(go, go);
+  }
   function loadStats(from, to, item){
     var hit = statsCacheHit(from, to, item);
     if(hit){ ST = hit; show(); return Promise.resolve(hit); }
+    if(statsP && !from && !to) return waitStats(function(){ return loadStats(from, to, item); });
     loading();
     var isDef = !(from || "") && !(to || "");
     return tcall("apiStats", from || "", to || "", item === undefined ? null : item, true).then(function(r){
@@ -4298,10 +3859,10 @@ var Teacher = (function(){
       show();
     });
   }
-  /* 児童の画面は常に「全品目（合算）」で集計する（品目ごとの内訳は perItem が持つ） */
   function loadStudents(from, to){
     var hit = statsCacheHit(from, to, "");
     if(hit){ SD = hit; show(); return Promise.resolve(hit); }
+    if(statsP && !from && !to) return waitStats(function(){ return loadStudents(from, to); });
     loading();
     var isDef = !(from || "") && !(to || "");
     return tcall("apiStats", from || "", to || "", "", true).then(function(r){
@@ -4311,9 +3872,6 @@ var Teacher = (function(){
     });
   }
 
-  /* ────────── 今日と明日（最初に開く画面） ──────────
-     今日・明日の宿題を決める欄と、今日の未提出者の一覧。
-     未提出者が7人以上のときは、トグルで畳んでおく。 */
   function homeHtml(){
     var l1 = H1.date === H1.today ? "今日" : "次の登校日";
     var l2 = H2.date === Domain.addDays(H1.today, 1) ? "明日" : "次の登校日";
@@ -4329,20 +3887,16 @@ var Teacher = (function(){
     btn.disabled = true;
     tcall("apiSkipDay", H1.date, !H1.skip).then(function(r){ H1 = r; D = null; Cal.drop(); dropStats(); if(tab === "home") show(); }, function(){ btn.disabled = false; });
   }
-  /* 係の画面の見た目。サーバの設定なので、係の端末すべてに効く。押したらすぐ保存する */
   function helperLookHtml(v){
     return '<div class="chips">' + [["flat", "いつもの"], ["neumo", "ニューモ"]].map(function(b){
       return '<button class="pick" data-hlook="' + b[0] + '" aria-pressed="' + (v === b[0]) + '">' + b[1] + '</button>'; }).join("") + '</div>';
   }
-  /* 見た目の切り替え。この端末（ブラウザ）だけに効く。設定タブに置く */
   function bgPickHtml(){
     return '<div class="chips">'
       + [["neumo", "ニューモ"], ["grad", "やわらか"], ["geo", "幾何学"], ["white", "白"]].map(function(b){
           return '<button class="pick" data-bgv="' + b[0] + '" aria-pressed="' + (bgTheme === b[0]) + '">' + b[1] + '</button>';
         }).join("") + '</div>';
   }
-  /* 品目の枠：既定は5枠まで表示。6〜9で名前もチェックも無い枠は畳む
-     （チェックの属性名・名前欄の属性名は呼び出し側ごとに違うので引数で渡す） */
   function slotGrid(slots, onDay, precheck, checkAttr, nameAttr, more){
     var vis = [], hid = [];
     slots.forEach(function(s){
@@ -4353,14 +3907,12 @@ var Teacher = (function(){
         + '" placeholder="（名前）">' + (more ? more(onDay[s.slot] || s.name) : "") + '</label>';
       (s.slot > 5 && !s.name && !on ? hid : vis).push(cell);
     });
-    /* 6枠目の位置に「＋」だけのボタン。押すと 6〜9 枠が開く（もう一度押すと閉じる） */
     if(hid.length){
       vis.push('<button type="button" class="slot slotmore" data-t="slots-more" aria-label="さらに枠を増やす">' + icon("plus") + '</button>');
       hid.forEach(function(c){ vis.push(c.replace('class="slot', 'class="slot xmore"')); });
     }
     return '<div class="slots">' + vis.join("") + '</div>';
   }
-  /* 1日分の宿題を決める欄。翌日以降が未決定なら「いつも出す」を最初のチェックにする */
   function dayPane(Dx, pane, label){
     var onDay = {};
     Dx.items.forEach(function(it){ onDay[it.slot] = it.name; });
@@ -4369,7 +3921,6 @@ var Teacher = (function(){
       + slotGrid(Dx.slots, onDay, !Dx.hasDay && Dx.date !== Dx.today, "data-pslot", "data-pslotname", function(name){ return Ranges.chip(Dx, name); })
       + '<div class="line"><button class="btn primary" data-t="save-pane" data-saveof="' + pane + '">' + icon("save") + label + 'の宿題を決定</button>' + (pane === "tomorrow" ? Ranges.left(Dx) : "") + '</div></div>';
   }
-  /* 今日の未提出者。○でも休でもないマス（免除は除く）が残っている児童 */
   function missingHtml(){
     if(H1.skip) return '<div class="skipbar"><span>今日は「チェックできなかった日」です。未提出や分析に数えません。宿題と、入っている記録は残ります。</span><button class="btn" data-t="skip-day">取り消す</button></div>';
     if(!H1.items.length) return '<div class="empty-msg">今日は提出物がありません。</div>';
@@ -4386,7 +3937,6 @@ var Teacher = (function(){
       return '<span class="pick" style="cursor:default">' + m.st.no + ' ' + esc(m.st.name)
            + ' ' + m.names.map(function(it){ return itemTag(it.name, it.color); }).join("") + '</span>';
     }).join("") + '</div>';
-    /* 7人以上は畳んでおく。押すとひらく */
     return left.length >= 7
       ? '<details class="fold"><summary>' + icon("users") + '未提出の児童 ' + left.length + '人（クリックで開く）</summary>' + chips + '</details>'
       : chips;
@@ -4406,7 +3956,6 @@ var Teacher = (function(){
     });
   }
 
-  /* ────────── 今日の表 ────────── */
   function dayHtml(){
     var onDay = {};
     D.items.forEach(function(it){ onDay[it.slot] = it.name; });
@@ -4418,7 +3967,6 @@ var Teacher = (function(){
     var p = dayPanelNow();
     return '<div class="dayv' + (p ? ' open' : '') + '"><div id="daytbl">' + h + '</div>' + (p ? '<div class="dayside">' + (p === "edit" ? dayEditHtml(onDay) : dayViewHtml(some)) + '</div>' : '') + '</div>';
   }
-  /* 横に余りがあれば、名簿を2〜3つの表に割って並べる（全員が一度に見えるように） */
   function matParts(){
     var room = window.innerWidth - 16 - (dayPanelNow() && window.innerWidth > 900 ? 352 : 0), n = D.roster.length;
     var k = Math.max(1, Math.min(3, Math.floor((room + 12) / (176 + D.items.length * 80 + 12)))), per = Math.ceil(n / k), out = [];
@@ -4434,7 +3982,6 @@ var Teacher = (function(){
           }).join("") + '</tr>';
         }).join("") + '</tbody></table>';
   }
-  /* 右の欄：edit＝提出物と欠席、view＝表の形と見た目、""＝出さない。提出物が無い日は、決める欄を初めから出す */
   var dayPanel = "";
   function dayPanelNow(){ return dayPanel || (!Past.year && D.roster.length && !D.items.length ? "edit" : ""); }
   function dayBarHtml(){
@@ -4466,11 +4013,8 @@ var Teacher = (function(){
       + (room && some && !Past.year && seats && seats.length ? '<details class="fold"><summary>' + icon("users") + '席を入れ替える</summary>' + seatPasteHtml() + '</details>' : '')
       + DAY_CLOSE;
   }
-  /* ────────── 表の形：表・立体の名簿・立体の座席 ──────────
-     この端末だけの設定（hs-iso）。描くのは iso.js、並べ方は isoday.js */
   var isoView = null, seats = null, seatsBusy = false, seatErr = "";
   function dayForm(){ return IsoLook.now.form; }
-  /* 指した・選んだ児童の行だけ元の濃さに戻す。押してそろえた直後（just）は、行を離れるまで戻さない */
   var just = null;
   function hotRow(tr, tapped){
     if(tapped) just = tr; else if(tr !== just) just = null;
@@ -4491,7 +4035,6 @@ var Teacher = (function(){
     else if(tab === "forms") Forms.relook();
     else if(key === "flip") isoMount(); else isoShow();
   }
-  /* 印 → 立体の高さ。休と免除は、出した時と同じ「済んだ」に入る（ホームの未提出の数え方と同じ） */
   function isoState(c){
     c = c || {};
     if(c.exempt) return {st:0, mark:"免", say:"免除", fixed:true};
@@ -4535,7 +4078,6 @@ var Teacher = (function(){
     w.innerHTML = (room ? '<div class="isobar"><div class="isoform" role="group" aria-label="見る向き">' + IsoLook.picks("flip") + '</div><span>左上から ' + D.items.map(function(it){ return esc(it.name); }).join("・") + '</span></div>' : '') + '<div id="iso"></div>';
     isoMount();
   }
-  /* 立体だけを描く。見る向きの切り替えでは、上の帯と画面の位置を動かさないよう、ここだけを描き直す */
   function isoMount(){
     var model = {roster:D.roster, items:D.items.map(function(it){ return {slot:it.slot, name:it.name, color:D.slots[it.slot - 1].color}; }),
       state:function(no, slot){ return isoState(D.cells[no + ":" + slot]); }};
@@ -4566,19 +4108,13 @@ var Teacher = (function(){
       .map(function(b){ return Number(b.getAttribute("data-abs")); });
     tcall("apiSetAbsent", D.date, nos, D.absent).then(function(r){ D = r; dropStats(); show(); toast("欠席を保存しました"); });
   }
-  /* 先生のマス直しはすぐには送らない。最後のタップから2秒たつか「保存」で
-     まとめて送る（1タップごとに通信・描き直しが走るのを避ける）。
-     日・タブを移る前と画面を隠す前にも送る。
-     送れなかった印は捨てずに未保存へ戻し、画面にも残して、間をあけて送り直す
-     （3・6・12・24・30秒の5回。それでもだめなら「保存」を押すまで待つ。
-     アカウントの拒否は送り直しても通らないので、送り直さずに表を読み直す） */
   var seq = 0, tapBusy = false, tapPending = [], tapT = null, SAVE_WAIT = 2000;
   var tapFail = 0, RETRY_WAIT = [3000, 6000, 12000, 24000, 30000];
   function saveStText(){
     if(tapFail && tapPending.length && !tapBusy)
       return "保存できていません " + tapPending.length + " マス（"
         + (tapFail <= RETRY_WAIT.length ? Math.round(RETRY_WAIT[tapFail - 1] / 1000) + "秒後にもう一度送ります" : "「保存」を押すと送ります") + "）";
-    return tapPending.length ? "未保存 " + tapPending.length + " マス" : tapBusy ? "保存中<span class=\"ldots\" aria-hidden=\"true\"></span>" : "保存済み"; /* HTML を返す（保存中の点） */
+    return tapPending.length ? "未保存 " + tapPending.length + " マス" : tapBusy ? "保存中<span class=\"ldots\" aria-hidden=\"true\"></span>" : "保存済み";
   }
   function saveStUpdate(){
     var el = $("#save-st", root), b = $('[data-t="save-marks"]', root);
@@ -4587,11 +4123,10 @@ var Teacher = (function(){
   }
   function flushTaps(){
     clearTimeout(tapT); tapT = null;
-    if(tapFail > RETRY_WAIT.length) tapFail = RETRY_WAIT.length;   /* 押して送るときは、また自動で送り直せるように */
+    if(tapFail > RETRY_WAIT.length) tapFail = RETRY_WAIT.length;
     if(!tapPending.length || tapBusy) return;
     tapBusy = true; sendTaps(); saveStUpdate();
   }
-  /* 押された1マスだけを DOM 差分更新する（画面全体の再構築を避ける） */
   function paintMatCell(k, c){
     if(dayForm() !== "table"){ if(!isoView || !isoView.set(k, isoState(c))) return false; isoLeft(); return true; }
     var btn = root && root.querySelector('.mat [data-cell="' + k + '"]');
@@ -4624,10 +4159,6 @@ var Teacher = (function(){
               op: next || "off", at:Date.now(), via:"teacher"};
     D.cells[k] = {state:next, via:"teacher", at:"", exempt:false};
     if(!paintMatCell(k, D.cells[k])) show();
-    /* apiMark が直した日の表（day）を返すので、ここでは再取得しない（1往復で済む）。
-       通信は1本ずつ直列に流す: 連続タップを並行して投げると、サーバの処理順や
-       応答の到着順が逆転して、古い表が新しい表を上書きすることがある。
-       タップは溜めてまとめて送る（係側の queue/sync と同じ形） */
     tapPending = tapPending.filter(function(x){ return !sameCell(x, ev); });
     tapPending.push(ev);
     saveStUpdate();
@@ -4636,14 +4167,12 @@ var Teacher = (function(){
   function sameCell(a, b){ return a.date === b.date && a.no === b.no && a.slot === b.slot; }
   function sendTaps(){
     var list = tapPending; tapPending = [];
-    /* tcall でなく call：送り直しのたびに知らせを出さない（知らせは1回目の失敗と復旧のときだけ） */
     call("apiMark", list, Date.now(), {onlyDay:true}).then(function(r){
       if(tapFail) toast("保存できました");
       tapFail = 0;
       dropStats();
       if(r && r.day){
-        if(H1 && r.day.date === H1.date) H1 = r.day;   /* ホームの未提出も新しい表に */
-        /* 返ってきた表が見ている日のもののときだけ反映（移動済みなら上書きしない） */
+        if(H1 && r.day.date === H1.date) H1 = r.day;
         if(D && D.date === r.day.date){
           var prevCells = D.cells, sameStruct = JSON.stringify(D.items) === JSON.stringify(r.day.items) && D.roster.length === r.day.roster.length;
           D = r.day; keepPending();
@@ -4657,10 +4186,9 @@ var Teacher = (function(){
         });
       }
     }, function(err){
-      if(/アカウント/.test(String(err && err.message || err))){   /* 拒否：送り直しても通らない */
-        tapFail = 0; tapPending = []; toast(errText(err), true); loadDay(D.date); return;
+      if(/アカウント/.test(String(err && err.message || err))){
+        tapFail = 0; tapPending = []; toast(errText(err), true); loadDay(D.date, true); return;
       }
-      /* 送れなかった印を未保存に戻す（送っている間に同じマスを押し直していたら、そちらが新しい） */
       tapPending = list.filter(function(x){ return !tapPending.some(function(y){ return sameCell(x, y); }); }).concat(tapPending);
       if(!tapFail) toast("保存できませんでした。印は画面に残して、自動で送り直します", true);
       tapFail++;
@@ -4668,7 +4196,6 @@ var Teacher = (function(){
       if(tapFail <= RETRY_WAIT.length) tapT = setTimeout(flushTaps, RETRY_WAIT[tapFail - 1]);
     }).then(sendDone, sendDone);
   }
-  /* 送っている間に押した未保存の印を、届いた表の上に載せ直す */
   function keepPending(){
     tapPending.forEach(function(ev){
       if(ev.date === D.date) D.cells[ev.no + ":" + ev.slot] = {state:ev.op === "off" ? "" : ev.op, via:"teacher", at:"", exempt:false};
@@ -4676,15 +4203,11 @@ var Teacher = (function(){
   }
   function sendDone(){
     tapBusy = false;
-    /* 日を移るなどで送りそびれた分。送り直しを使い切ったあとは「保存」を待つ（すぐ送ると止まらなくなる） */
     if(tapPending.length && !tapT && tapFail <= RETRY_WAIT.length) flushTaps();
     saveStUpdate();
   }
 
-  /* ────────── 分析 ────────── */
   function pct(x){ return x == null ? "―" : Math.round(x * 100) + "%"; }
-  /* 平均・中央値は Domain.mean / Domain.median（集計の算出と同じ実装） */
-  /* 分析の表は、いま学級にいる児童だけ。転出した児童は「児童ごと」の画面で見る */
   function here(S){ return S.students.filter(function(s){ return !s.left; }); }
   function statsRowsHtml(){
     var list = here(ST);
@@ -4720,7 +4243,6 @@ var Teacher = (function(){
       + '<p class="note">集計対象：' + esc(ST.item || '全品目（合算）') + ' ／ 集計日数：' + ST.dates.length + '日。○と休を「提出」、忘・△・空白を「未提出」として数えます。免除・欠席・転入前・転出後は分母から除きます。選んだ品目がない日は連続未提出の日数に含めません。'
       + '平均・中央値は、係がタップした○の時刻のみから算出します。</p></div>';
 
-    /* みんなのまとめ：絶対値（数えた回数）と代表値（平均・中央値）を並べる */
     var rates = kids.filter(function(s){ return s.rate != null; }).map(function(s){ return s.rate; });
     var avgs = kids.map(function(s){ return s.avgMin; }).filter(function(v){ return v != null; });
     var meds = kids.map(function(s){ return s.medMin; }).filter(function(v){ return v != null; });
@@ -4759,7 +4281,6 @@ var Teacher = (function(){
       + '<th class="num">提出/出す数</th><th class="num">休</th><th class="num">忘</th><th class="num">△</th>'
       + '<th class="num">平均時刻</th><th class="num">中央値</th><th class="num">連続未提出</th><th>品目ごと</th></tr></thead><tbody id="st-tbody">'
       + statsRowsHtml() + '</tbody>'
-      /* 合計行：絶対値の合計と、全体の提出率 */
       + '<tfoot><tr style="font-weight:700;border-top:2px solid var(--ink)"><td class="num">計</td><td>全員</td>'
       + '<td>' + (tot.req ? pct(tot.sub / tot.req) : "―") + '</td><td class="num">' + tot.sub + '/' + tot.req + '</td>'
       + '<td class="num">' + tot.rest + '</td><td class="num">' + tot.forgot + '</td><td class="num">' + tot.doing + '</td>'
@@ -4772,18 +4293,12 @@ var Teacher = (function(){
     return h;
   }
 
-  /* ────────── 児童（1人ずつの詳細・クラスとの比較・印刷） ──────────
-     一画面に収める：上の行で児童と期間を選び、下のカードに全部を出す。
-     印刷は #hs-print に「1人1ページ」の紙を組んでから window.print()。
-     全員分は児童ごとに同じカードが並ぶ */
   function f1(x){ return x == null ? "―" : Number(x).toFixed(1); }
   function rankTxt(rank, n){ return rank == null ? "―" : rank + " / " + n; }
   function sdRangeLabel(){
     if(!SD.from && !SD.to) return "（期間の指定なし）";
     return SD.from + " 〜 " + SD.to;
   }
-  /* 1人分のカード。画面にも印刷用ページにも同じものを出す */
-  /* 比較を1行で：本人の値（大きく）＋クラス平均＋順位 */
   function sdChip(label, me, cl, rank){
     return '<span class="sd-cmpItem"><span class="sd-l">' + esc(label) + '</span>'
       + '<b class="sd-v">' + me + '</b>'
@@ -4857,7 +4372,6 @@ var Teacher = (function(){
     var pv = $('[data-t="sd-prev"]', root); if(pv) pv.disabled = idx <= 0;
     var nx = $('[data-t="sd-next"]', root); if(nx) nx.disabled = idx >= SD.students.length - 1;
   }
-  /* 印刷。#hs-print に「1人1ページ」を組み、window.print() で出す */
   function printStudents(list){
     var old = document.getElementById("hs-print");
     if(old) old.remove();
@@ -4878,7 +4392,6 @@ var Teacher = (function(){
     show();
   }
 
-  /* ────────── 免除 ────────── */
   function namedSlots(){ return SU.slots.filter(function(s){ return s.name; }); }
   function exemptRow(x, i){
     var rs = SU.roster.map(function(r){
@@ -4910,10 +4423,8 @@ var Teacher = (function(){
     });
   }
 
-  /* ────────── 名簿と品目 ────────── */
-  /* 転入・転出。年に数回の操作なので畳んでおき、開いた状態は描き直しても保つ */
   var mvOpen = false;
-  function gone(r){ return !!(r.out && r.out < SU.today); }   /* 転出ずみ（最後に登校する日を過ぎた） */
+  function gone(r){ return !!(r.out && r.out < SU.today); }
   function mvDate(d){ return Number(d.slice(5, 7)) + "/" + Number(d.slice(8)); }
   function mvCell(r){
     function one(k, text){
@@ -4938,8 +4449,7 @@ var Teacher = (function(){
       + '<button class="btn primary" data-t="mv-add">' + icon("save") + '転入を登録</button></div>'
       + '<p class="note">「名簿」シートの最後に1行足します。この日より前は、出すべき数に入りません。転出した児童の番号は、記録が混ざるため今年度は使えません。</p></details>';
   }
-  /* 年度替わり。校務盤を使わずに、このアプリだけで行う時の欄。貼る → 内容を確かめる → 替える */
-  var ytOpen = false, YT = null;   /* YT = {text, grade, cls, say, stop, sig} */
+  var ytOpen = false, YT = null;
   function turnHtml(){
     var y = YT || {}, near = !y.sig;
     return '<details class="mvbox" id="ytbox"' + (ytOpen ? ' open' : '') + '><summary>新しい年度の名簿に替える</summary>'
@@ -4967,7 +4477,6 @@ var Teacher = (function(){
         }).join("") : '<tr><td colspan="4">まだありません。「名簿」シートに貼り付けてください</td></tr>')
       + '</tbody></table></div></div>';
 
-    /* 品目の枠は全部で9つ。既定は5枠まで表示し、名前の無い6〜9は畳む */
     var slHead = '<tr><th class="num">枠</th><th>名前</th><th>アイコン</th><th>列の色</th><th>いつも出す</th></tr>';
     var slRow = function(s){
       return '<tr data-sl="' + s.slot + '"><td class="num slno' + tint(s.color) + '">' + s.slot + '</td>'
@@ -4992,9 +4501,6 @@ var Teacher = (function(){
       + '</tbody></table></div>'
       + '<div class="line"><button class="btn primary" data-t="sl-save">' + icon("save") + '品目を保存</button></div></div>';
 
-    /* 係の指定は名簿の名前を押して選ぶ。メアドが名簿に無い児童は選べない
-       （係は自分のアドレスで開くので、アドレスが無いと開けない）。
-       係シートにあって名簿に無いアドレスは、保存すると消えるので先に見せる */
     var hp = SU.helpers || [], hpMail = {}, stray = [];
     hp.forEach(function(x){ hpMail[x.email] = x; });
     var hpc = list.map(function(r){
@@ -5020,7 +4526,6 @@ var Teacher = (function(){
     return h;
   }
 
-  /* ────────── 設定 ────────── */
   function hm5(min){ return ("0" + Domain.hhmm(min)).slice(-5); }
   function settingsHtml(){
     var s = SU.settings;
@@ -5057,7 +4562,6 @@ var Teacher = (function(){
     return h;
   }
 
-  /* ────────── 操作 ────────── */
   function onClick(e){
     if(!active || !root.contains(e.target)) return;
     var tb = e.target.closest("[data-tab], [data-group]");
@@ -5078,7 +4582,7 @@ var Teacher = (function(){
       pk.innerHTML = (on ? icon("bed") : "") + pk.textContent;
       return;
     }
-    var hc = e.target.closest("[data-hpc]");   /* 係の指定：名簿の名前チップ */
+    var hc = e.target.closest("[data-hpc]");
     if(hc){ if(!hc.disabled) hc.setAttribute("aria-pressed", hc.getAttribute("aria-pressed") !== "true"); return; }
     var ic = e.target.closest("[data-icon]");
     if(ic){
@@ -5099,7 +4603,6 @@ var Teacher = (function(){
       var press = function(v){ $$("[data-hlook]", root).forEach(function(x){ x.setAttribute("aria-pressed", x.getAttribute("data-hlook") === v); }); };
       var was = SU.settings.helperLook, want = hl.getAttribute("data-hlook");
       press(want);
-      /* 画面は建て直さない（下の欄に書きかけがあっても消さない） */
       tcall("apiSaveHelperLook", want).then(function(r){
         SU.settings.helperLook = r.helperLook; Look.remember(r.helperLook === "neumo"); press(r.helperLook); toast("係の画面を「" + (r.helperLook === "neumo" ? "ニューモ" : "いつもの") + "」にしました");
       }, function(){ press(was); });
@@ -5123,11 +4626,9 @@ var Teacher = (function(){
     if(cl){ hotRow(cl.closest("tr"), true); tapCell(cl.getAttribute("data-cell")); return; }
     var b = e.target.closest("[data-t]");
     if(!b || b.disabled) return;
-    busyBtn = b;   /* tcall がここからボタンを拾って「処理中…」にする */
+    busyBtn = b;
     try{ act(b.getAttribute("data-t"), b); } finally { busyBtn = null; }
   }
-  /* 係の端末が校外として閉じたときの IP（サーバの操作記録から）。
-     児童の端末は先生の端末と出口の IP が違うことがあるので、実際に閉じた IP をここで足せるようにする */
   function netSeenHtml(spec){
     var list = (SU && SU.netSeen) || [];
     if(!list.length) return '';
@@ -5144,8 +4645,6 @@ var Teacher = (function(){
             + '</td></tr>';
         }).join("") + '</tbody></table>';
   }
-  /* 設定タブを開くたび、閉じたときの IP だけを取り直して、その箱だけ描き直す
-     （SU は一度しか読まないので、開きっぱなしだと朝に閉じた分が出ない。入力中の欄は消さない） */
   function netSeenRefresh(){
     call("apiNetSeenList").then(function(r){
       if(!SU || !r) return;
@@ -5253,7 +4752,6 @@ var Teacher = (function(){
     }
     if(t === "logs") return tcall("apiLogs").then(function(r){ logs = r.list; show(); });
   }
-  /* 転入・転出の保存。児童の顔ぶれが変わるので、持っている表は全部読み直す */
   function saveMove(msg){
     return tcall.apply(null, Array.prototype.slice.call(arguments, 1)).then(function(r){
       SU = r; D = H1 = H2 = null; dropStats(); show(); toast(msg);
@@ -5282,9 +4780,7 @@ var Teacher = (function(){
   document.addEventListener("pointerover", overRow);
   document.addEventListener("focusin", function(e){ if(e.target.matches && e.target.matches(":focus-visible")) overRow(e); });
   document.addEventListener("toggle", function(e){ if(e.target.classList && e.target.classList.contains("mvbox")){ if(e.target.id === "ytbox") ytOpen = e.target.open; else mvOpen = e.target.open; } }, true);
-  /* 貼り直したら、前に見せた内容では替えられないようにする */
   document.addEventListener("input", function(e){ if(e.target.id && e.target.id.indexOf("yt-") === 0 && YT){ YT = null; $("#yt-out").innerHTML = ""; } });
-  /* 画面が見えている間に戻ったら、ホームの未提出をすぐ取り直す */
   document.addEventListener("visibilitychange", function(){
     if(document.hidden){ flushTaps(); Forms.flush(); }
     if(active && !document.hidden && tab === "home") homeTick();
@@ -5294,7 +4790,6 @@ var Teacher = (function(){
   function mount(el, o){
     root = el; opts = o || {}; active = true;
     tab = "home"; logs = null;
-    /* 日付が変わっていなければ保持データをそのまま即時表示し、裏で差分確認する */
     var todayNow = Domain.jstDate(Date.now());
     if(H1 && H1.today !== todayNow){ D = SU = H1 = H2 = null; dropStats(); date = ""; }
     clearTimeout(homeT);
@@ -5309,9 +4804,6 @@ var Teacher = (function(){
 
   return {mount:mount, unmount:unmount, back:back};
 })();
-/* 入口。役（BOOT.role）はサーバがアカウントから決める。
-     係の児童（helper）… 係の画面だけ
-     教職員（staff）   … 係の画面と先生の画面。?view=teacher なら先生の画面から */
 (function(){
   var app = document.getElementById("app");
   var staff = BOOT.role === "staff";

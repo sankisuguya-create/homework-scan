@@ -22,3 +22,5 @@ jobs:
         run: node tests/server.test.js
       - name: 読み込み係
         run: node --test tests/loader.test.js
+      - name: 往復の回数
+        run: node --test tests/speed.test.js

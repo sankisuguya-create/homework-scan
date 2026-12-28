@@ -52,6 +52,15 @@ def expand(text, base, depth=0):
     return INCLUDE.sub(sub, text)
 
 
+COMMENT = re.compile(r'^[ \t]*/\*(?:(?!\*/).)*\*/[ \t]*\n|[ \t]+/\*(?:(?!\*/).)*\*/[ \t]*$', re.M | re.S)
+
+
+def slim(text):
+    """配る物から、行の頭か行の終わりにあるコメントを除く。サーバ側は呼ばれるたびに全部を読み直すので、小さいほど早い。
+    行の途中のコメントは残す（文字列の中の /* と見分けなくて済む）"""
+    return COMMENT.sub("", text)
+
+
 def build(demo):
     html = (SRC / "index.html").read_text(encoding="utf-8")
     if demo:
@@ -64,12 +73,12 @@ def build(demo):
     if "@include" in html:
         raise SystemExit("置き換え残りがある")
     head, rest = html.split("\n", 1)
-    return head + "\n" + BANNER + rest
+    return head + "\n" + BANNER + (rest if demo else slim(rest))
 
 
 def server():
     head = "/* このファイルは src/server/ から build.py が作る。直すのは src/server/ のほう */\n"
-    return head + "\n".join((SRC / "server" / n).read_text(encoding="utf-8") for n in SERVER)
+    return head + slim("\n".join((SRC / "server" / n).read_text(encoding="utf-8") for n in SERVER))
 
 
 def main():

@@ -1,49 +1,23 @@
 /* このファイルは src/server/ から build.py が作る。直すのは src/server/ のほう */
-/* ==================================================================
-   Domain.gs — 宿題チェックの決まりごと。副作用なし。
-
-   シートも Apps Script の API も触らない。だから同じファイルを
-     ・Apps Script（Api.gs から呼ぶ）
-     ・デモ版（dist/demo.html に差し込む）
-     ・手元の検査（node tests/server.test.js）
-   の3か所で使う。決まりを変えるときはここだけを直す。
-
-   ■ 日付と時刻
-       日付は "2026-09-23"、時刻は "2026-09-23 08:12:05"（日本時間）の文字列で持つ。
-       日本は夏時間が無いので、UTC に 9 時間足すだけで日本時間になる。
-
-   ■ 1マスの状態（係がタップするたびに次へ進む）
-       空白 → ○提出(on) → 休(rest) → 忘(forgot) → △やっている(doing) → 空白
-       「記録」シートに1日×児童ごとの1行があり、マスのセルは
-       **最後の操作**で書きかわる（消えてから足すのではなく上書き）。
-       集計では ○ と 休 を「提出」、忘・△・空白を「未提出」として数える。
-================================================================== */
 
 var Domain = (function(){
 
   var JST = 9 * 3600 * 1000;
-  var SLOTS = 9;   /* 枠は 1〜9。0 は「休み（提出物なし）」の印 */
+  var SLOTS = 9;
   var STATES = ["", "on", "rest", "forgot", "doing"];
   var NEXT = {"":"on", on:"rest", rest:"forgot", forgot:"doing", doing:""};
-  var COUNTS = {on:true, rest:true};   /* 提出として数える状態 */
+  var COUNTS = {on:true, rest:true};
   function isState(s){ return STATES.indexOf(s) >= 0; }
   function nextState(s){ return NEXT[s || ""] == null ? "on" : NEXT[s || ""]; }
   function counts(s){ return !!COUNTS[s]; }
 
-  /* ── 語彙の正本 ─────────────────────────────
-     記録のセルの字・マスの状態の呼び名・品目のアイコンと色・表の列構成は、
-     サーバと両画面が共有する決まりなのでここにだけ置く。画面側の表記は
-     ここから派生させる（片方だけ直してずれる、を防ぐ） */
-  var MARKS = {   /* マスの状態：「記録」の字 / 操作の名まえ / 画面の呼び名 */
+  var MARKS = {
     on:     {glyph:"○", op:"提出",       label:"出した"},
     rest:   {glyph:"休", op:"休み",       label:"休み"},
     forgot: {glyph:"忘", op:"忘れた",     label:"わすれた"},
     doing:  {glyph:"△", op:"やっている", label:"やっている"},
-    /* 「消」は空白に戻した印（欠席の「休」より強い）。集計では空白にたたまれる
-       ので画面に出ることはない —— サーバ側だけが使う */
     off:    {glyph:"消", op:"空白",       label:"空白"}
   };
-  /* MARKS から派生する表（直すのは MARKS だけでよい） */
   var GLYPH = {}, GLYPH_R = {}, OP = {};
   Object.keys(MARKS).forEach(function(k){
     GLYPH[k] = MARKS[k].glyph;
@@ -54,31 +28,27 @@ var Domain = (function(){
   var ITEM_ICONS = ["book", "calc", "note", "pencil", "paper", "star", "music", "bag", "abc"];
   var ICON_LABEL = {book:"本", calc:"計算", note:"連絡帳", pencil:"鉛筆", paper:"プリント",
                     star:"星", music:"音楽", bag:"かばん", abc:"英語"};
-  var ITEM_COLORS = ["blue", "red", "green"];   /* 品目の色。係の画面の細い帯の t-… に対応 */
+  var ITEM_COLORS = ["blue", "red", "green"];
   var COLOR_LABEL = {blue:"薄い青", red:"薄い赤", green:"薄い緑"};
 
-  /* 表の列構成。名簿は算数タイムアタックと同じ並び（先生がシートに直接貼る） */
-  var FORM_TAGS = ["学習", "書類", "休み明け"];   /* 一回の提出物のタグ。増減はここだけ直す */
+  var FORM_TAGS = ["学習", "書類", "休み明け"];
   var SCHEMA = {
     "名簿":     ["メールアドレス", "学年", "組", "番号", "氏名"],
-    /* 名簿の行は消さず、日付だけをここに持つ（記録は番号でつながるので、行を消すと過去の表から名前が消える） */
     "転入転出": ["番号", "最初に登校した日", "最後に登校する日"],
     "品目":     ["枠", "名前", "アイコン", "いつも出す", "色"],
     "日の品目": ["日付", "枠", "名前"],
-    /* 宿題の範囲。1日・1冊で1行（日付は、集める日＝「日の品目」と同じ）。計画を決めた時に、先の日の分までまとめて作る */
     "範囲":     ["日付", "名前", "始め", "終わり", "単位", "ページ", "枚目"],
-    "未チェック": ["日付"],   /* 忙しくてチェックできなかった日。宿題は出したままで、未提出・集計には数えない */
+    "未チェック": ["日付"],
     "範囲の計画": ["名前", "単位", "1日の量", "テストの日", "くり返す日数", "問題の数"],
     "記録":     (function(){ var h = ["日付", "番号"]; for(var i = 1; i <= SLOTS; i++) h.push("枠" + i); return h; })(),
     "欠席":     ["日付", "番号"],
     "免除":     ["開始日", "終了日", "番号", "枠", "メモ"],
-    "座席":     ["番号", "横", "縦"],   /* 立体の座席の並び。横と縦は机の中心で、縦が大きいほど後ろ */
+    "座席":     ["番号", "横", "縦"],
     "操作記録": ["時刻", "種類", "内容", "利用者"],
     "設定":     ["項目", "値"],
     "係":       ["メールアドレス", "いつまで", "メモ"],
     "一回の提出物": ["ID", "名前", "締切", "タグ", "作成日", "完了日", "通知の確認", "提出済みの番号", "対象外の番号"]
   };
-  /* 年度替わりの写し（名簿_2026 など）は、元の表と同じ列。写すのは年度で中身が入れ替わる表だけ */
   var YEARLY = ["名簿", "転入転出", "免除", "座席", "品目"];
   function schemaOf(name){
     var m = /^(.+)_(\d{4})$/.exec(name);
@@ -101,10 +71,6 @@ var Domain = (function(){
     ]
   };
 
-  /* 貼られた文字から席を読む。受けるのは2通り。
-       ソシオメトリ分析の「席」シート … 回・テンプレート・児童番号・班・x・y の行。一番新しい回だけ使う
-       席の表 … 前から行・左から列。マスは出席番号か氏名で、空のマスは通路・空席
-     roster＝[{no, name}]。返すのは {seats:[[番号, 横, 縦]], unknown:[読めなかったマス]}。班やほかの列は捨てる */
   function parseSeats(text, roster){
     var rows = String(text || "").replace(/\r/g, "").split("\n").map(function(l){ return l.split("\t").map(function(c){ return c.trim(); }); });
     function key(s){ return String(s).normalize("NFKC").replace(/\s+/g, ""); }
@@ -142,7 +108,6 @@ var Domain = (function(){
     var p = jstParts(ms);
     return jstDate(ms) + " " + pad(p.h) + ":" + pad(p.mi) + ":" + pad(p.s);
   }
-  /* "2026-09-23 08:12:05" → その日の 0 時からの分（8*60+12）。読めなければ null */
   function stampMinutes(stamp){
     var m = /(\d{1,2}):(\d{2})(?::\d{2})?$/.exec(String(stamp || ""));
     return m ? Number(m[1]) * 60 + Number(m[2]) : null;
@@ -153,7 +118,6 @@ var Domain = (function(){
     return Math.floor(min / 60) + ":" + pad(min % 60);
   }
   function isDate(s){ return /^\d{4}-\d{2}-\d{2}$/.test(String(s || "")); }
-  /* シートから読むと Date になっていることがある。日本時間の文字列に寄せる */
   function asDate(v){
     if(v instanceof Date) return jstDate(v.getTime());
     var s = String(v == null ? "" : v).trim();
@@ -174,36 +138,24 @@ var Domain = (function(){
     var p = date.split("-").map(Number);
     return "日月火水木金土".charAt(new Date(Date.UTC(p[0], p[1] - 1, p[2])).getUTCDay());
   }
-  /* 土日は宿題の対象外。date の翌日以降で最初の平日を返す（金→月、土→月、日→月） */
   function nextSchoolDay(date){
     var d = addDays(date, 1);
     while(weekday(d) === "土" || weekday(d) === "日") d = addDays(d, 1);
     return d;
   }
-  /* date が平日ならそのまま、土日なら次の平日（月曜）に読み替える */
   function schoolDay(date){
     return (weekday(date) === "土" || weekday(date) === "日") ? nextSchoolDay(date) : date;
   }
 
-  /* 係の画面を使える時間（日本時間）。登校日の OPEN.from から OPEN.to まで。
-     土日・祝日・長期休業・先生が決めた日は終日「閉室中」。係の児童はこの間だけ見られる・書ける。
-     先生（教職員）はいつでも。
-     rule は先生の設定 {from, to（0時からの分）, breaks:[[名前,"12/26","1/7"],…], days:"11/4, 3/25〜4/7"}。
-     長期休業は毎年くり返す月日。はじまりは 12/26・7/28、おわりは仮の値。
-     on・off は、その日だけの例外 ["2026-10-17",…]（on＝休みだが登校する日、off＝平日だが休みの日）。ほかの決まりより先に見る。
-     休みの日を決めるのは校務盤の「時間割」（「設定」シートへ書く）。ここは読むだけ */
   var OPEN = {from:8 * 60, to:14 * 60,
               breaks:[["冬休み", "12/26", "1/7"], ["夏休み", "7/28", "8/31"], ["春休み", "", ""]], days:""};
-  /* "7/28" → "07-28"。読めない・無い月日は "" */
   function asMD(v){
     var m = /^\s*(\d{1,2})\s*[\/月]\s*(\d{1,2})日?\s*$/.exec(String(v == null ? "" : v));
     if(!m) return "";
-    var d = new Date(Date.UTC(2028, m[1] - 1, m[2]));   /* うるう年で確かめる（2/29 を通す） */
+    var d = new Date(Date.UTC(2028, m[1] - 1, m[2]));
     return d.getUTCMonth() + 1 === Number(m[1]) && d.getUTCDate() === Number(m[2]) ? pad(Number(m[1])) + "-" + pad(Number(m[2])) : "";
   }
-  /* 年をまたぐ期間（12/26〜1/7）も含むか見る */
   function inMD(md, from, to){ return from <= to ? md >= from && md <= to : md >= from || md <= to; }
-  /* "11/4, 3/25〜4/7" → [["11-04","11-04"],["03-25","04-07"]]。1つでも読めなければ null */
   function parseDays(text){
     var out = [], bad = false;
     String(text || "").split(/[,、\n]+/).forEach(function(t){
@@ -213,7 +165,6 @@ var Domain = (function(){
     });
     return bad ? null : out;
   }
-  /* 国民の祝日か（2022年からの法律の形。春分・秋分は 2099 年までの計算式） */
   function baseHoliday(date){
     var y = Number(date.slice(0, 4)), md = date.slice(5), m = Number(date.slice(5, 7)), d = Number(date.slice(8));
     if(["01-01", "02-11", "02-23", "04-29", "05-03", "05-04", "05-05", "08-11", "11-03", "11-23"].indexOf(md) >= 0) return true;
@@ -226,11 +177,9 @@ var Domain = (function(){
   function isHoliday(date){
     if(baseHoliday(date)) return true;
     if(weekday(date) === "日") return false;
-    /* 振替休日：直前まで祝日が続き、その中に日曜がある */
     for(var p = addDays(date, -1); baseHoliday(p); p = addDays(p, -1)) if(weekday(p) === "日") return true;
-    return baseHoliday(addDays(date, -1)) && baseHoliday(addDays(date, 1));   /* 祝日に挟まれた日 */
+    return baseHoliday(addDays(date, -1)) && baseHoliday(addDays(date, 1));
   }
-  /* その日が終日閉室なら理由 {k, name}、登校日なら null */
   function dayShut(date, rule){
     rule = rule || OPEN;
     var w = weekday(date), md = date.slice(5), i, r;
@@ -245,15 +194,11 @@ var Domain = (function(){
     for(i = 0; i < r.length; i++) if(inMD(md, r[i][0], r[i][1])) return {k:"day"};
     return isHoliday(date) ? {k:"holiday"} : null;
   }
-  /* ── 宿題の範囲 ── rows は [{date, a, b, unit, seq, page}]、days は、その冊子を集める日（古い順）。どれも新しい配列を返す。
-     計算ドリルは毎日先へ進む。漢字ドリルは、練習のページの問題を分け（1〜10番・11〜20番）、同じ所を何日かくり返してから次へ行く。
-     seq＝練習の何枚目か。page＝そのページ番号（後から入れる。まだなら 0） */
   var RANGED = ["漢字ドリル", "計算ドリル"], RANGE_UNITS = ["ページ", "番", "回"];
   function rangeRep(name){ return name === "漢字ドリル"; }
   function rangeText(r){ return r ? (r.page ? r.page + "ページ　" : "") + (r.a === r.b ? r.a : r.a + "〜" + r.b) + r.unit : ""; }
   function rangeSame(x, y){ return !!x && !!y && (x.seq || 0) === (y.seq || 0) && x.a === y.a && x.b === y.b && x.unit === y.unit; }
   function rangeOn(r, date){ return {date:date, a:r.a, b:r.b, unit:r.unit, seq:r.seq || 0, page:r.page || 0}; }
-  /* x = {a, b, per, unit, rep＝同じ所をくり返す日数（無ければ1）, sheets＝練習のページが何ページ分か, seq＝その最初が何枚目か（漢字ドリルだけ）}。日が足りなければ rest に残りの日数 */
   function rangeFill(days, x){
     var all = [], rows;
     for(var n = 0; n < (x.sheets || 1); n++)
@@ -262,7 +207,6 @@ var Domain = (function(){
     rows = all.slice(0, days.length).map(function(r, i){ return rangeOn(r, days[i]); });
     return {rows:rows, rest:all.length - rows.length, blocks:all.length / (x.rep || 1)};
   }
-  /* 同じ所がつづく日ごとにまとめる：[{r＝最初の行, dates}] */
   function rangeSpans(rows){
     var out = [];
     rows.slice().sort(function(x, y){ return x.date < y.date ? -1 : 1; }).forEach(function(r){
@@ -271,7 +215,6 @@ var Domain = (function(){
     });
     return out;
   }
-  /* その日の範囲を次の日へ送る。送られた先の分も、空いた日に当たるまで1日ずつ送る */
   function rangePush(rows, days, date){
     var by = {}, carry;
     rows.forEach(function(r){ by[r.date] = r; });
@@ -287,7 +230,6 @@ var Domain = (function(){
     if(carry) throw new Error("今年度の登校日が足りないので、ずらせません。");
     return Object.keys(by).sort().map(function(d){ return by[d]; });
   }
-  /* 範囲の無い日へ、後の分を1つずつ早める（rangePush の逆） */
   function rangePull(rows, date){
     if(rows.some(function(r){ return r.date === date; })) return rows;
     var to = date;
@@ -298,7 +240,6 @@ var Domain = (function(){
       return n;
     });
   }
-  /* 同じ所をくり返す日数を1日ふやす（by＝1）・へらす（by＝-1）。date はその所の最後の日。後の分は1日ずつ動く */
   function rangeStretch(rows, days, date, by){
     var span = rangeSpans(rows).filter(function(s){ return s.dates.indexOf(date) >= 0; })[0];
     if(!span) return rows;
@@ -308,7 +249,6 @@ var Domain = (function(){
     if(!next) throw new Error("今年度の登校日が足りないので、のばせません。");
     return rangePush(rows, days, next).concat([rangeOn(span.r, next)]).sort(function(x, y){ return x.date < y.date ? -1 : 1; });
   }
-  /* いま閉じている理由。開いていれば null。graceMin は「閉まってからも少しの間は受ける」幅（分） */
   function shutWhy(ms, rule, graceMin){
     rule = rule || OPEN;
     var p = jstParts(ms), m = p.h * 60 + p.mi, d = dayShut(jstDate(ms), rule);
@@ -316,8 +256,6 @@ var Domain = (function(){
     return m < rule.from ? {k:"before"} : m >= rule.to + (graceMin || 0) ? {k:"after"} : null;
   }
   function openAt(ms, graceMin, rule){ return !shutWhy(ms, rule, graceMin); }
-  /* 次に開閉が切りかわる時刻（ms）。係の画面が境目に予約を掛けるために使う。
-     窓の境界はここだけの決まりなので、同じ計算を画面側に写させないように本体を置く */
   function nextOpenChange(now, rule){
     rule = rule || OPEN;
     var p = jstParts(now), date = jstDate(now);
@@ -332,7 +270,6 @@ var Domain = (function(){
     return today0 + 86400000;
   }
 
-  /* IPv4 を数値に。読めなければ null（IPv6 はあつかわない） */
   function ip4num(s){
     var m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(String(s || "").trim());
     if(!m) return null;
@@ -340,8 +277,6 @@ var Domain = (function(){
     for(var i = 1; i <= 4; i++){ var o = Number(m[i]); if(o > 255) return null; n = n * 256 + o; }
     return n;
   }
-  /* "203.0.113.5, 210.1.2.0/24" みたいな許可リスト（カンマ・空白区切り、
-     単体IPとCIDR）に ip が合うか。空のリストは「制限なし」＝ true */
   function ipAllowed(ip, spec){
     spec = String(spec || "").trim();
     if(!spec) return true;
@@ -361,8 +296,6 @@ var Domain = (function(){
     return ok;
   }
 
-  /* 係の期限の上限。学期の終わり（3月末・8月末・12月末）のうち、
-     date 以上でいちばん近いものを返す。date は "YYYY-MM-DD" */
   function termEnd(date){
     var y = Number(date.slice(0, 4));
     var ends = [y + "-03-31", y + "-08-31", y + "-12-31", (y + 1) + "-03-31"];
@@ -370,20 +303,15 @@ var Domain = (function(){
     return (y + 1) + "-03-31";
   }
 
-  /* その日を含む学期の初日。2学期は8月下旬に始まるので 8/20 からとみなす
-     （8/20〜始業の間に提出物の日は無いので、早めに取っても集計は変わらない） */
   function termStart(date){
     var y = date.slice(0, 4), md = date.slice(5);
     return y + (md >= "08-20" ? "-08-20" : md >= "04-01" ? "-04-01" : "-01-01");
   }
 
-  /* その日に学級にいるか。st.in＝最初に登校した日、st.out＝最後に登校する日（どちらも、その日はいる）。
-     日付が無ければずっといる */
   function enrolled(st, date){
     return !(st.in && date < st.in) && !(st.out && date > st.out);
   }
 
-  /* その日を含む年度（4/1起点）の初日 */
   function yearStart(date){
     var y = Number(date.slice(0, 4)), m = Number(date.slice(5, 7));
     return (m >= 4 ? y : y - 1) + "-04-01";
@@ -396,7 +324,6 @@ var Domain = (function(){
     return /^\d+$/.test(s) ? Number(s) : null;
   }
 
-  /* ── 免除・欠席 ─────────────────────────── */
   function isExempt(exemptions, date, no, slot){
     for(var i = 0; i < exemptions.length; i++){
       var x = exemptions[i];
@@ -414,10 +341,6 @@ var Domain = (function(){
     return s;
   }
 
-  /* ── 1日の表 ───────────────────────────────
-     events: [{id,date,no,slot,op:"on"|"rest"|"forgot"|"doing"|"off",at:"stamp",via,seq}]
-     戻り値 marks["番号:枠"] = {state, at, via}（記録があるマスだけ。空白に戻したマスは state:""）
-     at・via は、いまの状態にした記録のもの */
   function finalMarks(events, date){
     var list = events.filter(function(e){ return e.date === date; });
     list.sort(function(a, b){
@@ -432,17 +355,12 @@ var Domain = (function(){
     });
     return marks;
   }
-  /* 記録が無いマスは、先生が欠席にした子なら「休」。空白なら null */
   function cellState(marks, abs, no, slot){
     var k = no + ":" + slot;
     if(marks[k]) return marks[k].state ? marks[k] : null;
     return abs[no] ? {state:"rest", at:"", via:"absent"} : null;
   }
 
-  /* 係の画面に渡す形。
-     cells["番号:枠"] = "on"|"rest"|"forgot"|"doing"（空白は入れない）
-     excused は免除のマス。係の画面では ○ と同じ見た目にし、押しても変えない。
-     免除の理由（メモ）は渡さない。 */
   function dayView(opts){
     var date = opts.date, items = opts.items, roster = opts.roster;
     var marks = finalMarks(opts.events, date);
@@ -459,7 +377,6 @@ var Domain = (function(){
     return {cells:cells, excused:excused};
   }
 
-  /* 先生の画面に渡す形。理由（欠席・免除）と入力の方法まで持つ */
   function dayDetail(opts){
     var date = opts.date;
     var marks = finalMarks(opts.events, date);
@@ -478,24 +395,6 @@ var Domain = (function(){
     return cells;
   }
 
-  /* ── 集計 ─────────────────────────────────
-     days: {"2026-09-23":[{slot,name}], …}  提出物が1つ以上ある日だけが数える日
-     返すのは児童ごとの
-       required  出すべき数（免除と、先生が欠席にした日を除く。
-                 係が「休」を付けたマスは数え、提出として扱う）
-       submitted 提出として数えた数（○と休）
-       rest / forgot / doing  休・忘・△ の数
-       rate      submitted / required（required が 0 なら null）
-       avgMin / medMin  出した時刻の平均・中央値（先生が後から付けた印は除く）
-       streak    いちばん新しい日から数えて、続けて出し忘れた日の数
-       flag      rate が目安より低い、または streak が目安以上
-       rank / rankForgot / rankTime  クラス内の順位（高い率・少ない忘・早い時刻が先頭。
-                 同率は同じ番号。出すべき数が 0 の子・時刻の無い子は対象外）
-       perItem[品目名]  その品目だけの絶対値（req/sub/rest/forgot/doing）と
-                 平均（rate/avgMin/medMin）と順位（rank）
-     転入の前・転出の後の日は、欠席と同じく出すべき数に入れない。
-     today より前に転出した子は left:true を付けて本人の数だけ返し、順位・印・クラスの値には入れない
-     あわせてクラス全体の代表値（classAgg）と品目ごとのクラス平均（itemClass）を返す */
   function mean(a){ return a.length ? a.reduce(function(x, y){ return x + y; }, 0) / a.length : null; }
   function median(a){
     if(!a.length) return null;
@@ -559,7 +458,7 @@ var Domain = (function(){
           if(!selected(it)) return;
           if(stEx && isExempt(stEx, d, st.no, it.slot)) return;
           var m = cellState(dMarks, dAbs, st.no, it.slot);
-          if(m && m.via === "absent") return;   /* 欠席の日は出すべき数に入れない */
+          if(m && m.via === "absent") return;
           var s = m ? m.state : "";
           dayReq++; req++;
           if(!perItem[it.name]){ perItem[it.name] = {req:0, sub:0, rest:0, forgot:0, doing:0, mins:[]};
@@ -596,7 +495,6 @@ var Domain = (function(){
               streak:streak, perItem:perItem,
               lowRate:lowRate, longStreak:longStreak, flag: lowRate || longStreak};
     });
-    /* クラスとの比較・クラス内の順位。出すべき数 0 の子は順位を付けない */
     var here = students.filter(function(s){ return !s.left; });
     var ranked = here.filter(function(s){ return s.rate != null; });
     var timed = here.filter(function(s){ return s.avgMin != null; });
@@ -630,11 +528,6 @@ var Domain = (function(){
             rateMin:rateMin, streakMin:streakMin, classAgg:classAgg, itemClass:itemClass};
   }
 
-  /* ── 学期の一覧（「記録の整理」と分析の図） ─────────────
-     1日×枠ごとに、名簿の順に1人1文字を並べた文字列で返す（学期分を軽く渡すため）。
-       o ○ / r 休 / f 忘 / d △ / - 空白 / a 先生が欠席にした / x 免除・転入前・転出後
-     出すべき数は a と x を除いた数、提出は o と r。stats と同じ決まり。
-     その日の品目から外した枠も、記録が残っていれば返す（戻すときに中身が見える） */
   var TERM_CH = {on:"o", rest:"r", forgot:"f", doing:"d", "":"-"};
   function termView(opts){
     var byDate = {};
@@ -659,8 +552,6 @@ var Domain = (function(){
     });
   }
 
-  /* （名簿の貼り付け読み込みは、名簿の正本がスプレッドシートの「名簿」シートに
-     確定したので消えた。先生がシートに直接貼るので、サイト内の貼り付けUIは無い） */
 
   return {
     SLOTS:SLOTS, STATES:STATES, isState:isState, nextState:nextState, counts:counts,
@@ -681,27 +572,6 @@ var Domain = (function(){
   };
 })();
 
-/* ==================================================================
-   Gate.gs — 誰が入れるかを決める唯一の場所。
-
-   ■ この学校のアドレス
-       教職員   なまえ@edu.nishi.or.jp
-       児童     12345678@kyoiku.edu.nishi.or.jp   （@の左は8桁の数字）
-
-   ■ いちばん危ない間違い
-       児童のドメイン kyoiku.edu.nishi.or.jp は、教職員のドメインを
-       **末尾に含んでいる**。endsWith / indexOf / 末尾の正規表現は児童も通す。
-       @ の右側を切り出して**完全一致**で比べる。
-
-   ■ 入れる人は2種類（who で返る role）
-       staff  … 教職員。係の画面も先生の画面も開く。
-       helper … 「係」シートに入れた児童のアドレス。係の画面（きょうの
-                入力）だけが見え、先生の口は1行目で弾かれる（Api.gs）。
-       係の画面を先生のアカウントで動かす教室 PC の運用は、そのまま staff 扱い。
-
-   ■ 閉じる側に倒す
-       メールが取れない・形がおかしい、はすべて「通さない」。
-================================================================== */
 
 var Gate = (function(){
 
@@ -733,9 +603,6 @@ var Gate = (function(){
     catch(err){ return ""; }
   }
 
-  /* 教職員でなければ「係」シートと照合する。いつまでは YYYY-MM-DD 必須で、
-     apiSaveHelpers が学期末（3/31・8/31・12/31の直近）を上限に書き込む。
-     空・読めない・期限切れはすべて role:none（閉じる側に倒す）。 */
   function who(){
     var j = judge(activeEmail());
     if(j.ok) return {role:"staff", email:j.email, code:""};
@@ -744,8 +611,6 @@ var Gate = (function(){
     var hit = false;
     try{
       var t = Domain.jstDate(P.now());
-      /* 「係」はキャッシュ可（係の画面の往復が多い）。保存は cacheDel で消えるので、
-         残る遅れはシートを直接いじった場合の最大90秒だけ —— 係の期限切れは許容する */
       P.cachedRows("係", function(){ return P.rows("係"); }).forEach(function(r){
         var u = Domain.asDate(r[1]);
         if(norm(r[0]) === e && u && t <= u) hit = true;
@@ -754,7 +619,6 @@ var Gate = (function(){
     return hit ? {role:"helper", email:e, code:""} : {role:"none", email:e, code:"not-allowed"};
   }
 
-  /* staff または helper でなければ例外を投げる。 */
   function checkAny(){
     var w = who();
     if(w.role === "none") throw new Error("このアカウントでは開けません。（" + w.code + "）");
@@ -777,52 +641,43 @@ var Gate = (function(){
           activeEmail:activeEmail, denyPage:denyPage, STAFF_DOMAIN:STAFF_DOMAIN};
 })();
 
-/* ==================================================================
-   Platform.gs — Apps Script の API に触る唯一の場所。
-
-   Api.gs はシートやキャッシュを直接呼ばず、ここの P.… だけを使う。
-   デモ版と手元の検査は、同じ名前の P を別に用意して Api.gs を動かす
-   （src/js/mock-platform.js、tests/harness.js）。
-================================================================== */
 
 var P = (function(){
 
   function book(){ return SpreadsheetApp.getActive(); }
 
-  /* ── 呼び出し内メモ ────────────────────────────
-     google.script.run の1回は GAS の1実行なので、このオブジェクトのメモは
-     その api 呼び出しの中だけで効く（TTL も他端末の影響も持たない、鮮度リスクゼロ）。
-     sheet() の解決と rows() の内容を覚え、書き込み系はメモ内データも同時に直す
-     ——書いた直後の同じ呼び出しでの再読も RPC なしで済む。 */
-  var memo = {sheet:{}, data:{}, cache:{}, schemaOk:null};
-  var SCHEMA_KEY = "schema:v2";
+  var memo = {sheet:{}, data:{}, cache:{}, headOk:null};
+  var HEAD_KEY = "schema:v3";
   function mkey(name, w){ return name + "|" + w; }
   function normRow(row, w){
     var out = [];
     for(var i = 0; i < w; i++) out.push(row[i] == null ? "" : String(row[i]));
     return out;
   }
-  /* name のメモ済み行データ（幅ごとに別口）を、書き込んだ内容に合わせて直す */
   function memoSync(name, fn){
     Object.keys(memo.data).forEach(function(k){
       if(k.indexOf(name + "|") === 0) fn(memo.data[k], Number(k.slice(name.length + 1)));
     });
   }
 
-  function isSchemaVerified(){
-    if(memo.schemaOk !== null) return memo.schemaOk;
-    try{ memo.schemaOk = cacheGet(SCHEMA_KEY) === "1"; }catch(err){ memo.schemaOk = false; }
-    return memo.schemaOk;
+  var hold = null;
+  function headKnown(name){
+    if(!memo.headOk){
+      memo.headOk = {};
+      try{ (cacheGet(HEAD_KEY) || "").split(",").forEach(function(k){ if(k) memo.headOk[k] = true; }); }catch(err){}
+    }
+    return !!memo.headOk[name + ":" + width(name)];
   }
-  function markSchemaVerified(){
-    memo.schemaOk = true;
-    try{ cachePut(SCHEMA_KEY, "1", 21600); }catch(err){}
+  function headMark(name){
+    headKnown(name);
+    memo.headOk[name + ":" + width(name)] = true;
+    var v = Object.keys(memo.headOk).join(",");
+    if(hold){ hold.head = v; return; }
+    try{ cachePut(HEAD_KEY, v, 21600); }catch(err){}
   }
 
-  /* シートが無ければ見出し付きで作る。列は文字として持つ（日付の自動変換を止める）。
-     確認済みの環境では毎回の見出し読み込み RPC を省く */
   function sheet(name){
-    var head = Domain.schemaOf(name);   /* 表の定義は Domain が正本 */
+    var head = Domain.schemaOf(name);
     if(!head) throw new Error("知らない表: " + name);
     if(memo.sheet[name]) return memo.sheet[name];
     var ss = book(), sh = ss.getSheetByName(name);
@@ -833,12 +688,13 @@ var P = (function(){
       sh.setFrozenRows(1);
       var defs = Domain.DEFAULT_ROWS[name];
       if(defs) sh.getRange(2, 1, defs.length, head.length).setValues(defs);
-    }else if(Domain.SCHEMA[name] && !isSchemaVerified()){   /* 前の年度の写しには触らない */
+    }else if(Domain.SCHEMA[name] && !headKnown(name)){
       var hasHead = sh.getRange(1, 1, 1, head.length).getValues()[0];
       if(String(hasHead[head.length - 1]) === ""){
         if(sh.getMaxColumns() < head.length) sh.insertColumnsAfter(sh.getMaxColumns(), head.length - sh.getMaxColumns());
         sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight("bold");
       }
+      headMark(name);
     }
     memo.sheet[name] = sh;
     return sh;
@@ -846,7 +702,6 @@ var P = (function(){
 
   function width(name){ return Domain.schemaOf(name).length; }
 
-  /* 前の年度の写しがある年度（新しい順）。シートの一覧を読むのは少し遅いので10分覚える */
   function has(name){ return !!book().getSheetByName(name); }
   function years(raw){
     var hit = null;
@@ -871,8 +726,6 @@ var P = (function(){
     if(n < 1) return [];
     return sh.getRange(last - n + 1, 1, n, width(name)).getValues();
   }
-  /* 先頭 n 列だけ読む（「記録」の日付索引など、行を絞るための軽いスキャン）。
-     幅ごとにメモに乗るので、同じ呼び出しで二度読まない */
   function cols(name, n){
     var w = width(name);
     if(n >= w) return rows(name);
@@ -883,8 +736,6 @@ var P = (function(){
     memo.data[k] = r;
     return r;
   }
-  /* 指定したデータ行（0起きの添字の並び）だけ取り、{添字: 行} で返す。
-     連続する添字はひと続きの getRange に束ねる。全幅メモがあればそこから切る */
   function rowsAt(name, idx){
     var out = {}, w = width(name), t = memo.data[mkey(name, w)];
     if(t){
@@ -894,19 +745,21 @@ var P = (function(){
     var ord = idx.slice().sort(function(a, b){ return a - b; }), p = 0;
     while(p < ord.length){
       var q = p;
-      while(q + 1 < ord.length && ord[q + 1] === ord[q] + 1) q++;
-      var n = ord[q] - ord[p] + 1;
-      var vals = sheet(name).getRange(ord[p] + 2, 1, n, w).getValues();
-      for(var j = 0; j < n; j++) out[ord[p] + j] = vals[j];
+      while(q + 1 < ord.length && ord[q + 1] - ord[q] <= 100) q++;
+      var vals = sheet(name).getRange(ord[p] + 2, 1, ord[q] - ord[p] + 1, w).getValues();
+      for(var j = p; j <= q; j++) out[ord[j]] = vals[ord[j] - ord[p]];
       p = q + 1;
     }
     return out;
   }
+  function since(name, from){
+    var t = memo.data[mkey(name, width(name))];
+    if(t) return {n:t.length, rows:t.slice(from).map(function(r){ return r.slice(); })};
+    var sh = sheet(name), n = Math.max(0, sh.getLastRow() - 1);
+    return {n:n, rows: n > from ? sh.getRange(from + 2, 1, n - from, width(name)).getValues() : []};
+  }
   function append(name, list){
     if(!list.length) return;
-    /* rows() はメモ配列そのものを返すので、それをそのまま渡されると
-       下の memoSync が配列を足しながら自分を伸ばして止まらなくなる。
-       先に別の並びにしておく */
     list = list.slice();
     var sh = sheet(name), w = width(name);
     var r = sh.getLastRow() + 1;
@@ -918,7 +771,6 @@ var P = (function(){
       for(var i = 0; i < list.length; i++) arr.push(normRow(list[i], w));
     });
   }
-  /* startIdx から連続するデータ行をまとめて書きかえる（1回の setValues） */
   function putRows(name, startIdx, list){
     if(!list.length) return;
     var sh = sheet(name), w = width(name);
@@ -930,8 +782,6 @@ var P = (function(){
     });
   }
   function replace(name, list){
-    /* rows() の返り値（メモ配列）をそのまま渡されると、下の memoSync が
-       それを空にして append まで全部消える。先に別の並びにしておく */
     var cp = list.slice();
     var sh = sheet(name), w = width(name), last = sh.getLastRow(), oldN = Math.max(0, last - 1);
     if(cp.length){
@@ -966,32 +816,48 @@ var P = (function(){
     cache().remove(key);
   }
 
-  /* 複数キーを 1 回の RPC（getAll）でまとめて読み込み、呼び出し内メモに載せる */
-  function preload(names){
-    var keys = [];
-    if(memo.schemaOk === null && !(SCHEMA_KEY in memo.cache)) keys.push(SCHEMA_KEY);
-    (names || []).forEach(function(n){
-      if(!CACHED[n]) return;
-      var k = "t:" + n;
-      if(!(k in memo.cache)) keys.push(k);
-    });
-    if(!keys.length) return;
-    try{
+  function preload(names, readers){
+    var keys = [HEAD_KEY].concat((names || []).map(function(n){ return CACHED[n] ? "t:" + n : n; }))
+      .filter(function(k){ return !(k in memo.cache); });
+    if(keys.length) try{
       var got = cache().getAll(keys) || {};
       keys.forEach(function(k){ memo.cache[k] = (k in got) ? got[k] : null; });
-      if(SCHEMA_KEY in memo.cache) memo.schemaOk = memo.cache[SCHEMA_KEY] === "1";
     }catch(err){}
+    if(!readers) return;
+    hold = {head:""};
+    var by = {};
+    try{
+      names.forEach(function(n){
+        if(!CACHED[n] || !readers[n] || memo.cache["t:" + n] != null) return;
+        var s = JSON.stringify(readers[n]()), sec = ttl(n);
+        memo.cache["t:" + n] = s;
+        (by[sec] = by[sec] || {})["t:" + n] = s;
+      });
+      if(hold.head) (by[21600] = by[21600] || {})[HEAD_KEY] = hold.head;
+    }finally{ hold = null; }
+    Object.keys(by).forEach(function(sec){
+      try{ cache().putAll(by[sec], Number(sec)); }
+      catch(err){
+        Object.keys(by[sec]).forEach(function(k){ try{ cache().put(k, by[sec][k], Number(sec)); }catch(e){} });
+      }
+    });
   }
+  var OWN = {"品目":1, "日の品目":1, "未チェック":1, "範囲":1, "範囲の計画":1};
+  function ttl(name){ return name === "欠席" ? 45 : OWN[name] ? 600 : 180; }
 
-  /* キャッシュする表（書き込みは必ずここを通るので append/replace/putRows が消す）。
-     「欠席」も含め、記録・マスターの変更時は今日の状態キャッシュ（hstate）も同時に消す。 */
   var CACHED = {"名簿":1, "転入転出":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1, "未チェック":1, "範囲":1, "範囲の計画":1};
   function dropCache(name){
     var ks = [];
     if(CACHED[name]) ks.push("t:" + name);
     if(CACHED[name] || name === "記録") ks.push("hstate");
     if(!ks.length) return;
-    ks.forEach(function(k){ delete memo.cache[k]; });
+    ks.forEach(function(k){ memo.cache[k] = null; });
+    if(locked){ ks.forEach(function(k){ locked[k] = true; }); return; }
+    try{ cache().removeAll(ks); }catch(err){}
+  }
+  function forget(more){
+    var ks = Object.keys(CACHED).map(function(n){ return "t:" + n; }).concat("hstate", "years", more || []);
+    ks.forEach(function(k){ memo.cache[k] = null; });
     try{ cache().removeAll(ks); }catch(err){}
   }
   function cachedRows(name, reader, raw){
@@ -1000,51 +866,51 @@ var P = (function(){
     try{ hit = cacheGet(key); }catch(err){}
     if(hit != null){ try{ return JSON.parse(hit); }catch(err){} }
     var r = reader();
-    /* 「欠席」は校務盤もシートへ直接書く（ここの一時保存は消えない）ので、短くして早く追いつく。「設定」の休みの日も校務盤が書くが、当日に急ぐ物ではない */
-    try{ cachePut(key, JSON.stringify(r), name === "欠席" ? 45 : 180); }catch(err){}
+    try{ cachePut(key, JSON.stringify(r), ttl(name)); }catch(err){}
     return r;
   }
 
+  var locked = null;
   function lock(fn){
     var l = LockService.getScriptLock();
     l.waitLock(20000);
-    try{ return fn(); } finally { l.releaseLock(); }
+    locked = {};
+    try{ return fn(); }
+    finally{
+      var ks = Object.keys(locked); locked = null;
+      try{
+        SpreadsheetApp.flush();
+        if(ks.length) try{ cache().removeAll(ks); }catch(err){}
+      }finally{ l.releaseLock(); }
+    }
   }
 
   function now(){ return Date.now(); }
   function sheetUrl(){ try{ return book().getUrl() || ""; }catch(err){ return ""; } }
 
-  return {rows:rows, tail:tail, cols:cols, rowsAt:rowsAt,
-          append:append, replace:replace, putRows:putRows, cachedRows:cachedRows, preload:preload,
+  return {rows:rows, tail:tail, cols:cols, rowsAt:rowsAt, since:since,
+          append:append, replace:replace, putRows:putRows, cachedRows:cachedRows, preload:preload, forget:forget,
           cacheGet:cacheGet, cachePut:cachePut, cacheDel:cacheDel,
-          markSchemaVerified:markSchemaVerified, has:has, years:years,
+          has:has, years:years,
           lock:lock, now:now, sheetUrl:sheetUrl,
           who:function(){ return Gate.checkAny(); }};
 })();
 
-/* 足りない表を作る。読み込み係の hwCheck（配る人がエディタで動かす）が呼ぶ */
 function hwTables_(){
-  try{ P.cacheDel("schema:v2"); }catch(err){}
+  try{ P.cacheDel("schema:v3"); }catch(err){}
   Object.keys(Domain.SCHEMA).forEach(function(name){ P.rows(name); });
-  P.markSchemaVerified();
   var first = SpreadsheetApp.getActive().getSheetByName("シート1");
   if(first && first.getLastRow() === 0 && SpreadsheetApp.getActive().getSheets().length > 1)
     SpreadsheetApp.getActive().deleteSheet(first);
 }
 
-/* ------------------------------------------------------------------
-   入口。通らない人には画面もデータも渡さない。
-   名簿はページに埋め込まない（ページの控えとして端末に残さないため）。
-   画面が開いてから apiToday で取り、サーバが時刻・休業日・欠席を見て渡すか決める。
------------------------------------------------------------------- */
-var HW_NEED = 1;   /* 要る読み込み係の版（gas/Loader.gs の HW_LOADER）。足りない時は、先生の画面に「貼り直してください」が出る */
+var HW_NEED = 1;
 function hwOpen_(e){
   var w = Gate.who();
   if(w.role === "none") return Gate.denyPage(w);
   var q = (e && e.parameter) || {}, url = "";
   var view = (w.role === "staff" && q.view === "teacher") ? "teacher" : "helper";
   try{ url = ScriptApp.getService().getUrl() || ""; }catch(err){}
-  /* rel＝この画面の版。画面からの呼び出しに付け、同じ版のサーバ側で動かす。url＝開き直す時の行き先 */
   var boot = {view:view, role:w.role, v:API_VER, rel:HW_NOW.ver, url:url, old:HW_LOADER < HW_NEED};
   var out = HtmlService.createHtmlOutput(HW_NOW.text["Index.html"].replace("<?!= boot ?>", function(){ return JSON.stringify(boot).replace(/</g, "\\u003c"); }))
     .setTitle("宿題チェック")
@@ -1054,36 +920,11 @@ function hwOpen_(e){
   return out;
 }
 
-/* ==================================================================
-   Api.gs — 画面から呼ぶ口（api…）。
 
-   ■ 関門はアカウントで分ける（暗証番号は使わない）
-       1. すべての api… は1行目で guard() を呼ぶ。教職員か、「係」シートに
-          入れた児童（期限内）だけが通る（Gate.who）。
-       2. 先生の口（名簿・免除・分析など）は teacher() で、教職員の
-          アカウントでなければ何も返さない。係の児童が呼べるのは
-          apiToday と apiMark（きょうの分だけ）の2つ。
-       3. スプレッドシートそのものは児童に共有しない。
+var MARK_GRACE = 10;
 
-   ■ シートやキャッシュは P.… 経由で触る（Platform.gs）。
-       ここは Apps Script の API を直接呼ばない。デモ版と検査で
-       同じファイルをそのまま動かすため。
-================================================================== */
-
-/* 表の列構成・マスの字・品目のアイコンと色の決まりは Domain.gs が正本
-   （Domain.SCHEMA / Domain.MARKS / Domain.GLYPH / Domain.OP / Domain.GLYPH_R /
-   Domain.ITEM_ICONS / Domain.ITEM_COLORS / Domain.DEFAULT_ROWS）。
-   トップレベルの var にはしない —— .gs の評価順を運用側が決めるため、
-   Domain の値はすべて関数の中で使う */
-var MARK_GRACE = 10;   /* 14:00 の閉室を過ぎても、少し前に押した分を受ける幅（分） */
-
-/* やりとりの形の版。api の応答に v で載せ、一時保存した今日の状態（hstate）が前の形の時に捨てるのに使う。形を変えたら上げる。
-   開いたままの画面は、その画面の版のサーバ側で動く（gas/Loader.gs）。新旧が同じシートと一時保存を使うので、
-   列や表を変える時は、前の版でも読み書きできる形にする */
 var API_VER = 8;
 
-/* ── 関門 ───────────────────────────────── */
-/* 教職員、または「係」シートの児童（期限内）。どちらでもなければ例外 */
 function guard(){ return P.who(); }
 function teacher(){
   var who = guard();
@@ -1091,11 +932,6 @@ function teacher(){
   return who;
 }
 
-/* ── 過年度（見るだけ） ─────────────────────────
-   年度替わりに、校務盤が 名簿・転入転出・免除・座席・品目 を「名簿_2026」のように写してから、今年度の分に入れ替える。
-   記録・日の品目・欠席・一回の提出物は日付を持つので、年度をまたいで同じ表にたまる。
-   PAST に年度を入れている間は、名簿などを写しから読み、「きょう」をその年度の終わり（3/31）として数える。
-   入れるのは apiPast だけで、読む口しか動かさないので、過年度のシートには書かない */
 var PAST = 0;
 function pastRead(){ return {apiTeacherDay:apiTeacherDay, apiTerm:apiTerm, apiStats:apiStats, apiForms:apiForms, apiSeats:apiSeats}; }
 function apiPast(year, name, args){
@@ -1109,7 +945,6 @@ function apiPast(year, name, args){
     if(name === "apiTeacherDay"){
       var lo = y + "-04-01", d = Domain.asDate(args[0]);
       if(d && (d < lo || d > today())) throw new Error(y + "年度の日を選んでください。");
-      /* 日を選ぶ前は、その年度で最後に提出物があった日 */
       var ds = d ? null : readDays();
       args = [d || Object.keys(ds).filter(function(x){ return x >= lo && x <= today() && ds[x].length; }).sort().pop() || today()];
     }
@@ -1118,19 +953,14 @@ function apiPast(year, name, args){
   r.past = y;
   return r;
 }
-/* 年度ごとに写しを持つ表。写しに無い表は、空（品目だけは、いまの枠の色を使う） */
 function yearRows(name){
   if(!PAST) return P.rows(name);
   var n = name + "_" + PAST;
   return P.has(n) ? P.rows(n) : name === "品目" ? P.rows(name) : [];
 }
-/* 期間を、その年度の中に収める。番号は年度で別の子になるので、前の年度の記録を今年度の児童に数えない */
 function sinceYear(d){ var lo = Domain.yearStart(today()); return d && d > lo ? d : lo; }
 function untilYear(d){ return PAST && d > today() ? today() : d; }
 
-/* ── 表を読む ─────────────────────────────── */
-/* 「名簿」シートが正本。並びは メアド,学年,組,番号,氏名（算数TAと同じ）。
-   以前の 番号,氏名（＋任意でメアド）の行も読めるように両方を受ける。 */
 function readRoster(raw){
   var mv = readMoves(raw);
   return P.cachedRows("名簿", readRosterRows, raw || PAST).map(function(s){
@@ -1140,20 +970,18 @@ function readRoster(raw){
     return s;
   });
 }
-/* 転入・転出の日付（番号 → {in, out}）。番号は年度で別の子になるので、今年度の日付だけを使う
-   （新しい名簿に貼り替えたあと、前の年度の転出が別の子に付かない） */
 function readMoves(raw){
   var lo = Domain.yearStart(today()), by = {};
-  P.cachedRows("転入転出", function(){
-    return yearRows("転入転出").map(function(r){
-      return {no:Domain.toInt(r[0]), in:Domain.asDate(r[1]), out:Domain.asDate(r[2])};
-    }).filter(function(m){ return m.no; });
-  }, raw || PAST).forEach(function(m){
+  P.cachedRows("転入転出", readMoveRows, raw || PAST).forEach(function(m){
     by[m.no] = {in: m.in >= lo ? m.in : "", out: m.out >= lo ? m.out : ""};
   });
   return by;
 }
-/* その日に学級にいる児童だけにする。名簿を画面に出す・数えるときは、必ずこれを通す */
+function readMoveRows(){
+  return yearRows("転入転出").map(function(r){
+    return {no:Domain.toInt(r[0]), in:Domain.asDate(r[1]), out:Domain.asDate(r[2])};
+  }).filter(function(m){ return m.no; });
+}
 function rosterOn(roster, date){
   return roster.filter(function(s){ return Domain.enrolled(s, date); });
 }
@@ -1163,7 +991,7 @@ function readRosterRows(){
     var no, name, email = "";
     if(String(r[0] || "").indexOf("@") >= 0){
       email = Gate.norm(r[0]); no = Domain.toInt(r[3]); name = String(r[4] || "").trim();
-    }else if(String(r[0] == null ? "" : r[0]).trim() === ""){   /* アドレスがまだ無い転入生 */
+    }else if(String(r[0] == null ? "" : r[0]).trim() === ""){
       no = Domain.toInt(r[3]); name = String(r[4] || "").trim();
     }else{
       no = Domain.toInt(r[0]); name = String(r[1] || "").trim();
@@ -1206,19 +1034,15 @@ function readDaysRows(){
   Object.keys(days).forEach(function(d){ days[d].sort(function(a, b){ return a.slot - b.slot; }); });
   return days;
 }
-/* チェックできなかった日：{日付:true}。集計・一覧は、countDays でその日を除いてから数える */
 function readSkips(raw){
-  return P.cachedRows("未チェック", function(){ var by = {}; P.rows("未チェック").forEach(function(r){ var d = Domain.asDate(r[0]); if(d) by[d] = true; }); return by; }, raw);
+  return P.cachedRows("未チェック", readSkipRows, raw);
 }
+function readSkipRows(){ var by = {}; P.rows("未チェック").forEach(function(r){ var d = Domain.asDate(r[0]); if(d) by[d] = true; }); return by; }
 function countDays(){
   var days = readDays(), skip = readSkips(), out = {};
   Object.keys(days).forEach(function(d){ if(!skip[d]) out[d] = days[d]; });
   return out;
 }
-/* ── 「記録」の行 ───────────────────────────
-   1日×児童ごとの1行：日付,番号,枠1…枠9。セルは「いまの状態」で上書きする。
-   セルの文字："○ 8:12"「△」「忘」「*忘」（先頭の * は先生の印）、
-   "消" は空白に戻した印（欠席の「休」より強い）。 */ 
 function recCellParse(v){
   var m = /^(\*)?([○休忘△消])(?:\s+(\d{1,2}):(\d{2}))?$/.exec(String(v == null ? "" : v).trim());
   if(!m || !Domain.GLYPH_R[m[2]]) return null;
@@ -1230,10 +1054,6 @@ function recCellText(op, via, atMs){
   if(atMs != null){ var p = Domain.jstParts(atMs); s += " " + p.h + ":" + Domain.pad(p.mi); }
   return s;
 }
-/* 「記録」を読むときは、まず日付・番号の2列だけ読んで対象の行を絞る（P.cols）。
-   from〜to に入る行の添字を集め、その行だけ P.rowsAt で取るので、
-   何年分たまっても1日分の読み込みはその日の行数に比例するだけ。
-   from/to を省くと全行が対象になる（従来どおり）。 */
 function recIndex(from, to){
   var head = P.cols("記録", 2), out = [];
   for(var i = 0; i < head.length; i++){
@@ -1244,14 +1064,11 @@ function recIndex(from, to){
   }
   return out;
 }
-/* 行添字の並びを、{i: 添字, row: 行} の並びにして返す */
 function recEntries(idx){
   var rows = P.rowsAt("記録", idx), out = [];
   idx.forEach(function(i){ out.push({i:i, row:rows[i]}); });
   return out;
 }
-/* {i,row} の並びを記録の並び（events）に直す。
-   セル1つが記録1つ（セルは最後の状態を持つので並び替えは要らない）。 */
 function eventsOf(entries){
   var evs = [];
   entries.forEach(function(en){
@@ -1268,7 +1085,33 @@ function eventsOf(entries){
   });
   return evs;
 }
+function todayKey(){ return "rec0:" + today(); }
+function todayRecs(){
+  var d0 = today(), key = todayKey(), hit = null, at = null, n = 0;
+  function take(first){
+    var up = first > 0 ? 1 : 0, got = P.since("記録", first - up), on = function(i){ return got.rows[i] && Domain.asDate(got.rows[i][0]) === d0; };
+    n = got.n;
+    if(up && (!got.rows.length || on(0))) return false;
+    if(got.rows.length > up && !on(up)) return false;
+    at = {};
+    got.rows.forEach(function(r, i){ if(on(i)) at[first - up + i] = r; });
+    return true;
+  }
+  try{ hit = /^(\d+)\|(\d+)$/.exec(P.cacheGet(key) || ""); }catch(err){}
+  if(hit && take(Number(hit[1])) && n >= Number(hit[2])) return {n:n, at:at};
+  var head = P.cols("記録", 2), first = 0;
+  while(first < head.length && Domain.asDate(head[first][0]) !== d0) first++;
+  try{ P.cachePut(key, first + "|" + head.length, 21600); }catch(err){}
+  at = {};
+  var want = [];
+  for(var i = first; i < head.length; i++) if(Domain.asDate(head[i][0]) === d0) want.push(i);
+  return {n:head.length, at:want.length ? P.rowsAt("記録", want) : at};
+}
 function readEvents(from, to){
+  if(!PAST && from && from >= today()){
+    var t = todayRecs().at;
+    return from > today() ? [] : eventsOf(Object.keys(t).map(function(i){ return {i:Number(i), row:t[i]}; }));
+  }
   return eventsOf(recEntries(recIndex(from, to)));
 }
 function readAbsences(raw){
@@ -1304,7 +1147,6 @@ function readSettingRows(){
     open: readOpen(kv)
   };
 }
-/* 係の画面を開ける時刻と閉じる日。行が無ければ Domain.OPEN（初期値）、空の行は「決めない」 */
 function readOpen(kv){
   var D = Domain.OPEN;
   var from = Domain.stampMinutes(kv["係の画面を開ける時刻"]), to = Domain.stampMinutes(kv["係の画面を閉じる時刻"]);
@@ -1317,11 +1159,6 @@ function readOpen(kv){
     return [b[0], (p[0] || "").trim(), (p[1] || "").trim()];
   })};
 }
-/* 係の児童に名簿を渡してよいか。渡せないときは {closed:true,…} を返す（先生と、開いているときは null）。
-   ・時刻と日：登校日の開いている時間だけ
-   ・欠席：その日「休み」になっている係には渡さない（休んだ児童が家で開けるのを防ぐ）
-   ・転出：最後に登校する日を過ぎた児童には渡さない（「係」の期限も縮めるが、シートの直書きに備える）
-   画面で隠すのでなく、ここで止めるので、名簿は端末に届かない */
 function helperShut(who, graceMin, absences){
   if(who.role === "staff") return null;
   var rule = readSettings().open, why = Domain.shutWhy(P.now(), rule, graceMin), d0 = today(), no = 0, gone = false;
@@ -1334,11 +1171,6 @@ function helperShut(who, graceMin, absences){
 
 function today(){ return PAST ? (PAST + 1) + "-03-31" : Domain.jstDate(P.now()); }
 
-/* その日の品目。
-   「日の品目」に行がある日だけが数える日。行は、その日に初めて印が付いたとき
-   （apiMark）か、先生が品目を決めたとき（apiSaveDay）に作る。開いただけでは作らない
-   （土日や休みの日に開いても、分析の分母が増えない）。
-   行が無い日は「いつも出す」の品目を下書きとして返す（draft:true）。 */
 function dailyItems(slots){
   return slots.filter(function(s){ return s.daily && s.name; })
               .map(function(s){ return {slot:s.slot, name:s.name}; });
@@ -1354,7 +1186,6 @@ function itemsFor(date, days, slots, raw){
     return {slot:it.slot, name:it.name, icon:m.icon, color:m.color || ""};
   })};
 }
-/* その日の行が無ければ「いつも出す」から作る。P.lock の中で呼ぶ */
 function ensureDay(date, days, slots){
   if(days[date]) return days[date];
   var list = dailyItems(slots);
@@ -1364,22 +1195,22 @@ function ensureDay(date, days, slots){
   return list;
 }
 
-/* 決定論的な軽量ハッシュ（キャッシュ有無に依存せず同じ内容なら同じ rev になる） */
 function stateRev(obj){
   var s = JSON.stringify(obj), h = 5381;
   for(var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return "r" + (h >>> 0).toString(36);
 }
 var MASTER_TABLES = ["名簿", "転入転出", "品目", "設定", "免除", "日の品目", "欠席", "未チェック", "範囲", "範囲の計画"];
-function preloadAll(extra){
-  if(P.preload) P.preload(extra ? MASTER_TABLES.concat(extra) : MASTER_TABLES);
+var HELPER_TABLES = ["係", "名簿", "転入転出", "品目", "設定", "免除", "日の品目", "欠席"];
+function readers(){
+  return {"係":function(){ return P.rows("係"); }, "名簿":readRosterRows, "転入転出":readMoveRows, "品目":readSlotsRows, "設定":readSettingRows,
+          "免除":readExemptionRows, "日の品目":readDaysRows, "欠席":readAbsenceRows, "未チェック":readSkipRows, "範囲":readRangeRows, "範囲の計画":readPlanRows};
 }
+function preloadAll(extra){ P.preload(MASTER_TABLES.concat(extra || []), PAST ? null : readers()); }
 
-/* ── 係の画面 ─────────────────────────────── */
-/* ctx に読み込み済みの表を渡すと、読み直さない（apiMark から） */
 function helperState(ctx){
   ctx = ctx || {};
-  if(!ctx.days) preloadAll();
+  if(!ctx.days) P.preload(HELPER_TABLES, readers());
   var date = today();
   var days = ctx.days || readDays(), slots = ctx.slots || readSlots();
   var items = itemsFor(date, days, slots).items;
@@ -1397,14 +1228,9 @@ function helperState(ctx){
   out.rev = stateRev(out);
   return out;
 }
-/* 係の画面を使えるのは登校日の決まった時間だけ（helperShut）。閉じている間は closed を返す。
-   先生（staff）はいつでも見られる。端末側でも同じ時刻で閉じるので、
-   オフラインでも「閉室中」にかわる。
-   lastRev が一致し変更が無ければ {unchanged:true} のみ返す（0 RPC・最小転送）。 */
 function apiToday(opened, lastRev, ip){
+  P.preload(HELPER_TABLES.concat("hstate", todayKey()));
   var who = guard();
-  /* 画面を開いた記録は doGet でなく最初の1回の呼び出しで書く
-     （doGet がシートを開かずに画面を返せるので、表示が早くなる） */
   if(opened) try{ log("係の画面を開いた", "", who.email); }catch(err){}
   var shut = helperShut(who);
   if(shut) return shut;
@@ -1424,30 +1250,20 @@ function apiToday(opened, lastRev, ip){
   if(lastRev && st.rev === lastRev) return {v:API_VER, unchanged:true, rev:st.rev};
   return st;
 }
-/* 係に返す形にする。既定は番号だけで、氏名を付けるのは「校内と分かった端末」だけ。
-   端末が伝えた外向きの IP が、先生の登録した「校内のIP」に合ったら校内とみなす
-   （Apps Script はアクセス元を見られないので、IP は端末の申告。知識があれば偽れる）。
-   許可の一覧は端末に送らない。names は氏名が無い理由：
-     on=付けた／off=先生が表示しない設定／unset=校内のIPが未登録／net=校内と確かめられない */
 function forHelper(st, who, ip){
   if(who.role === "staff") return st;
   var se = readSettings(), out = {};
   Object.keys(st).forEach(function(k){ out[k] = st[k]; });
   out.names = !se.showNames ? "off" : !se.netIps ? "unset" : Domain.ipAllowed(ip, se.netIps) ? "on" : "net";
   if(out.names !== "on") out.roster = st.roster.map(function(s){ return {no:s.no, name:""}; });
-  out.rev = st.rev + "-" + out.names;   /* 校内に入った・出たときは「変わりなし」にしない */
+  out.rev = st.rev + "-" + out.names;
   return out;
 }
-/* 画面を開いた記録を初回描画後に非同期で残すための軽量口 */
-/* 係の端末が校内と確かめられず番号だけになったとき、その端末から見えた外向きの IP を残す。
-   ip が空なら、IP を調べる窓口に届かなかった（フィルタで止められている・つながっていない）。
-   先生の設定に一覧で出し、ボタン1つで許可に足せるようにする（原因が画面から分かるように） */
 var NET_SEEN = "係の端末のIPが未登録";
 function apiNetSeen(ip){
   var who = guard();
   ip = String(ip || "").trim();
   if(Domain.ip4num(ip) == null) ip = "";
-  /* 同じアカウント・同じ結果は10分に1行まで（校外で開きっぱなしでも記録が膨らまない） */
   var key = "netseen|" + who.email + "|" + ip;
   try{ if(P.cacheGet(key)) return {v:API_VER, ok:true}; P.cachePut(key, "1", 600); }catch(err){}
   try{ log(NET_SEEN, ip || "IPを調べられなかった", who.email); }catch(err){}
@@ -1457,8 +1273,6 @@ function apiNetSeenList(){
   teacher();
   return {v:API_VER, list:readNetSeen()};
 }
-/* 操作記録の終わりの方から、未登録だった IP を IP ごとにまとめる（新しい順に8件まで）。
-   people は使った係の人数。1人だけなら家の回線かもしれない、と先生が見分けるため */
 function readNetSeen(){
   var by = {};
   P.tail("操作記録", 500).forEach(function(r){
@@ -1485,18 +1299,8 @@ function apiLogOpen(kind){
   return {v:API_VER, ok:true};
 }
 
-/* マスの状態を変える。events は端末に貯めた分をまとめて送ってくる。
-   op は「この状態にする」（on/rest/forgot/doing/off）。「次へ進める」ではないので、
-   送り直しても、2台が同じマスを押しても、状態がとびとびに進んでしまうことはない。
-   「記録」の「日付×番号」の行にある枠のセルを上書きする（行がなければ足す）。
-   複数の PC が並行して押してもロックして順に処理するので、あとから届いた入力が
-   そのマスの状態になる（あと入力が優先）。同じ記録を送り直しても同じ状態が
-   上書きされるだけなので増えない。
-   sentAt は端末が送った時の端末の時計。サーバの時計との差で、記録に残す時刻を直す
-   （端末の時計がずれていても、押した時刻が大きくずれて残らない）。
-   係が書けるのは開いている時間（＋10分の猶予）できょうの分だけ。
-   きょう以外の日を直すのは先生（教職員のアカウント）だけで、今年度（4/1〜）の日に限る。 */
 function apiMark(events, sentAt, opts){
+  P.preload(["係"].concat(MASTER_TABLES, todayKey()));
   var who = guard();
   var isTeacher = who.role === "staff";
   var now = P.now(), date0 = today();
@@ -1511,33 +1315,36 @@ function apiMark(events, sentAt, opts){
   });
   var shut = helperShut(who, MARK_GRACE);
   if(shut){
-    /* 時間外の分は捨てる。欠席扱いの間の分は端末に残させる（まちがいの「休み」を直したあとで届く） */
     shut.processed = shut.why.k === "absent" ? [] : processed;
     return shut;
   }
   var skew = Number(sentAt);
   skew = isFinite(skew) && sentAt !== null && sentAt !== "" ? now - skew : 0;
   if(Math.abs(skew) > 8 * 86400000) skew = 0;
-  preloadAll();
+  P.preload(isTeacher ? MASTER_TABLES : HELPER_TABLES, readers());
   var rosterList = readRoster(), roster = {};
   rosterList.forEach(function(s){ roster[s.no] = s; });
   var slots = readSlots(), settings = readSettings();
   var days = null, absList = null, events = [], markDate = null, dayEvents = null;
   P.lock(function(){
     days = readDays();
-    /* 「記録」は日付・番号の2列だけ読んで行番号の地図を作り、
-       きょうと今回変更する日の行だけ取る（過去7日分の不要な読み込みをしない）。
-       先生は今年度（4/1〜）のどの日でも直せる。前の年度の行には二度と触らない */
-    var head = P.cols("記録", 2), recIdx = {}, want = [];
+    var recIdx = {}, want = [], recs, nextIdx;
     var lo = isTeacher ? Domain.yearStart(date0) : date0, asked = {};
-    list.forEach(function(e){ var d = e && typeof e === "object" && Domain.asDate(e.date); if(d) asked[d] = true; });
+    list.forEach(function(e){ var d = e && typeof e === "object" && Domain.asDate(e.date); if(d && d >= lo && d < date0) asked[d] = true; });
+    if(!Object.keys(asked).length){
+      var t = todayRecs();
+      recs = t.at; nextIdx = t.n;
+      Object.keys(recs).forEach(function(i){ recIdx[date0 + "|" + Domain.toInt(recs[i][1])] = Number(i); });
+    }else{
+    var head = P.cols("記録", 2);
     for(var hi = 0; hi < head.length; hi++){
       var hd = Domain.asDate(head[hi][0]);
       if(!hd) continue;
       recIdx[hd + "|" + Domain.toInt(head[hi][1])] = hi;
       if(hd <= date0 && hd >= lo && (hd === date0 || asked[hd])) want.push(hi);
     }
-    var recs = P.rowsAt("記録", want), nextIdx = head.length;
+    recs = P.rowsAt("記録", want); nextIdx = head.length;
+    }
     var dirty = {}, fresh = [], isFresh = {};
     var absDirty = false, absRows = null;
     if(hasAbsEv) absRows = P.rows("欠席");
@@ -1550,9 +1357,7 @@ function apiMark(events, sentAt, opts){
       if(date !== date0 && !isTeacher) return;
       var no = Domain.toInt(e.no), slot = Domain.toInt(e.slot);
       if(!roster[no] || !Domain.enrolled(roster[no], date)) return;
-      if(!markDate) markDate = date;   /* 受理した記録の日（先生への day 応答に使う） */
-      /* 休みの切替：{abs:true}=休み、{abs:false}=出席に戻す（児童の名前セルのタップ）
-         書き換えるのは「欠席」シートだけ。マスの記録は残るので、戻すと元どおり見える */
+      if(!markDate) markDate = date;
       if(e.abs === true || e.abs === false){
         var ai = -1;
         for(var z = 0; z < absRows.length; z++){
@@ -1565,7 +1370,6 @@ function apiMark(events, sentAt, opts){
       var items = date === date0 ? (days[date] || dailyItems(slots)) : days[date];
       if(!items || !items.some(function(it){ return it.slot === slot; })) return;
       if(!Domain.OP[e.op]) return;
-      /* 先生の印は教師アカウントだけが立てる（児童側から 'teacher' を名乗られない） */
       var via = (e.via === "teacher" && isTeacher) ? "teacher" : "tap";
       var at = Number(e.at) + skew;
       if(!isFinite(at) || at > now + 5 * 60000 || at < now - 8 * 86400000) at = now;
@@ -1580,11 +1384,9 @@ function apiMark(events, sentAt, opts){
       var cell = recCellText(e.op, via, date === date0 ? at : null);
       if(row[1 + slot] !== cell){
         row[1 + slot] = cell;
-        /* この送信で足す行は append で書く。2つめ以降の記録で putRows すると行が二重になる */
         if(!isFresh[idx]) dirty[idx] = true;
       }
     });
-    /* 変わった行は連続する並びに束ねて一度に書き戻す（9マスで1 RPC） */
     var di = Object.keys(dirty).map(Number).sort(function(a, b){ return a - b; });
     var p = 0;
     while(p < di.length){
@@ -1602,15 +1404,12 @@ function apiMark(events, sentAt, opts){
         return {date:Domain.asDate(r[0]), no:Domain.toInt(r[1])};
       }).filter(function(a){ return a.date && a.no; });
     }
-    /* 応答用の events はロック内で読んだ・足した行から作る（再読しない）。
-       recs には want の行と今回新しく足した行が入っている */
     var evEnt = [];
     Object.keys(recs).forEach(function(k){
       var r = recs[k];
       if(r && Domain.asDate(r[0]) === date0) evEnt.push({i:Number(k), row:r});
     });
     events = eventsOf(evEnt);
-    /* 先生が直した日の events も同じ行から作る（きょうなら使い回す） */
     if(markDate){
       dayEvents = markDate === date0 ? events : eventsOf(
         Object.keys(recs).map(Number).filter(function(i){
@@ -1619,7 +1418,6 @@ function apiMark(events, sentAt, opts){
     }
   });
   if(!absList) absList = readAbsences();
-  /* 自分を「休み」にした係には、ここから先の名簿を返さない */
   shut = helperShut(who, MARK_GRACE, absList);
   if(shut){ shut.processed = processed; return shut; }
   var onlyDay = !!(opts && opts.onlyDay && isTeacher);
@@ -1630,8 +1428,6 @@ function apiMark(events, sentAt, opts){
     out.state = forHelper(hst, who, opts && opts.ip);
     try{ P.cachePut("hstate", JSON.stringify(hst), 60); }catch(err){}
   }
-  /* 先生が「今日の表」から直したときは、直した日の表も一緒に返す
-     （返さないと先生側は apiTeacherDay をもう1往復していた） */
   if(isTeacher && markDate)
     out.day = teacherDay(markDate, {days:days, slots:slots, roster:rosterList,
                                     events:dayEvents, absences:absList,
@@ -1644,13 +1440,9 @@ function log(kind, detail, email){
                          String(detail || "").slice(0, 200), email || ""]]);
 }
 
-/* ── 先生の画面 ───────────────────────────── */
-/* マスター表はキャッシュを使う（アプリ経由の書き込み時は dropCache で即時消去される）。
-   手動更新などシート直編集を取り込みたいときだけ raw=1 を渡す。
-   ctx に読み込み済みの表を渡すと、読み直さない（apiMark から） */
 function teacherDay(date, ctx, raw){
   ctx = ctx || {};
-  if(!raw && !ctx.days) preloadAll();
+  if(!raw && !ctx.days) preloadAll([todayKey()]);
   var d0 = today();
   var days = ctx.days || readDays(raw), slots = ctx.slots || readSlots(raw);
   var f = itemsFor(date, days, slots);
@@ -1672,8 +1464,6 @@ function apiTeacherDay(date, raw, lastRev){
   if(lastRev && d.rev === lastRev) return {v:API_VER, unchanged:true, rev:d.rev};
   return d;
 }
-/* 立体の座席の並び。座席の形を選んだ時だけ読む（ほかの画面の読み込みを重くしない）。
-   持つのは番号と机の位置だけ */
 function apiSeats(){
   teacher();
   return {v:API_VER, seats:yearRows("座席").map(function(r){ return [Domain.toInt(r[0]), Number(r[1]), Number(r[2])]; })
@@ -1692,16 +1482,15 @@ function apiSaveSeats(seats){
   P.lock(function(){ P.replace("座席", rows); });
   return apiSeats();
 }
-/* date か、その後で最初の登校日。土日・祝日・長い休みをとばす（宿題の範囲を割り当てる日と同じ決まり） */
 function openDay(date, rule){
   for(var i = 0, d = date; i < 60; i++, d = Domain.addDays(d, 1)) if(!Domain.dayShut(d, rule)) return d;
   return Domain.schoolDay(date);
 }
-/* 「今日と明日」を1回で返す。表は1回だけ読み、記録も2日分を1回で読む */
 function apiTeacherHome(opened, raw){
   var who = teacher();
   if(opened) try{ log("先生の画面を開いた", "", who.email); }catch(err){}
-  if(!raw) preloadAll();
+  if(raw){ P.forget([todayKey()]); raw = 0; }
+  preloadAll([todayKey(), "years"]);
   var rule = readSettings(raw).open, d1 = openDay(today(), rule), d2 = openDay(Domain.addDays(d1, 1), rule);
   var ctx = {days:readDays(raw), slots:readSlots(raw), roster:readRoster(raw),
              absences:readAbsences(raw), exemptions:readExemptions(raw)};
@@ -1714,7 +1503,6 @@ function apiTeacherHome(opened, raw){
   }
   return {v:API_VER, h1:on(d1), h2:on(d2), years:P.years(raw)};
 }
-/* 1日分の品目を「日の品目」の行にする。空なら「提出物なし」の行 */
 function dayRows(date, items){
   var seen = {}, rows = [];
   (items || []).forEach(function(it){
@@ -1733,8 +1521,6 @@ function apiSaveDay(date, items){
   P.lock(function(){ putDays(by); });
   return apiTeacherDay(date);
 }
-/* 何日分かの品目を書く。by＝{日付: dayRows の行}。P.lock の中で呼ぶ。
-   きょうから後の日は、範囲も合わせる：外した冊子の範囲は次の日へ送り、戻した冊子の範囲は早める（範囲を失わない） */
 function putDays(by){
   var days = readDaysRows(), rule = readSettings().open, all = readRangeRows(), d0 = today(), moved = {};
   Object.keys(by).sort().forEach(function(d){
@@ -1753,8 +1539,6 @@ function putDays(by){
   P.replace("日の品目", keep.concat(rows));
   Object.keys(moved).forEach(function(name){ putRanges(name, moved[name]); });
 }
-/* ── カレンダー ─────────────────────────────
-   1か月分。決めた日はそのとおり、まだの日は「いつも出す」の見込み（set=false）。今年度の終わりまで決められる */
 function apiCal(ym, raw){
   teacher();
   var d0 = today(), lo = Domain.yearStart(d0), hi = (Number(lo.slice(0, 4)) + 1) + "-03-31", m = /^(\d{4})-(\d{2})$/.exec(String(ym || "")) ? ym : d0.slice(0, 7);
@@ -1775,7 +1559,6 @@ function apiCal(ym, raw){
   }
   return {v:API_VER, ym:m, today:d0, lo:lo.slice(0, 7), hi:hi.slice(0, 7), slots:slots, days:out};
 }
-/* カレンダーから決める。list は [{date, items}]。過ぎた日も直せる（範囲が動くのは、きょうから後だけ） */
 function apiCalSave(list, ym){
   teacher();
   var lo = Domain.yearStart(today()), hi = (Number(lo.slice(0, 4)) + 1) + "-03-31", by = {};
@@ -1787,7 +1570,6 @@ function apiCalSave(list, ym){
   if(Object.keys(by).length) P.lock(function(){ putDays(by); });
   return apiCal(ym);
 }
-/* その日を「チェックできなかった日」にする・戻す。宿題と範囲、入っている記録は変えない。cal を渡すとカレンダーで返す */
 function apiSkipDay(date, on, cal){
   teacher();
   date = Domain.asDate(date);
@@ -1798,8 +1580,6 @@ function apiSkipDay(date, on, cal){
   });
   return cal ? apiCal(cal) : apiTeacherDay(date);
 }
-/* ── 宿題の範囲（漢字ドリル・計算ドリル） ─────────────
-   係は「出したかどうか」だけを見るので、係の画面には出さない（先生の画面と、校務盤の連絡帳が使う） */
 function readRanges(raw){
   return P.cachedRows("範囲", readRangeRows, raw);
 }
@@ -1809,23 +1589,22 @@ function readRangeRows(){
   }).filter(function(r){ return r.date && r.name && r.a && r.b; });
 }
 function readPlans(raw){
-  return P.cachedRows("範囲の計画", function(){
-    var by = {};
-    P.rows("範囲の計画").forEach(function(r){
-      by[String(r[0]).trim()] = {unit:String(r[1] || "").trim(), per:Domain.toInt(r[2]) || 0, goal:Domain.asDate(r[3]) || "", rep:Domain.toInt(r[4]) || 0, to:Domain.toInt(r[5]) || 0};
-    });
-    return by;
-  }, raw);
+  return P.cachedRows("範囲の計画", readPlanRows, raw);
+}
+function readPlanRows(){
+  var by = {};
+  P.rows("範囲の計画").forEach(function(r){
+    by[String(r[0]).trim()] = {unit:String(r[1] || "").trim(), per:Domain.toInt(r[2]) || 0, goal:Domain.asDate(r[3]) || "", rep:Domain.toInt(r[4]) || 0, to:Domain.toInt(r[5]) || 0};
+  });
+  return by;
 }
 function hasBook(list, name){ return (list || []).some(function(it){ return it.name === name; }); }
-/* その冊子を集める日（date から年度末まで）。品目を決めた日はそのとおり、まだの日は登校日 */
 function rangeDays(name, date, days, rule){
   var out = [], end = (Number(Domain.yearStart(date).slice(0, 4)) + 1) + "-03-31";
   for(var d = date; d <= end; d = Domain.addDays(d, 1))
     if(days[d] ? hasBook(days[d], name) : !Domain.dayShut(d, rule)) out.push(d);
   return out;
 }
-/* その日の範囲と、その日から後の残り。left＝日数・量、end＝最後の日、late＝テストに間に合わない日数 */
 function dayRanges(date, days, raw){
   var rows = readRanges(raw), plans = readPlans(raw), out = {};
   Domain.RANGED.forEach(function(name){
@@ -1840,14 +1619,13 @@ function dayRanges(date, days, raw){
   });
   return out;
 }
-/* その冊子の行だけを入れ替える。P.lock の中で呼ぶ */
 function putRanges(name, rows){
   var keep = P.rows("範囲").filter(function(r){ return r[0] !== "" && String(r[1]).trim() !== name; });
   P.replace("範囲", keep.concat(rows.map(function(r){ return [r.date, name, r.a, r.b, r.unit, r.page || "", r.seq || ""]; })));
 }
-/* 範囲の画面。冊子ごとに、きょうからの行と、割り当てられる日 */
 function apiRanges(raw){
   teacher();
+  if(!raw) preloadAll();
   var d0 = today(), days = readDays(raw), slots = readSlots(raw), rows = readRanges(raw), plans = readPlans(raw), rule = readSettings(raw).open;
   return {v:API_VER, today:d0, first:openDay(Domain.addDays(openDay(d0, rule), 1), rule), units:Domain.RANGE_UNITS,
     books:Domain.RANGED.map(function(name){
@@ -1861,7 +1639,6 @@ function apiRanges(raw){
     })};
 }
 function rangeBook(name){ if(Domain.RANGED.indexOf(name) < 0) throw new Error("範囲を決められるのは、" + Domain.RANGED.join("・") + "です。"); return name; }
-/* 範囲を決める。start から後の、その冊子の範囲を置き換える（それより前は残す）。from が空なら、start から後を消すだけ */
 function apiRangeSave(x){
   teacher();
   x = x || {};
@@ -1886,7 +1663,6 @@ function apiRangeSave(x){
   });
   return apiRanges();
 }
-/* その日の範囲を1日ずらす（by＝1）・範囲の無い日へ早める（by＝-1） */
 function apiRangeShift(name, date, by){
   teacher();
   rangeBook(name); date = Domain.asDate(date);
@@ -1897,7 +1673,6 @@ function apiRangeShift(name, date, by){
   });
   return apiRanges();
 }
-/* 漢字ドリル：同じ所をくり返す日数を、1日ふやす（by＝1）・へらす（by＝-1） */
 function apiRangeStretch(name, date, by){
   teacher();
   rangeBook(name); date = Domain.asDate(date);
@@ -1908,7 +1683,6 @@ function apiRangeStretch(name, date, by){
   });
   return apiRanges();
 }
-/* 漢字ドリル：練習の seq 枚目の、ページ番号を入れる（後からでよい。空なら消す）。日程は変わらない */
 function apiRangePage(name, seq, page){
   teacher();
   rangeBook(name); seq = Domain.toInt(seq); var n = String(page == null ? "" : page).trim() === "" ? 0 : Domain.toInt(String(page).normalize("NFKC"));
@@ -1918,8 +1692,6 @@ function apiRangePage(name, seq, page){
   });
   return apiRanges();
 }
-/* 学期の一覧。既定は今の学期（「集計の開始日」がそれより後ならその日）から、きのうまで。
-   きょうは入力の途中で空白が残っているので入れない */
 function apiTerm(from, to){
   teacher();
   preloadAll();
@@ -1927,14 +1699,12 @@ function apiTerm(from, to){
   from = sinceYear(Domain.asDate(from) || (st.from > ts && !PAST ? st.from : ts));
   to = Domain.asDate(to) || last;
   if(to > last) to = last;
-  var roster = readRoster().filter(function(s){ return !(s.out && s.out < d0); });   /* 図は、いまの学級の児童だけ */
+  var roster = readRoster().filter(function(s){ return !(s.out && s.out < d0); });
   return {v:API_VER, from:from, to:to, today:d0, ratePct:st.ratePct, slots:readSlots(),
           roster:roster.map(function(r){ return {no:r.no, name:r.name}; }),
           days:Domain.termView({from:from, to:to, days:countDays(), roster:roster, events:readEvents(from, to),
                                 absences:readAbsences(), exemptions:readExemptions()})};
 }
-/* 何日分かの品目をまとめて直す。list は [{date, items:[{slot,name}]}]。
-   書くのは「日の品目」だけで、「記録」のセルは消さない（品目を戻せば元どおり数える） */
 function apiSaveDays(list, from, to){
   teacher();
   var d0 = today(), lo = Domain.yearStart(d0), by = {}, rows = [];
@@ -1950,9 +1720,6 @@ function apiSaveDays(list, from, to){
   });
   return apiTerm(from, to);
 }
-/* nos＝画面で欠席になっている番号、was＝その画面を開いた時に欠席だった番号。
-   変えた人だけを書く（開いたままの古い画面から保存しても、校務盤や別の端末で入れた欠席を消さない）。
-   was が無いのは、前の版の画面。その時だけ、画面の一覧にそろえる */
 function apiSetAbsent(date, nos, was){
   teacher();
   date = Domain.asDate(date);
@@ -1969,10 +1736,6 @@ function apiSetAbsent(date, nos, was){
   });
   return apiTeacherDay(date);
 }
-/* 係の画面を開ける児童。いつまでは学期末（3/31・8/31・12/31）が上限。
-   空のまま保存すると学期末の日付が入る（Gate.who と同じ決まり）。
-   Gate.who も同じ "t:係" キャッシュを生配列形式で読むので、キャッシュには生配列を入れ、
-   active 判定は毎回 today() で計算する。 */
 function readHelpers(raw){
   var t = today();
   var rows = P.cachedRows("係", function(){ return P.rows("係"); }, raw);
@@ -1985,7 +1748,8 @@ function readHelpers(raw){
 }
 function apiSetup(raw){
   teacher();
-  if(!raw) preloadAll(["係"]);
+  if(raw){ P.forget(); raw = 0; }
+  preloadAll(["係"]);
   return {v:API_VER, roster:readRoster(raw), slots:readSlots(raw), exemptions:readExemptions(raw),
           helpers:readHelpers(raw),
           settings:readSettings(raw), netSeen:readNetSeen(),
@@ -2024,8 +1788,6 @@ function apiSaveExemptions(list){
   P.lock(function(){ P.replace("免除", rows); });
   return apiSetup();
 }
-/* 係の指定は児童の番号で受ける。メアドは名簿から引く（先生はアドレスを打たない）。
-   新しく選んだ子の期限は until（空なら学期末）。すでに係の子は今の期限とメモを残す */
 function apiSaveHelpers(nos, until){
   teacher();
   var byNo = {};
@@ -2042,26 +1804,21 @@ function apiSaveHelpers(nos, until){
     var no = Domain.toInt(x), s = no && byNo[no];
     if(!s || seen[s.email]) return;
     seen[s.email] = true;
-    /* まだ切れていない期限はそのまま残す。切れた期限・新規は until（空なら学期末） */
     var pu = prev[s.email] && prev[s.email].until;
     var u = (pu && today() <= pu) ? pu : (nu || cap);
-    if(s.out && u > s.out) u = s.out;   /* 転出する児童は、最後に登校する日まで */
+    if(s.out && u > s.out) u = s.out;
     rows.push([s.email, (u && u < cap) ? u : cap, (prev[s.email] ? prev[s.email].memo : "").slice(0, 60)]);
   });
   rows.sort(function(a, b){ return a[0] < b[0] ? -1 : 1; });
   P.lock(function(){ P.replace("係", rows); });
   return apiSetup();
 }
-/* ── 転入・転出 ─────────────────────────────
-   名簿の行は消さない・書き換えない（足すだけ）。日付は「転入転出」シートに持ち、
-   空にすれば取り消せる。 */
 function moveDate(date){
   var d = Domain.asDate(date), lo = Domain.yearStart(today());
   if(!d) throw new Error("日付を入れてください。");
   if(d < lo || Domain.yearStart(d) !== lo) throw new Error("今年度の日付を入れてください。");
   return d;
 }
-/* 1人分の日付を書く。P.lock の中で呼ぶ。前の年度の行は、同じ番号なら今年度の値で上書きする */
 function putMove(no, kind, date){
   var m = readMoves(1)[no] || {in:"", out:""};
   m[kind] = date;
@@ -2069,7 +1826,6 @@ function putMove(no, kind, date){
   var keep = P.rows("転入転出").filter(function(r){ return Domain.toInt(r[0]) !== no; });
   P.replace("転入転出", m.in || m.out ? keep.concat([[no, m.in, m.out]]) : keep);
 }
-/* kind は in（最初に登校した日）/ out（最後に登校する日）。date が空なら取り消す */
 function apiSaveMove(no, kind, date){
   teacher();
   no = Domain.toInt(no);
@@ -2080,7 +1836,6 @@ function apiSaveMove(no, kind, date){
     if(!s) throw new Error("名簿にいない児童です。");
     putMove(no, kind, date);
     if(kind !== "out" || !s.email) return;
-    /* 係の期限を最後に登校する日までに縮める。転出を取り消したら、縮めた分を学期末に戻す */
     var hit = false, cap = Domain.termEnd(today());
     var rows = P.rows("係").map(function(r){
       if(Gate.norm(r[0]) !== s.email) return r;
@@ -2095,12 +1850,7 @@ function apiSaveMove(no, kind, date){
   });
   return apiSetup(1);
 }
-/* ── 年度替わり（このアプリだけで行う時） ──────────────
-   校務盤（homeroom-tools の apps/homeroom-hub/src/server/roster.gs の homework・fold）が名簿を配る時と、同じ結果にする。
-   片方の決まり（写すシート・空けるシート）を変えたら、両方を直す。
-   前の年度の控えを全部作る → 確かめる → 空ける → 名簿、の順。名簿が最後なので、途中で止まっても、もう一度押せば続きから進む */
 var TURN_KEEP = ["名簿", "転入転出", "免除", "座席", "品目"], TURN_EMPTY = ["転入転出", "免除", "座席"];
-/* 貼った文から 番号・氏名・アドレス（あれば学年と組）を読む。氏名より前にある最後の数字が番号 */
 function turnRead(text){
   var out = [], seen = {}, cls = {}, grade = 0, room = 0;
   String(text || "").slice(0, 60000).split(/\r?\n/).forEach(function(line){
@@ -2124,7 +1874,6 @@ function turnRead(text){
   return {rows: out.sort(function(a, b){ return a.no - b.no; }), grade:grade, cls:room};
 }
 function turnYear(d){ d = Domain.asDate(d); return d ? Number(Domain.yearStart(d).slice(0, 4)) : 0; }
-/* x = {text, grade, cls}。sig が無ければ、することを返すだけ（1件も書かない）。見せた時の sig を付けて呼ぶと、同じ内容の時だけ書く */
 function apiYearTurn(x, sig){
   teacher();
   x = x || {};
@@ -2152,7 +1901,7 @@ function apiYearTurn(x, sig){
       p.say.push(p.copy.length ? past + "年度の控えを作る（" + p.copy.map(function(n){ return n + "_" + past; }).join("・") + "）" : past + "年度の控えは、もうできている");
       if(!used) p.clear = TURN_EMPTY.slice();
     }
-    if(used){   /* 持ち上がりで、もう今年度の記録がある：控えだけを作り、学年と組を直す。今年度に入れた免除や座席は残す */
+    if(used){
       p.rows = P.rows("名簿").map(function(r){ return Domain.toInt(r[0]) != null || !Domain.toInt(r[3]) ? r : [r[0], grade, cls, r[3], r[4]]; });
       p.say.push("名簿の学年と組を" + grade + "年" + cls + "組にする（今年度の記録がもうあるので、児童・免除・座席はそのまま）");
     }else p.say.push("名簿を" + grade + "年" + cls + "組の" + rows.length + "人（" + rows[0][4] + " 〜 " + rows[rows.length - 1][4] + "）に入れ替える" + (p.clear.length ? "。転入・転出、免除、座席は空にする（記録は残る）" : ""));
@@ -2175,8 +1924,6 @@ function apiYearTurn(x, sig){
   });
   return apiSetup(1);
 }
-/* 転入生を名簿の終わりに足す。先に名簿シートへ書いてあった児童（番号と氏名が同じ）なら、日付だけを付ける。
-   アドレスは8桁の数字だけでもよい。まだ無ければ空でよい（係には選べない） */
 function apiAddStudent(x){
   teacher();
   x = x || {};
@@ -2194,7 +1941,6 @@ function apiAddStudent(x){
       throw new Error(no + "番は" + was.name + "さんの記録に使っています。空いている番号を入れてください。");
     if(!was){
       if(email && list.some(function(s){ return s.email === email; })) throw new Error("このアドレスは、名簿のほかの児童に使われています。");
-      /* 列の並びは、いまの名簿（アドレスが先頭か、番号が先頭の旧式か）に合わせる */
       var rows = P.rows("名簿"), old = rows.length > 0 && Domain.toInt(rows[0][0]) != null, f = rows[0] || [];
       P.append("名簿", [old ? [no, name, email] : [email, f[1], f[2], no, name]]);
     }
@@ -2202,13 +1948,11 @@ function apiAddStudent(x){
   });
   return apiSetup(1);
 }
-/* 開ける時刻と閉じる時刻を確かめて「設定」の行にする。読めない値は保存しない（黙って開いたままにしない） */
 function openRows(o){
   var from = Number(o.from), to = Number(o.to);
   if(!(from >= 0 && to <= 1440 && from < to)) throw new Error("閉じる時刻は、開ける時刻より後にしてください。");
   return [["係の画面を開ける時刻", Domain.hhmm(from)], ["係の画面を閉じる時刻", Domain.hhmm(to)]];
 }
-/* 休みの日の行は、校務盤が書く。ここでは値を変えず、そのまま書き戻す */
 var HUB_ROWS = /^(係の画面を閉じる：.+|係の画面を閉じる日|臨時の登校日|臨時の休み)$/;
 function apiSaveSettings(s){
   teacher();
@@ -2226,7 +1970,6 @@ function apiSaveSettings(s){
   return apiSetup();
 }
 
-/* 係の画面の見た目だけを変える。ほかの設定は今の値のまま書き戻す */
 function apiSaveHelperLook(look){
   teacher();
   var s = readSettings(1);
@@ -2235,16 +1978,13 @@ function apiSaveHelperLook(look){
   return {v:API_VER, helperLook:s.helperLook};
 }
 
-/* 分析。既定は「集計の開始日」から、きのうまで（きょうはまだ途中なので入れない）。
-   bundle=true のときは期間内の全品目＋個別品目の集計をまとめて返し、
-   画面側の品目切替と「児童」タブ遷移を再通信ゼロにする。 */
 function apiStats(from, to, item, bundle){
   teacher();
   preloadAll();
   var st = readSettings(), d0 = today();
   from = sinceYear(Domain.asDate(from) || (PAST ? "" : st.from));
   to = untilYear(Domain.asDate(to) || (PAST ? d0 : Domain.addDays(d0, -1)));
-  var days = countDays(), availableItems = [], colors = {}, slots = readSlots();   /* colors は 品目名→列の色 */
+  var days = countDays(), availableItems = [], colors = {}, slots = readSlots();
   Object.keys(days).sort().forEach(function(d){
     if(d < from || d > to) return;
     days[d].forEach(function(it){
@@ -2252,7 +1992,6 @@ function apiStats(from, to, item, bundle){
       colors[it.name] = (slots[it.slot - 1] || {}).color || "";
     });
   });
-  /* 期間のあいだに1日もいなかった児童は出さない */
   var roster = readRoster().filter(function(s){ return !(s.out && s.out < from) && !(s.in && s.in > to); }),
       events = readEvents(from, to),
       absences = readAbsences(), exemptions = readExemptions();
@@ -2264,7 +2003,6 @@ function apiStats(from, to, item, bundle){
     r.item = nm; r.availableItems = availableItems; r.colors = colors; r.v = API_VER;
     return r;
   }
-  /* 画面の初回は null で最初の品目を選ぶ。旧呼び出しと空文字は全品目。 */
   item = item === null ? (availableItems[0] || "") : String(item || "");
   var main = calc(item);
   if(bundle){
@@ -2284,11 +2022,6 @@ function apiLogs(){
   })};
 }
 
-/* ── 一回の提出物（懇談の希望票など。先生だけ） ─────────────
-   毎日の宿題とは別の「一回の提出物」シートに、1件1行で持つ。
-   児童ごとの印は番号の並び（提出済み・対象外）で持つので、1件の更新は1行の書きかえで済む。
-   名簿の全員が 提出済み か 対象外 になったら、完了日を入れて裏方に回す（formDone）。
-   係の画面には一切渡さない（helperState は読まない）。番号は年度で別の子になるので、今年度に作ったものだけ返す。 */
 function formNos(v){
   var seen = {};
   return String(v == null ? "" : v).split(/[^0-9]+/).map(Number).filter(function(n){
@@ -2311,7 +2044,6 @@ function formDone(f, roster){
   var has = {}; f.ok.concat(f.na).forEach(function(n){ has[n] = true; });
   return roster.length > 0 && f.ok.length > 0 && roster.every(function(r){ return has[r.no]; });
 }
-/* 1件を直す。lock の中で読み直してから書くので、2台で同時に付けた印も消し合わない */
 function formEdit(id, fn){
   var rows = P.rows("一回の提出物"), i = -1;
   rows.forEach(function(r, k){ if(String(r[0]) === String(id)) i = k; });
@@ -2322,11 +2054,11 @@ function formEdit(id, fn){
 }
 function apiForms(){
   teacher();
+  if(!PAST) P.preload(["名簿", "転入転出"], readers());
   var d0 = today(), lo = Domain.yearStart(d0);
   return {v:API_VER, today:d0, roster:rosterOn(readRoster(), d0).map(function(r){ return {no:r.no, name:r.name}; }),
           list:P.rows("一回の提出物").filter(function(r){ return r[0]; }).map(formOf).filter(function(f){ return f.made >= lo && f.made <= d0; })};
 }
-/* id が空なら新しく作る */
 function apiFormSave(x){
   teacher();
   x = x || {};
@@ -2339,7 +2071,6 @@ function apiFormSave(x){
   });
   return apiForms();
 }
-/* list は [{id, no, state}]。state は ok=提出済み / na=対象外 / 空=まだ。変えたあとの状態を送る */
 function apiFormMark(list){
   teacher();
   var by = {}, roster = rosterOn(readRoster(), today()), known = {}, lost = 0;
@@ -2351,7 +2082,7 @@ function apiFormMark(list){
   });
   P.lock(function(){
     Object.keys(by).forEach(function(id){
-      if(!P.rows("一回の提出物").some(function(r){ return String(r[0]) === id; })){ lost++; return; }   /* 消された提出物への印は捨てる */
+      if(!P.rows("一回の提出物").some(function(r){ return String(r[0]) === id; })){ lost++; return; }
       formEdit(id, function(f){
         var was = formDone(f, roster);
         by[id].forEach(function(m){
@@ -2360,7 +2091,6 @@ function apiFormMark(list){
           if(m.state) f[m.state].push(m.no);
         });
         f.ok.sort(function(a, b){ return a - b; }); f.na.sort(function(a, b){ return a - b; });
-        /* そろった瞬間だけ裏方へ。表に戻したものを、開いただけでまた裏へ送らない */
         if(!was && !f.done && formDone(f, roster)){ f.done = today(); f.seen = false; }
       });
     });
@@ -2369,7 +2099,6 @@ function apiFormMark(list){
   r.lost = lost;
   return r;
 }
-/* back=裏方へ / front=表へ戻す / seen=通知を確かめた / delete=消す */
 function apiFormMove(id, to){
   teacher();
   P.lock(function(){

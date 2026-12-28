@@ -15,8 +15,9 @@ var P = (function(){
      その api 呼び出しの中だけで効く（TTL も他端末の影響も持たない、鮮度リスクゼロ）。
      sheet() の解決と rows() の内容を覚え、書き込み系はメモ内データも同時に直す
      ——書いた直後の同じ呼び出しでの再読も RPC なしで済む。 */
-  var memo = {sheet:{}, data:{}, cache:{}, schemaOk:null};
-  var SCHEMA_KEY = "schema:v2";
+  var memo = {sheet:{}, data:{}, cache:{}, headOk:null};
+  /* 見出しを確かめた表の一覧（名前:列の数）。列を足した版では数が変わるので、また確かめる */
+  var HEAD_KEY = "schema:v3";
   function mkey(name, w){ return name + "|" + w; }
   function normRow(row, w){
     var out = [];
@@ -30,14 +31,22 @@ var P = (function(){
     });
   }
 
-  function isSchemaVerified(){
-    if(memo.schemaOk !== null) return memo.schemaOk;
-    try{ memo.schemaOk = cacheGet(SCHEMA_KEY) === "1"; }catch(err){ memo.schemaOk = false; }
-    return memo.schemaOk;
+  /* 見出しを確かめるのは、表ごとに6時間に1回だけ。確かめたら、その場で覚える
+     （まとめて読んでいる間は hold にためて、preload の終わりに1回で書く） */
+  var hold = null;
+  function headKnown(name){
+    if(!memo.headOk){
+      memo.headOk = {};
+      try{ (cacheGet(HEAD_KEY) || "").split(",").forEach(function(k){ if(k) memo.headOk[k] = true; }); }catch(err){}
+    }
+    return !!memo.headOk[name + ":" + width(name)];
   }
-  function markSchemaVerified(){
-    memo.schemaOk = true;
-    try{ cachePut(SCHEMA_KEY, "1", 21600); }catch(err){}
+  function headMark(name){
+    headKnown(name);
+    memo.headOk[name + ":" + width(name)] = true;
+    var v = Object.keys(memo.headOk).join(",");
+    if(hold){ hold.head = v; return; }
+    try{ cachePut(HEAD_KEY, v, 21600); }catch(err){}
   }
 
   /* シートが無ければ見出し付きで作る。列は文字として持つ（日付の自動変換を止める）。
@@ -54,12 +63,13 @@ var P = (function(){
       sh.setFrozenRows(1);
       var defs = Domain.DEFAULT_ROWS[name];
       if(defs) sh.getRange(2, 1, defs.length, head.length).setValues(defs);
-    }else if(Domain.SCHEMA[name] && !isSchemaVerified()){   /* 前の年度の写しには触らない */
+    }else if(Domain.SCHEMA[name] && !headKnown(name)){   /* 前の年度の写しには触らない */
       var hasHead = sh.getRange(1, 1, 1, head.length).getValues()[0];
       if(String(hasHead[head.length - 1]) === ""){
         if(sh.getMaxColumns() < head.length) sh.insertColumnsAfter(sh.getMaxColumns(), head.length - sh.getMaxColumns());
         sh.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight("bold");
       }
+      headMark(name);
     }
     memo.sheet[name] = sh;
     return sh;
@@ -105,7 +115,7 @@ var P = (function(){
     return r;
   }
   /* 指定したデータ行（0起きの添字の並び）だけ取り、{添字: 行} で返す。
-     連続する添字はひと続きの getRange に束ねる。全幅メモがあればそこから切る */
+     近い添字は、間の行ごと1つの getRange に束ねる（100行を余分に読むより、1往復ふえる方が遅い）。全幅メモがあればそこから切る */
   function rowsAt(name, idx){
     var out = {}, w = width(name), t = memo.data[mkey(name, w)];
     if(t){
@@ -115,13 +125,19 @@ var P = (function(){
     var ord = idx.slice().sort(function(a, b){ return a - b; }), p = 0;
     while(p < ord.length){
       var q = p;
-      while(q + 1 < ord.length && ord[q + 1] === ord[q] + 1) q++;
-      var n = ord[q] - ord[p] + 1;
-      var vals = sheet(name).getRange(ord[p] + 2, 1, n, w).getValues();
-      for(var j = 0; j < n; j++) out[ord[p] + j] = vals[j];
+      while(q + 1 < ord.length && ord[q + 1] - ord[q] <= 100) q++;
+      var vals = sheet(name).getRange(ord[p] + 2, 1, ord[q] - ord[p] + 1, w).getValues();
+      for(var j = p; j <= q; j++) out[ord[j]] = vals[ord[j] - ord[p]];
       p = q + 1;
     }
     return out;
+  }
+  /* データ行の from 番目（0起き）から終わりまでを、1回で読む。n は全部の行の数 */
+  function since(name, from){
+    var t = memo.data[mkey(name, width(name))];
+    if(t) return {n:t.length, rows:t.slice(from).map(function(r){ return r.slice(); })};
+    var sh = sheet(name), n = Math.max(0, sh.getLastRow() - 1);
+    return {n:n, rows: n > from ? sh.getRange(from + 2, 1, n - from, width(name)).getValues() : []};
   }
   function append(name, list){
     if(!list.length) return;
@@ -187,22 +203,39 @@ var P = (function(){
     cache().remove(key);
   }
 
-  /* 複数キーを 1 回の RPC（getAll）でまとめて読み込み、呼び出し内メモに載せる */
-  function preload(names){
-    var keys = [];
-    if(memo.schemaOk === null && !(SCHEMA_KEY in memo.cache)) keys.push(SCHEMA_KEY);
-    (names || []).forEach(function(n){
-      if(!CACHED[n]) return;
-      var k = "t:" + n;
-      if(!(k in memo.cache)) keys.push(k);
-    });
-    if(!keys.length) return;
-    try{
+  /* 一時保存を1回（getAll）でまとめて読み、呼び出し内メモに載せる。names は表の名前か、一時保存の鍵そのもの。
+     readers（表の名前 → 読み方）を渡すと、切れていた表をシートから読み、まとめて（putAll）入れ直す。
+     切れるのは全部の表がほぼ同時なので、1つずつ入れると、その回だけ往復が表の数だけふえる */
+  function preload(names, readers){
+    var keys = [HEAD_KEY].concat((names || []).map(function(n){ return CACHED[n] ? "t:" + n : n; }))
+      .filter(function(k){ return !(k in memo.cache); });
+    if(keys.length) try{
       var got = cache().getAll(keys) || {};
       keys.forEach(function(k){ memo.cache[k] = (k in got) ? got[k] : null; });
-      if(SCHEMA_KEY in memo.cache) memo.schemaOk = memo.cache[SCHEMA_KEY] === "1";
     }catch(err){}
+    if(!readers) return;
+    hold = {head:""};
+    var by = {};
+    try{
+      names.forEach(function(n){
+        if(!CACHED[n] || !readers[n] || memo.cache["t:" + n] != null) return;
+        var s = JSON.stringify(readers[n]()), sec = ttl(n);
+        memo.cache["t:" + n] = s;
+        (by[sec] = by[sec] || {})["t:" + n] = s;
+      });
+      if(hold.head) (by[21600] = by[21600] || {})[HEAD_KEY] = hold.head;
+    }finally{ hold = null; }
+    Object.keys(by).forEach(function(sec){
+      try{ cache().putAll(by[sec], Number(sec)); }
+      catch(err){   /* 1つでも大きすぎる（10万バイト超）と全部断られるので、入る物だけ入れる */
+        Object.keys(by[sec]).forEach(function(k){ try{ cache().put(k, by[sec][k], Number(sec)); }catch(e){} });
+      }
+    });
   }
+  /* 「欠席」は校務盤もシートへ直接書く（ここの一時保存は消えない）ので、短くして早く追いつく。「設定」の休みの日も校務盤が書くが、当日に急ぐ物ではない。
+     OWN はこのアプリしか書かない表。書けば消えるので長く覚える（校務盤が書くようにしたら、ここから外す） */
+  var OWN = {"品目":1, "日の品目":1, "未チェック":1, "範囲":1, "範囲の計画":1};
+  function ttl(name){ return name === "欠席" ? 45 : OWN[name] ? 600 : 180; }
 
   /* キャッシュする表（書き込みは必ずここを通るので append/replace/putRows が消す）。
      「欠席」も含め、記録・マスターの変更時は今日の状態キャッシュ（hstate）も同時に消す。 */
@@ -212,7 +245,14 @@ var P = (function(){
     if(CACHED[name]) ks.push("t:" + name);
     if(CACHED[name] || name === "記録") ks.push("hstate");
     if(!ks.length) return;
-    ks.forEach(function(k){ delete memo.cache[k]; });
+    ks.forEach(function(k){ memo.cache[k] = null; });   /* この呼び出しの中では「無い」と分かっている */
+    if(locked){ ks.forEach(function(k){ locked[k] = true; }); return; }   /* 書き終えてから、まとめて消す（lock） */
+    try{ cache().removeAll(ks); }catch(err){}
+  }
+  /* 「現在の状態に更新」：覚えている表を全部捨てる。シートを手で直した分が、ほかの端末にも出る。more は一緒に捨てる鍵 */
+  function forget(more){
+    var ks = Object.keys(CACHED).map(function(n){ return "t:" + n; }).concat("hstate", "years", more || []);
+    ks.forEach(function(k){ memo.cache[k] = null; });
     try{ cache().removeAll(ks); }catch(err){}
   }
   function cachedRows(name, reader, raw){
@@ -221,33 +261,43 @@ var P = (function(){
     try{ hit = cacheGet(key); }catch(err){}
     if(hit != null){ try{ return JSON.parse(hit); }catch(err){} }
     var r = reader();
-    /* 「欠席」は校務盤もシートへ直接書く（ここの一時保存は消えない）ので、短くして早く追いつく。「設定」の休みの日も校務盤が書くが、当日に急ぐ物ではない */
-    try{ cachePut(key, JSON.stringify(r), name === "欠席" ? 45 : 180); }catch(err){}
+    try{ cachePut(key, JSON.stringify(r), ttl(name)); }catch(err){}
     return r;
   }
 
+  /* 鍵を離す前に、シートへ書き終え（flush）、一時保存を消す。
+     先に離すと、次の人が書く前の行を読み、同じ児童の行を二重に足すことがある。
+     先に消すと、書き終わる前の中身を、ほかの端末が新しい物として覚えてしまう */
+  var locked = null;
   function lock(fn){
     var l = LockService.getScriptLock();
     l.waitLock(20000);
-    try{ return fn(); } finally { l.releaseLock(); }
+    locked = {};
+    try{ return fn(); }
+    finally{
+      var ks = Object.keys(locked); locked = null;
+      try{
+        SpreadsheetApp.flush();
+        if(ks.length) try{ cache().removeAll(ks); }catch(err){}
+      }finally{ l.releaseLock(); }
+    }
   }
 
   function now(){ return Date.now(); }
   function sheetUrl(){ try{ return book().getUrl() || ""; }catch(err){ return ""; } }
 
-  return {rows:rows, tail:tail, cols:cols, rowsAt:rowsAt,
-          append:append, replace:replace, putRows:putRows, cachedRows:cachedRows, preload:preload,
+  return {rows:rows, tail:tail, cols:cols, rowsAt:rowsAt, since:since,
+          append:append, replace:replace, putRows:putRows, cachedRows:cachedRows, preload:preload, forget:forget,
           cacheGet:cacheGet, cachePut:cachePut, cacheDel:cacheDel,
-          markSchemaVerified:markSchemaVerified, has:has, years:years,
+          has:has, years:years,
           lock:lock, now:now, sheetUrl:sheetUrl,
           who:function(){ return Gate.checkAny(); }};
 })();
 
 /* 足りない表を作る。読み込み係の hwCheck（配る人がエディタで動かす）が呼ぶ */
 function hwTables_(){
-  try{ P.cacheDel("schema:v2"); }catch(err){}
+  try{ P.cacheDel("schema:v3"); }catch(err){}
   Object.keys(Domain.SCHEMA).forEach(function(name){ P.rows(name); });
-  P.markSchemaVerified();
   var first = SpreadsheetApp.getActive().getSheetByName("シート1");
   if(first && first.getLastRow() === 0 && SpreadsheetApp.getActive().getSheets().length > 1)
     SpreadsheetApp.getActive().deleteSheet(first);
