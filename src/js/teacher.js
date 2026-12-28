@@ -19,11 +19,11 @@ var Teacher = (function(){
   var statsCache = null;      /* {from, to, byItem:{itemName: statsObj}} 分析・児童タブ共有キャッシュ */
   var bgTheme = "grad";       /* 先生の画面の見た目（この端末だけに効く）。neumo は look.js と neumo.css */
   var statsView = "table";     /* 分析の見せ方：table=表、band / turn / task=図（term.js） */
-  function dropStats(){ ST = null; SD = null; statsCache = null; Term.drop(); }
+  function dropStats(){ ST = null;  SD = null; statsCache = null; Term.drop(); }
   /* 最上部は4系統だけ。中の画面は2段目に出す（中が1つの系統は2段目を出さない）。
      [系統, アイコン, 名前, [[画面, 名前, 分析の見せ方]…]]。系統を押すと、その系統で最後に見ていた画面へ戻る */
   var GROUPS = [
-    ["daily", "calendar", "毎日", [["home", "今日と明日"], ["day", "今日の表"], ["tidy", "記録の整理"]]],
+    ["daily", "calendar", "毎日", [["home", "今日と明日"], ["day", "今日の表"], ["cal", "カレンダー"], ["tidy", "記録の整理"]]],
     ["once", "note", "一回切り", [["forms", "一回の提出物"]]],
     ["look", "chart", "分析", [["stats", "学級の表", "table"], ["stats", "学期の帯", "band"], ["stats", "前半と後半", "turn"], ["stats", "曜日と品目", "task"], ["student", "児童ごと"]]],
     ["conf", "gear", "設定", [["roster", "名簿と品目"], ["exempt", "免除"], ["settings", "全般"]]]];
@@ -118,6 +118,7 @@ var Teacher = (function(){
     if(tab === "home"){ if(!(H1 && H2)) return loadHome(); frame(homeHtml()); return homeArm(); }
     if(tab === "day"){ if(!D) return loadDay(date); frame(dayHtml(), dayBarHtml()); return isoShow(); }
     if(tab === "tidy") return showTerm("tidy");
+    if(tab === "cal"){ frame('<div id="calv"></div>'); return Cal.mount($("#calv", root), tcall, {changed:function(){ D = null; H1 = H2 = null; dropStats(); }}); }
     if(tab === "forms"){
       frame('<div id="fv"></div>');
       return Forms.mount($("#fv", root), $(".tslot", root), function(err){ toast(errText(err), true); });
@@ -247,7 +248,12 @@ var Teacher = (function(){
       + (H1.date === H1.today ? '<div id="missing">' + missingHtml() + '</div>'
          : '<div class="empty-msg">今日は休みです（' + esc(dateLabel(H1.today, Domain.weekday(H1.today))) + '）。</div>')
       + '</div>'
-      + '<div class="line"><button class="btn" data-t="home-re">' + icon("sync") + '現在の状態に更新</button></div>';
+      + '<div class="line"><button class="btn" data-t="home-re">' + icon("sync") + '現在の状態に更新</button>'
+      + (H1.date === H1.today && !H1.skip && H1.items.length ? '<button class="btn" data-t="skip-day">今日はチェックできなかった</button>' : '') + '</div>';
+  }
+  function skipDay(btn){
+    btn.disabled = true;
+    tcall("apiSkipDay", H1.date, !H1.skip).then(function(r){ H1 = r; D = null; Cal.drop(); dropStats(); if(tab === "home") show(); }, function(){ btn.disabled = false; });
   }
   /* 係の画面の見た目。サーバの設定なので、係の端末すべてに効く。押したらすぐ保存する */
   function helperLookHtml(v){
@@ -291,6 +297,7 @@ var Teacher = (function(){
   }
   /* 今日の未提出者。○でも休でもないマス（免除は除く）が残っている児童 */
   function missingHtml(){
+    if(H1.skip) return '<div class="skipbar"><span>今日は「チェックできなかった日」です。未提出や分析に数えません。宿題と、入っている記録は残ります。</span><button class="btn" data-t="skip-day">取り消す</button></div>';
     if(!H1.items.length) return '<div class="empty-msg">今日は提出物がありません。</div>';
     var left = [];
     H1.roster.forEach(function(st){
@@ -1101,6 +1108,7 @@ var Teacher = (function(){
     if(t === "retry") return show();
     if(t === "save-seats") return saveSeats();
     if(t === "home-re") return loadHome(true);
+    if(t === "skip-day") return skipDay(b);
     if(t === "slots-more"){ var g = b.closest(".slots, table"); if(g) g.classList.toggle("xopen"); return; }
     if(t === "save-abs") return saveAbs();
     if(t === "stats-run") return loadStats($("#st-from").value, $("#st-to").value, $("#st-item").value);

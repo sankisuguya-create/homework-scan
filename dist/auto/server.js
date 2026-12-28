@@ -67,6 +67,7 @@ var Domain = (function(){
     "日の品目": ["日付", "枠", "名前"],
     /* 宿題の範囲。1日・1冊で1行（日付は、集める日＝「日の品目」と同じ）。計画を決めた時に、先の日の分までまとめて作る */
     "範囲":     ["日付", "名前", "始め", "終わり", "単位", "ページ", "枚目"],
+    "未チェック": ["日付"],   /* 忙しくてチェックできなかった日。宿題は出したままで、未提出・集計には数えない */
     "範囲の計画": ["名前", "単位", "1日の量", "テストの日", "くり返す日数", "問題の数"],
     "記録":     (function(){ var h = ["日付", "番号"]; for(var i = 1; i <= SLOTS; i++) h.push("枠" + i); return h; })(),
     "欠席":     ["日付", "番号"],
@@ -980,7 +981,7 @@ var P = (function(){
 
   /* キャッシュする表（書き込みは必ずここを通るので append/replace/putRows が消す）。
      「欠席」も含め、記録・マスターの変更時は今日の状態キャッシュ（hstate）も同時に消す。 */
-  var CACHED = {"名簿":1, "転入転出":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1, "範囲":1, "範囲の計画":1};
+  var CACHED = {"名簿":1, "転入転出":1, "品目":1, "設定":1, "免除":1, "係":1, "日の品目":1, "欠席":1, "未チェック":1, "範囲":1, "範囲の計画":1};
   function dropCache(name){
     var ks = [];
     if(CACHED[name]) ks.push("t:" + name);
@@ -1201,6 +1202,15 @@ function readDaysRows(){
   Object.keys(days).forEach(function(d){ days[d].sort(function(a, b){ return a.slot - b.slot; }); });
   return days;
 }
+/* チェックできなかった日：{日付:true}。集計・一覧は、countDays でその日を除いてから数える */
+function readSkips(raw){
+  return P.cachedRows("未チェック", function(){ var by = {}; P.rows("未チェック").forEach(function(r){ var d = Domain.asDate(r[0]); if(d) by[d] = true; }); return by; }, raw);
+}
+function countDays(){
+  var days = readDays(), skip = readSkips(), out = {};
+  Object.keys(days).forEach(function(d){ if(!skip[d]) out[d] = days[d]; });
+  return out;
+}
 /* ── 「記録」の行 ───────────────────────────
    1日×児童ごとの1行：日付,番号,枠1…枠9。セルは「いまの状態」で上書きする。
    セルの文字："○ 8:12"「△」「忘」「*忘」（先頭の * は先生の印）、
@@ -1355,7 +1365,7 @@ function stateRev(obj){
   for(var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return "r" + (h >>> 0).toString(36);
 }
-var MASTER_TABLES = ["名簿", "転入転出", "品目", "設定", "免除", "日の品目", "欠席", "範囲", "範囲の計画"];
+var MASTER_TABLES = ["名簿", "転入転出", "品目", "設定", "免除", "日の品目", "欠席", "未チェック", "範囲", "範囲の計画"];
 function preloadAll(extra){
   if(P.preload) P.preload(extra ? MASTER_TABLES.concat(extra) : MASTER_TABLES);
 }
@@ -1644,7 +1654,7 @@ function teacherDay(date, ctx, raw){
   var cells = Domain.dayDetail({date:date, items:items, roster:roster,
                                 events:ctx.events || readEvents(date, date),
                                 absences:absences, exemptions:ctx.exemptions || readExemptions(raw)});
-  var out = {v:API_VER, date:date, wd:Domain.weekday(date), today:d0, hasDay: !f.draft,
+  var out = {v:API_VER, date:date, wd:Domain.weekday(date), today:d0, hasDay: !f.draft, skip: !!readSkips(raw)[date],
           items:items, slots:slots, roster:roster, cells:cells,
           absent: absences.filter(function(a){ return a.date === date; }).map(function(a){ return a.no; }),
           ranges: PAST ? {} : dayRanges(date, days, raw)};
@@ -1714,13 +1724,74 @@ function apiSaveDay(date, items){
   teacher();
   date = Domain.asDate(date);
   if(!date) throw new Error("日付が読めません。");
-  var rows = dayRows(date, items);
-  P.lock(function(){
-    var had = readDaysRows()[date], keep = P.rows("日の品目").filter(function(r){ return Domain.asDate(r[0]) !== date; });
-    P.replace("日の品目", keep.concat(rows));
-    if(date >= today()) rangeFollow(date, had, rows.map(function(r){ return {name:r[2]}; }));
-  });
+  var by = {}; by[date] = dayRows(date, items);
+  P.lock(function(){ putDays(by); });
   return apiTeacherDay(date);
+}
+/* 何日分かの品目を書く。by＝{日付: dayRows の行}。P.lock の中で呼ぶ。
+   きょうから後の日は、範囲も合わせる：外した冊子の範囲は次の日へ送り、戻した冊子の範囲は早める（範囲を失わない） */
+function putDays(by){
+  var days = readDaysRows(), rule = readSettings().open, all = readRangeRows(), d0 = today(), moved = {};
+  Object.keys(by).sort().forEach(function(d){
+    var had = days[d];
+    days[d] = by[d].filter(function(r){ return r[1] > 0; }).map(function(r){ return {slot:r[1], name:r[2]}; });
+    if(d >= d0) Domain.RANGED.forEach(function(name){
+      var mine = moved[name] || all.filter(function(r){ return r.name === name; }), on = hasBook(days[d], name), to = mine;
+      if(!mine.length) return;
+      if(!on) to = Domain.rangePush(mine, rangeDays(name, d, days, rule), d);
+      else if(had && !hasBook(had, name)) to = Domain.rangePull(mine, d);
+      if(to !== mine) moved[name] = to;
+    });
+  });
+  var keep = P.rows("日の品目").filter(function(r){ return !by[Domain.asDate(r[0])]; }), rows = [];
+  Object.keys(by).sort().forEach(function(d){ rows = rows.concat(by[d]); });
+  P.replace("日の品目", keep.concat(rows));
+  Object.keys(moved).forEach(function(name){ putRanges(name, moved[name]); });
+}
+/* ── カレンダー ─────────────────────────────
+   1か月分。決めた日はそのとおり、まだの日は「いつも出す」の見込み（set=false）。今年度の終わりまで決められる */
+function apiCal(ym, raw){
+  teacher();
+  var d0 = today(), lo = Domain.yearStart(d0), hi = (Number(lo.slice(0, 4)) + 1) + "-03-31", m = /^(\d{4})-(\d{2})$/.exec(String(ym || "")) ? ym : d0.slice(0, 7);
+  if(m < lo.slice(0, 7)) m = lo.slice(0, 7);
+  if(m > hi.slice(0, 7)) m = hi.slice(0, 7);
+  if(!raw) preloadAll();
+  var days = readDays(raw), slots = readSlots(raw), skip = readSkips(raw), rule = readSettings(raw).open, rows = readRanges(raw), by = {}, out = [];
+  Domain.RANGED.forEach(function(name){
+    Domain.rangeSpans(rows.filter(function(r){ return r.name === name; })).forEach(function(s){
+      s.dates.forEach(function(d, i){ if(d.slice(0, 7) === m) (by[d] = by[d] || {})[name] = {text:Domain.rangeText(s.r), nth:i + 1, of:Domain.rangeRep(name) ? s.dates.length : 0}; });
+    });
+  });
+  for(var d = m + "-01"; d.slice(0, 7) === m; d = Domain.addDays(d, 1)){
+    var shut = Domain.dayShut(d, rule), set = !!days[d], wd = Domain.weekday(d);
+    if((wd === "土" || wd === "日") && !(days[d] || []).length) continue;
+    out.push({date:d, wd:wd, set:set, shut:shut ? shut.name || {holiday:"祝日", wknd:"休み"}[shut.k] || "休みの日" : "", skip:!!skip[d], ranges:by[d] || {},
+              items:set ? days[d] : shut || d < d0 ? [] : dailyItems(slots).map(function(it){ return {slot:it.slot, name:it.name}; })});
+  }
+  return {v:API_VER, ym:m, today:d0, lo:lo.slice(0, 7), hi:hi.slice(0, 7), slots:slots, days:out};
+}
+/* カレンダーから決める。list は [{date, items}]。過ぎた日も直せる（範囲が動くのは、きょうから後だけ） */
+function apiCalSave(list, ym){
+  teacher();
+  var lo = Domain.yearStart(today()), hi = (Number(lo.slice(0, 4)) + 1) + "-03-31", by = {};
+  (Array.isArray(list) ? list : []).slice(0, 40).forEach(function(x){
+    var d = Domain.asDate(x && x.date);
+    if(!d || d < lo || d > hi) throw new Error("今年度の日だけ決められます。");
+    by[d] = dayRows(d, x.items);
+  });
+  if(Object.keys(by).length) P.lock(function(){ putDays(by); });
+  return apiCal(ym);
+}
+/* その日を「チェックできなかった日」にする・戻す。宿題と範囲、入っている記録は変えない。cal を渡すとカレンダーで返す */
+function apiSkipDay(date, on, cal){
+  teacher();
+  date = Domain.asDate(date);
+  if(!date || date > today() || date < Domain.yearStart(today())) throw new Error("今年度の、きょうまでの日だけ選べます。");
+  P.lock(function(){
+    var keep = P.rows("未チェック").filter(function(r){ return r[0] !== "" && Domain.asDate(r[0]) !== date; });
+    P.replace("未チェック", on ? keep.concat([[date]]) : keep);
+  });
+  return cal ? apiCal(cal) : apiTeacherDay(date);
 }
 /* ── 宿題の範囲（漢字ドリル・計算ドリル） ─────────────
    係は「出したかどうか」だけを見るので、係の画面には出さない（先生の画面と、校務盤の連絡帳が使う） */
@@ -1768,17 +1839,6 @@ function dayRanges(date, days, raw){
 function putRanges(name, rows){
   var keep = P.rows("範囲").filter(function(r){ return r[0] !== "" && String(r[1]).trim() !== name; });
   P.replace("範囲", keep.concat(rows.map(function(r){ return [r.date, name, r.a, r.b, r.unit, r.page || "", r.seq || ""]; })));
-}
-/* 品目を決め直した時：外した冊子の範囲は次の日へ送り、戻した冊子の範囲は早める（範囲を失わない） */
-function rangeFollow(date, had, items){
-  Domain.RANGED.forEach(function(name){
-    var all = readRangeRows().filter(function(r){ return r.name === name; });
-    if(!all.length) return;
-    var on = hasBook(items, name), to = all;
-    if(!on) to = Domain.rangePush(all, rangeDays(name, date, readDaysRows(), readSettings().open), date);
-    else if(had && !hasBook(had, name)) to = Domain.rangePull(all, date);
-    if(to !== all) putRanges(name, to);
-  });
 }
 /* 範囲の画面。冊子ごとに、きょうからの行と、割り当てられる日 */
 function apiRanges(raw){
@@ -1865,7 +1925,7 @@ function apiTerm(from, to){
   var roster = readRoster().filter(function(s){ return !(s.out && s.out < d0); });   /* 図は、いまの学級の児童だけ */
   return {v:API_VER, from:from, to:to, today:d0, ratePct:st.ratePct, slots:readSlots(),
           roster:roster.map(function(r){ return {no:r.no, name:r.name}; }),
-          days:Domain.termView({from:from, to:to, days:readDays(), roster:roster, events:readEvents(from, to),
+          days:Domain.termView({from:from, to:to, days:countDays(), roster:roster, events:readEvents(from, to),
                                 absences:readAbsences(), exemptions:readExemptions()})};
 }
 /* 何日分かの品目をまとめて直す。list は [{date, items:[{slot,name}]}]。
@@ -2189,7 +2249,7 @@ function apiStats(from, to, item, bundle){
   var st = readSettings(), d0 = today();
   from = sinceYear(Domain.asDate(from) || (PAST ? "" : st.from));
   to = untilYear(Domain.asDate(to) || (PAST ? d0 : Domain.addDays(d0, -1)));
-  var days = readDays(), availableItems = [], colors = {}, slots = readSlots();   /* colors は 品目名→列の色 */
+  var days = countDays(), availableItems = [], colors = {}, slots = readSlots();   /* colors は 品目名→列の色 */
   Object.keys(days).sort().forEach(function(d){
     if(d < from || d > to) return;
     days[d].forEach(function(it){

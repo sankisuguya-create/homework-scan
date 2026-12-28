@@ -8,7 +8,7 @@ var google = {script: {run: (function(){
       withFailureHandler: function(f){ return runner(ok, f); }
     };
     ["apiToday", "apiPast", "apiLogOpen", "apiNetSeen", "apiNetSeenList", "apiMark", "apiTeacherDay", "apiTeacherHome",
-     "apiSaveDay", "apiSaveDays", "apiRanges", "apiRangeSave", "apiRangeShift", "apiRangeStretch", "apiRangePage", "apiTerm", "apiForms", "apiFormSave", "apiFormMark", "apiFormMove", "apiSetAbsent", "apiSetup", "apiSaveSlots",
+     "apiSaveDay", "apiSaveDays", "apiRanges", "apiRangeSave", "apiRangeShift", "apiRangeStretch", "apiRangePage", "apiCal", "apiCalSave", "apiSkipDay", "apiTerm", "apiForms", "apiFormSave", "apiFormMark", "apiFormMove", "apiSetAbsent", "apiSetup", "apiSaveSlots",
      "apiSaveExemptions", "apiSaveSettings", "apiSaveHelperLook", "apiStats", "apiLogs", "apiSaveHelpers", "apiSaveMove", "apiAddStudent", "apiYearTurn", "apiSeats", "apiSaveSeats"].forEach(function(name){
       r[name] = function(){
         var args = JSON.parse(JSON.stringify(Array.prototype.slice.call(arguments)));

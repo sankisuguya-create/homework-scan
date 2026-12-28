@@ -967,6 +967,25 @@ console.log("■ 漢字ドリルの範囲（同じ所を何日かくり返す）
   s.apiRangeSave({name:K, start:"2026-10-30", from:1, to:20, per:20, rep:3, sheets:2}); ok("1回で20番まで出しても、次のページとは別に数える", see() === "-/1-20x3@10-30 -/1-20x3@11-05", see());
   ok("誤りは断る", !!throws(() => s.apiRangeSave({name:K, start:"2026-10-30", from:1, to:20, per:10, rep:0, sheets:1})) && !!throws(() => s.apiRangePage(K, 1, "あ")) && see() === "-/1-20x3@10-30 -/1-20x3@11-05");
 }
+console.log("■ カレンダーと、チェックできなかった日");
+{
+  const s = load(), K = "漢字ドリル"; s.P._reset(); s.P._setNow(Date.parse("2026-10-29T03:00:00Z"));
+  const see = () => s.apiRanges().books[0].spans.map(x => x.r.a + "-" + x.r.b + "x" + x.dates.length + "@" + x.dates[0].slice(5)).join(" "), day = (m, d) => s.apiCal(m).days.filter(x => x.date === d)[0];
+  s.apiRangeSave({name:K, start:"2026-11-02", from:1, to:20, per:10, rep:3, sheets:1});
+  let c = s.apiCal("2026-11"); ok("平日だけが並び、祝日はわけが付く", c.days.length === 21 && c.days[1].date === "2026-11-03" && c.days[1].shut === "祝日" && !c.days[1].items.length && c.hi === "2027-03", c.days.length);
+  ok("まだ決めていない日は、いつも出す物の見込み。範囲と何日目かが付く", !c.days[0].set && c.days[0].items.length === 3 && c.days[2].ranges[K].text === "1〜10番" && c.days[2].ranges[K].nth === 2 && c.days[2].ranges[K].of === 3, c.days[2]);
+  const items = d => day(d.slice(0, 7), d).items, less = d => ({date:d, items:items(d).filter(i => i.name !== K)});
+  s.apiCalSave([less("2026-11-04")], "2026-11"); ok("漢字だけを1日後ろへ：後の分が1日ずつ動き、計算ドリルは残る", see() === "1-10x3@11-02 11-20x3@11-09" && items("2026-11-04").map(i => i.name).join() === "計算ドリル,連絡帳", see());
+  s.apiCalSave([{date:"2026-11-04", items:[{slot:1, name:K}].concat(items("2026-11-04"))}], "2026-11"); ok("戻すと、元に戻る", see() === "1-10x3@11-02 11-20x3@11-06", see());
+  s.apiCalSave([less("2026-11-05"), less("2026-11-06")], "2026-11"); ok("何日かまとめて外しても、順に送られる", see() === "1-10x3@11-02 11-20x3@11-10" && !day("2026-11", "2026-11-06").ranges[K], see());
+  s.apiCalSave([{date:"2027-02-10", items:[{slot:4, name:"日記"}]}], "2027-02"); ok("数か月先も決められる", day("2027-02", "2027-02-10").set && items("2027-02-10")[0].name === "日記");
+  ok("今年度の外は断る", !!throws(() => s.apiCalSave([{date:"2027-04-08", items:[]}])) && s.apiCal("2030-01").ym === "2027-03");
+  const D = "2026-10-29"; s.apiSaveDay(D, [{slot:1, name:K}]); s.P._setNow(Date.parse("2026-10-30T03:00:00Z"));
+  const n = () => s.apiStats("2026-10-29", "2026-10-29", "").availableItems.length, was = JSON.stringify(s.P.rows("記録"));
+  ok("はじめは集計に入る", n() === 1); let r = s.apiSkipDay(D, true); ok("チェックできなかった日は、集計と一覧から外れる。宿題と記録は残る", r.skip && r.items.length === 1 && n() === 0 && !s.apiTerm("2026-10-29", "2026-10-29").days.some(x => x.date === D && x.items && x.items.length) && JSON.stringify(s.P.rows("記録")) === was);
+  s.apiSkipDay(D, true); ok("2回押しても1行", s.P.rows("未チェック").length === 1); ok("取り消すと、数え直す", s.apiSkipDay(D, false, "2026-10").days.every(x => !x.skip) && n() === 1);
+  ok("先の日は選べない", !!throws(() => s.apiSkipDay("2026-11-05", true)));
+}
 console.log("■ 宿題の範囲");
 {
   const s = load(), K = "計算ドリル"; s.P._reset(); s.P._setNow(Date.parse("2026-10-29T03:00:00Z"));   /* 木曜。11/3（火）は祝日 */
