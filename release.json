@@ -1,9 +1,9 @@
 {
  "note": "学校の宿題チェックが使う版。GitHub の自動処理が書く（直接直さない）",
- "ver": "7799cba3a7034bceb32e90381bd64bdf3eab3c8a",
- "at": "2026-12-28T12:34:55.988Z",
+ "ver": "124cd161e1c502434459650f3bae4acb30097923",
+ "at": "2026-12-28T13:07:49.332Z",
  "files": {
-  "server.js": "827a4fc99ccddf48409404fc3cebbff01164e4a1b631bae05e39bdcaff8e86d4",
-  "Index.html": "b37b5a35960b1895b6bf72a8daefcd24f02821dc1a0a3fdae7483160984092ba"
+  "server.js": "dbc2a558b8eb0227b1745e562cb399e1116d0d14200a0a1469eaf12fd93db6c5",
+  "Index.html": "1df7ddbe42cfaf93a0b545adbd0d6126955985cb30468b66d828f15c9518deea"
  }
 }
