@@ -157,7 +157,25 @@ var Forms = (function(){
       + '<label>締切（空欄可）<input id="fv-due" type="date" value="' + esc(f ? f.due : "") + '"></label>'
       + '<input id="fv-tags" type="hidden" value="' + now.join(" ") + '"><div class="fv-tags" role="group" aria-label="タグ">' + Domain.FORM_TAGS.map(function(t){
           return '<button type="button" class="fv-tag" data-faddtag="' + t + '" aria-pressed="' + (now.indexOf(t) >= 0) + '">' + t + '</button>'; }).join("") + '</div>'
+      + (f ? '' : whoHtml())
       + '<button class="tv-btn main" type="submit"' + (busy ? ' disabled' : '') + '>' + (busy ? '保存中<span class="ldots" aria-hidden="true"></span>' : f ? '内容を保存' : '表に足す') + '</button></form>';
+  }
+  /* わたす児童（足す時だけ）。初めは全員。「えらぶ」で選ばなかった児童は、サーバが対象外にする。
+     #fv-who の中身：空＝全員、「0」で始まる＝えらぶ（続きが番号） */
+  function whoHtml(){
+    return '<input id="fv-who" type="hidden" value=""><div class="fv-g"><span class="tv-note" id="fv-whon"></span><div class="tv-seg" role="group" aria-label="わたす児童">'
+      + [["all", "全員"], ["some", "えらぶ"]].map(function(x){ return '<button type="button" data-fwho="' + x[0] + '" aria-pressed="' + (x[0] === "all") + '">' + x[1] + '</button>'; }).join("") + '</div>'
+      + '<div class="fv-kids" role="group" aria-label="わたす児童をえらぶ" hidden>' + F.roster.map(function(r){
+          return '<button type="button" class="fv-kid" data-fkid="' + r.no + '" aria-pressed="false"><b>' + r.no + '</b> ' + esc(r.name) + '</button>'; }).join("") + '</div></div>';
+  }
+  function whoNow(){ var i = $("#fv-who", el), v = i ? words(i.value) : []; return v.length ? v.slice(1).map(Number) : null; }
+  function syncWho(){
+    if(!$("#fv-who", el)) return;
+    var now = whoNow();
+    $("#fv-whon", el).textContent = "わたす児童：" + (now ? now.length + "人" : "全員");
+    $(".fv-kids", el).hidden = !now;
+    $$("[data-fwho]", el).forEach(function(b){ b.setAttribute("aria-pressed", (b.getAttribute("data-fwho") === "some") === !!now); });
+    $$("[data-fkid]", el).forEach(function(b){ b.setAttribute("aria-pressed", !!now && now.indexOf(Number(b.getAttribute("data-fkid"))) >= 0); });
   }
   function leftHtml(f){
     var l = left(f);
@@ -227,7 +245,7 @@ var Forms = (function(){
     if(only1 !== "" && list.indexOf(byId(only1)) < 0) only1 = pinIndex(list) >= 0 ? pin : list.length ? list[0].id : null;
     var a = document.activeElement, typing = a && a.id && /^fv-/.test(a.id) && el.contains(a) ? a.id : "";
     /* 書きかけの入力は、裏で届いた描き直しで消さない */
-    var form = $("[data-fform]", el), draft = form ? {id:form.getAttribute("data-fform"), v:["fv-name", "fv-due", "fv-tags"].map(function(i){ return $("#" + i, el).value; }), dirty:form.dirty} : null;
+    var form = $("[data-fform]", el), draft = form ? {id:form.getAttribute("data-fform"), v:["fv-name", "fv-due", "fv-tags", "fv-who"].map(function(i){ var n = $("#" + i, el); return n ? n.value : ""; }), dirty:form.dirty} : null;
     var ib = $("#fv-iso", el), iy = ib ? ib.scrollTop : 0, ix = ib ? ib.scrollLeft : 0, iw = ib ? ib.clientWidth : 0;
     var side = $(".tv-side", el), sy = side ? side.scrollTop : 0;
     var nf = F.list.filter(function(f){ return !f.done; }).length, shown = panelHtml(nf);
@@ -248,8 +266,9 @@ var Forms = (function(){
     }
     form = $("[data-fform]", el);
     if(form && draft && draft.dirty && draft.id === form.getAttribute("data-fform")){
-      ["fv-name", "fv-due", "fv-tags"].forEach(function(i, k){ $("#" + i, el).value = draft.v[k]; }); form.dirty = true; syncTags();
+      ["fv-name", "fv-due", "fv-tags", "fv-who"].forEach(function(i, k){ var n = $("#" + i, el); if(n) n.value = draft.v[k]; }); form.dirty = true; syncTags();
     }
+    syncWho();
     if(typing && $("#" + typing, el)) $("#" + typing, el).focus({preventScroll:true});
   }
   function stUpdate(){ var s = bar && $("#fv-st", bar); if(s) s.innerHTML = stText(); }
@@ -347,6 +366,11 @@ var Forms = (function(){
       if(i >= 0) now.splice(i, 1); else now.push(v);
       inp.value = now.join(" "); b.closest("form").dirty = true; syncTags(); return;
     }
+    if((v = g("who")) || g("kid")){
+      var w = $("#fv-who", el), ks = whoNow() || [], n = Number(g("kid")), at = ks.indexOf(n);
+      if(!v){ if(at >= 0) ks.splice(at, 1); else ks.push(n); }
+      w.value = v === "all" ? "" : [0].concat(ks).join(" "); b.closest("form").dirty = true; syncWho(); return;
+    }
     if((v = g("move"))){
       if(v === "delete" && !armed){ armed = true; b.textContent = "もう一度押すと削除"; return; }
       var id = b.getAttribute("data-id") || sel, p = send("apiFormMove", id, v);
@@ -377,7 +401,9 @@ var Forms = (function(){
     e.preventDefault();
     var form = e.target, id = form.getAttribute("data-fform"), name = $("#fv-name", el).value.trim();
     if(!name){ fail(new Error("提出物の名前を入れてください。")); $("#fv-name", el).focus(); return; }
-    var p = send("apiFormSave", {id:id, name:name, due:$("#fv-due", el).value, tags:words($("#fv-tags", el).value)});
+    var who = id ? null : whoNow();
+    if(who && !who.length){ fail(new Error("わたす児童をえらんでください。")); return; }
+    var p = send("apiFormSave", {id:id, name:name, due:$("#fv-due", el).value, tags:words($("#fv-tags", el).value), only:who});
     if(p) p.then(function(){ form.dirty = false; adding = false; if(!id && tag && !F.list.some(function(f){ return !f.done && f.name === name && f.tags.indexOf(tag) >= 0; })) tag = ""; draw(); toast(id ? "内容を保存しました" : "「" + name + "」を表に足しました"); }, function(){});
   }
   function onInput(e){

@@ -807,6 +807,14 @@ console.log("■ 一回の提出物");
   s.apiFormSave({id, name:"懇談希望", tags:"書類"});
   ok("内容を直しても印は残る", f().name === "懇談希望" && f().ok.length === nos.length - 1);
   ok("係の画面には出ない", JSON.stringify(s.apiToday()).indexOf("懇談") < 0);
+  const one = s.apiFormSave({name:"漢字の直し", only:[nos[2], nos[0], 999]}).list.filter(x => x.name === "漢字の直し")[0], again = () => s.apiForms().list.filter(x => x.id === one.id)[0];
+  ok("わたす児童だけに出す：ほかは対象外。表には残る", one.na.join() === nos.filter((n, i) => i !== 0 && i !== 2).join() && one.done === "", one);
+  s.apiFormSave({id:one.id, name:"漢字の直し", only:[nos[1]]});
+  ok("内容を直しても、わたす児童は変わらない", again().na.join() === one.na.join());
+  s.apiFormMark([{id:one.id, no:nos[0], state:"ok"}, {id:one.id, no:nos[2], state:"ok"}]);
+  ok("わたした児童が全員出すと裏方へ", again().done === "2026-09-25");
+  ok("だれも選ばない・名簿に無い番号だけなら断る", [[], "", [999]].every(v => /わたす児童/.test(throws(() => s.apiFormSave({name:"x", only:v})) || "")));
+  s.apiFormMove(one.id, "delete");
   s.P.append("一回の提出物", [["old", "去年の票", "", "", "2026-03-01", "", "", "1", ""]]);
   ok("前の年度に作ったものは出さない（番号が別の子になるため）", s.apiForms().list.length === 1);
 }

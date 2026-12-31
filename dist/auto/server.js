@@ -2095,10 +2095,16 @@ function apiFormSave(x){
   x = x || {};
   var name = formText(x.name, 30), due = Domain.asDate(x.due) || "", tags = formTags(x.tags);
   if(!name) throw new Error("提出物の名前を入れてください。");
+  var na = [];
+  if(!x.id && x.only != null){
+    var pick = formNos(Array.isArray(x.only) ? x.only.join(",") : x.only), all = rosterOn(readRoster(), today()).map(function(r){ return r.no; });
+    na = all.filter(function(n){ return pick.indexOf(n) < 0; });
+    if(na.length === all.length) throw new Error("わたす児童をえらんでください。");
+  }
   P.lock(function(){
     if(x.id) formEdit(x.id, function(f){ f.name = name; f.due = due; f.tags = tags; });
     else P.append("一回の提出物", [formRow({id:"f" + P.now().toString(36) + Math.floor(Math.random() * 1e6).toString(36), name:name, due:due,
-                                         tags:tags, made:today(), done:"", seen:false, ok:[], na:[]})]);
+                                         tags:tags, made:today(), done:"", seen:false, ok:[], na:na})]);
   });
   return apiForms();
 }

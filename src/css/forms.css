@@ -45,6 +45,10 @@
 .fv-pin[aria-pressed="true"]::after{display:none}
 .fv-tbl .fv-end{border:0;background:none;padding:0}
 .fv-form{display:grid;gap:8px}
+.fv-kids{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}.fv-kids[hidden]{display:none}
+.fv-kid{min-height:48px;padding:0 8px;border:2px solid rgba(22,33,61,.45);border-radius:12px;background:#fff;font-size:15px;line-height:1.25;text-align:left}
+.fv-kid[aria-pressed="true"]{background:#16213D;color:#fff;border-color:#16213D}
+.fv-form [type=submit]{position:sticky;bottom:0;z-index:1}
 .fv-form label{display:grid;gap:4px;font-size:14px;font-weight:700}
 .fv-form input{height:48px;border:1.5px solid rgba(22,33,61,.45);border-radius:8px;padding:0 8px;font-size:16px;background:#fff;width:100%}
 .fv-tags .fv-tag{width:96px;padding:0 4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
